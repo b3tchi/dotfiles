@@ -1,4 +1,5 @@
 .pragma library
+.import "LongExposure.js" as Long
 
 // Readout text for CameraOverlay.qml (sp045 T6, us030 AC 3). Pure functions,
 // tested headless by test-camera-readout.sh.
@@ -58,8 +59,11 @@ function cameras(cam) {
 
 // "AE"; "ISO <n>" for auto exposure at a fixed ISO (iso > 0); manual
 // exposure: "M 1/<s> x<gain>", or "ISO <n> 1/<s>" at a fixed ISO (time-only
-// steps, shutter priority). exposureTime in us.
-function exposureText(auto, expUs, gain, iso) {
+// steps, shutter priority). exposureTime in us. A long rung (longMs > 0,
+// sp047) reads "<rung> ISO <n>", or "<rung> AE gain" without a set ISO.
+function exposureText(auto, expUs, gain, iso, longMs) {
+    if (longMs > 0 && Long.rungText(longMs) !== "")
+        return Long.rungText(longMs) + (iso > 0 ? " ISO " + iso : " AE gain")
     if (auto) return iso > 0 ? "ISO " + iso : "AE"
     if (iso > 0) return "ISO " + iso + (expUs > 0 ? " 1/" + Math.round(1e6 / expUs) : " M")
     if (!(expUs > 0)) return "M"
@@ -68,7 +72,8 @@ function exposureText(auto, expUs, gain, iso) {
 
 // The one readout label over the picture: focus, exposure and, during a
 // still, "capturing…" beside them (user 2026-11-24). Empty parts leave no
-// gap; "" hides the label.
-function line(focus, exposure, capturing) {
-    return [focus, exposure, capturing ? "capturing…" : ""].filter(function (t) { return t !== "" }).join("   ")
+// gap; "" hides the label. `status` (a long still's countdown) replaces
+// "capturing…" while a still runs.
+function line(focus, exposure, capturing, status) {
+    return [focus, exposure, capturing ? (status || "capturing…") : ""].filter(function (t) { return t !== "" }).join("   ")
 }
