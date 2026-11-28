@@ -123,6 +123,44 @@ TestCase {
         compare(L.keyAction({open: true, snapping: true, long: 0, capturing: true}, "Escape", false), "ignore")
     }
 
+    // zeld.7 F1 (sp046 AC4): close drops the long rung and the exposure direction
+    function test_closeClearsLongState() {
+        var r = L.onClose({long: 5000, dir: "up"})
+        compare(r.long, 0); compare(r.dir, "")
+        compare(r.cancel, false)
+        compare(L.onClose({long: 60000, dir: "up", snapping: true}).cancel, true)  // long still in flight
+        compare(L.onClose({long: 0, dir: "down", snapping: true}).cancel, false)
+        compare(L.onClose({long: 0, dir: "down"}).long, 0)
+    }
+
+    // zeld.7 F2: the 120 s safety timer is held while a long still runs
+    function test_safetyTimerHeldDuringLongStill() {
+        compare(L.safetyTimerRuns({open: true, snapping: false, long: 60000}), true)  // preview on a rung
+        compare(L.safetyTimerRuns({open: true, snapping: true, long: 60000}), false)  // capturing / saving
+        compare(L.safetyTimerRuns({open: true, snapping: true, long: 0}), true)       // normal still: short
+        compare(L.safetyTimerRuns({open: true, snapping: false, long: 0}), true)
+        compare(L.safetyTimerRuns({open: false, snapping: false, long: 0}), false)
+    }
+
+    // zeld.7 F3: the module sets exposureLimit only for a CLAMPED step, so a
+    // step that lands exactly on the max leaves it false and the next e
+    // (zero movement, clamped) used to be a dead press. A brighter step that
+    // follows a brighter step and ends clamped is at the top: enter 1 s now.
+    function test_noDeadPressAtTheTop() {
+        // the clamped press after an unclamped brighter step
+        compare(L.hitTop({dir: "up", limit: false}, true), true)
+        // not the top: unclamped, or the previous move was not brighter
+        compare(L.hitTop({dir: "up", limit: false}, false), false)
+        compare(L.hitTop({dir: "down", limit: false}, true), false)  // darker's limit is the bottom
+        compare(L.hitTop({dir: "", limit: false}, true), false)      // unknown: normal step first
+        // already at the limit: up() itself enters 1 s, nothing to add
+        compare(L.hitTop({dir: "up", limit: true}, true), false)
+        // auto / front / long: the step is not a plain manual step
+        compare(L.hitTop({dir: "up", limit: false, auto: true}, true), false)
+        compare(L.hitTop({dir: "up", limit: false, front: true}, true), false)
+        compare(L.hitTop({dir: "up", limit: false, long: 1000}, true), false)
+    }
+
     function test_readoutLongIso() {
         compare(R.exposureText(false, 690000, 2, 400, 5000), "5 s ISO 400")
         compare(R.exposureText(true, 690000, 2, 400, 1000), "1 s ISO 400")

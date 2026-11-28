@@ -122,10 +122,15 @@ Scope {
     }
     function brighter() {
         if (!stepOk) return
-        var r = Long.up(longState())
+        var st = longState()
+        var r = Long.up(st)
         expDir = r.dir
         if (r.kind === "long") cam.longExposure = r.ms
-        else if (r.kind === "step") cam.brighter()
+        else if (r.kind === "step") {
+            cam.brighter()
+            // landed on / was clamped at the top: no dead press (zeld.7 F3)
+            if (Long.hitTop(st, cam.exposureLimit)) cam.longExposure = Long.RUNGS[0]
+        }
     }
     function darker() {
         if (!stepOk) return
@@ -158,10 +163,13 @@ Scope {
 
     function close() {
         if (!open) return
-        if (snapping && cam.longExposure > 0) cam.cancelCapture() // cancel, then close
+        var c = Long.onClose({long: cam.longExposure, dir: expDir, snapping: snapping})
+        if (c.cancel) cam.cancelCapture() // cancel, then close
+        // the module keeps the rung across stop/start: next open is auto (sp046 AC4)
+        if (cam.longExposure > 0) cam.longExposure = c.long
         open = false
         snapping = false
-        expDir = ""
+        expDir = c.dir
         resetLens()
         Quickshell.execDetached([hotkeyd, "set-layer", "default"])
         releaseRing()
@@ -230,7 +238,8 @@ Scope {
     // closed and the camera released.
     Timer {
         interval: 120000
-        running: root.open
+        // held while a long still runs, restarted when it ends (zeld.7 F2)
+        running: Long.safetyTimerRuns({open: root.open, snapping: root.snapping, long: cam.longExposure})
         onTriggered: root.close()
     }
 
