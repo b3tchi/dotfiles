@@ -21,6 +21,8 @@ sections when status flips.
 
 ## spec
 
+- [[sp047|camera-long-exposure]]
+
 ## ready
 
 - [[sp046|camera-switch-carry-over]]
