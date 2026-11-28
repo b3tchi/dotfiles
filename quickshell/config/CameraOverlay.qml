@@ -6,6 +6,8 @@ import QtMultimedia
 import LibCamera 1.0
 import "./Common"
 import "./Common/CameraReadout.js" as Readout
+import "./Common/CameraSwitch.js" as Lens
+import "./Common/LongExposure.js" as Long
 import "./Camera"
 
 // Phone camera overlay (dotfiles sp041 Task 6, ft019): the back camera's
@@ -13,8 +15,8 @@ import "./Camera"
 // - below the top bar, which covers the cutout row (adr0038), and above the
 // bottom bar, which carries the hint strip (ft009) - so the camera layer's
 // keys stay readable. hotkeyd owns those keys (ft011: Alt+f enters the
-// `camera` layer and drives this over IPC), so the panel never takes
-// keyboard focus.
+// `camera` layer and drives this over IPC), so the panel takes no keyboard
+// focus - except while a long still runs (below).
 //
 //   quickshell ipc call camera open    show + start streaming
 //   quickshell ipc call camera snap    photo -> ~/Pictures/camera/<stamp>.jpg,
@@ -29,6 +31,20 @@ import "./Camera"
 //                                      switch camera (sp046): rear <-> rear,
 //                                      front <-> last rear, default; shot
 //                                      settings carry over (Camera/LensSwitch.qml)
+//
+// Long exposure (sp047): e past the longest normal manual exposure climbs
+// 1 s -> 2 s -> 5 s -> 1 min (cam.longExposure), Alt+e walks back, auto
+// clears it. A snap on a rung runs the long still with a countdown from
+// cam.longProgress. hotkeyd's snap key already left the camera layer
+// (adr0041) and hotkeyd refuses to re-enter it from outside (adr0022), so
+// for the still's duration the panel takes Exclusive keyboard focus itself
+// (dotfiles-zeld.6, option B) and space or Escape calls cam.cancelCapture();
+// the focus goes back to None when the still ends (saved, cancelled,
+// failed) or the overlay closes. On kwi3 that works because hotkeyd's
+// default layer grabs no bare space / Escape: kwi3keys (a KWin input
+// filter ahead of focus delivery) swallows only grabbed chords, so these
+// keys reach the focused surface and never hotkeyd. Rung logic, texts and
+// the key decision: Common/LongExposure.js.
 //
 // Every close path hands the keyboard back (`hotkeyd set-layer default`)
 // and releases the camera. A failed open shows the error and stays put;
@@ -65,10 +81,22 @@ Scope {
 
     function resetLens() { lensSw.reset() }
 
+    // The way the overlay last moved the exposure ("up" / "down" / "":
+    // unknown), so an exposureLimit hit by darker is not taken for the top
+    // (Long.up). Cleared by anything else that changes the exposure.
+    property string expDir: ""
+
+    // dotfiles-zeld.6: Exclusive keyboard focus while a long still runs
+    readonly property bool holdsKeyboard: Long.holdsKeyboard({
+        open: open, snapping: snapping, long: cam.longExposure, capturing: cam.capturing})
+
     function snap() {
         // `snapping` covers the whole still (capture -> captured), so a
-        // second snap while the module is `capturing` is a no-op (sp042)
-        if (!open || snapping) return
+        // second snap while the module is `capturing` is a no-op (sp042) -
+        // except on a long still, where it is the cancel
+        var act = Long.snapAction({open: open, snapping: snapping, long: cam.longExposure})
+        if (act === "cancel") { cam.cancelCapture(); return }
+        if (act !== "start") return
         if (cam.error !== "" || cam.size.width === 0) return // nothing streaming
         snapping = true
         cam.capture(photoDir + "/" + Qt.formatDateTime(new Date(), "yyyyMMdd-HHmmss") + ".jpg")
@@ -81,24 +109,59 @@ Scope {
     function near()     { if (stepOk && cam.focusAvailable) cam.focusNear() }
     function far()      { if (stepOk && cam.focusAvailable) cam.focusFar() }
     function refocus()  { if (stepOk && cam.focusAvailable) cam.focusReset() }
-    function auto()     { if (stepOk) cam.autoExposure = !cam.autoExposure }
-    function brighter() { if (stepOk) cam.brighter() }
-    function darker()   { if (stepOk) cam.darker() }
-    function isoUp()    { if (stepOk) cam.isoUp() }
-    function isoDown()  { if (stepOk) cam.isoDown() }
-    function isoAuto()  { if (stepOk) cam.isoAuto() }
-    function aeAuto()   { if (stepOk) cam.autoExposure = true }
+    function auto()     { if (stepOk) { clearLong(); expDir = ""; cam.autoExposure = !cam.autoExposure } }
+    // Long rungs (sp047): state for LongExposure.js
+    function longState() {
+        return {
+            long: cam.longExposure,
+            limit: cam.exposureLimit,
+            auto: cam.autoExposure,
+            front: Long.isFront(Lens.facingOf(cam.cameras, lensSw.activeId)),
+            dir: expDir
+        }
+    }
+    function brighter() {
+        if (!stepOk) return
+        var r = Long.up(longState())
+        expDir = r.dir
+        if (r.kind === "long") cam.longExposure = r.ms
+        else if (r.kind === "step") cam.brighter()
+    }
+    function darker() {
+        if (!stepOk) return
+        var r = Long.down(longState())
+        expDir = r.dir
+        if (r.kind === "long") cam.longExposure = r.ms
+        else if (r.kind === "normal") cam.longExposure = 0 // module restores the manual exposure
+        else cam.darker()
+    }
+    function clearLong() { if (Long.onAuto(longState()).clear) cam.longExposure = 0 }
+    function isoUp()    { if (stepOk) { expDir = ""; cam.isoUp() } }
+    function isoDown()  { if (stepOk) { expDir = ""; cam.isoDown() } }
+    function isoAuto()  { if (stepOk) { expDir = ""; cam.isoAuto() } }
+    function aeAuto()   { if (stepOk) { clearLong(); expDir = ""; cam.autoExposure = true } }
 
     // One attempt (adr0014), see LensSwitch.lens().
-    function lens(kind) { if (stepOk) lensSw.lens(kind) }
+    function lens(kind) { if (stepOk) { expDir = ""; lensSw.lens(kind) } }
     function lensRear()    { lens("rear") }
     function lensFront()   { lens("front") }
     function lensDefault() { lens("default") }
 
+    // A key the overlay got while holding the keyboard (long still only).
+    function onKey(event) {
+        var key = event.key === Qt.Key_Space ? "space" : event.key === Qt.Key_Escape ? "Escape" : ""
+        if (Long.keyAction({open: open, snapping: snapping, long: cam.longExposure, capturing: cam.capturing},
+                           key, event.isAutoRepeat) === "cancel")
+            cam.cancelCapture() // captured(path, false) follows: snapping off, focus back
+        event.accepted = true
+    }
+
     function close() {
         if (!open) return
+        if (snapping && cam.longExposure > 0) cam.cancelCapture() // cancel, then close
         open = false
         snapping = false
+        expDir = ""
         resetLens()
         Quickshell.execDetached([hotkeyd, "set-layer", "default"])
         releaseRing()
@@ -218,7 +281,21 @@ Scope {
         // stays between the bars.
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "qs-camera"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        // None (hotkeyd drives the overlay) except while a long still runs:
+        // then Exclusive, so space / Escape reach keyCatcher; back to None
+        // the moment holdsKeyboard drops (dotfiles-zeld.6).
+        WlrLayershell.keyboardFocus: root.holdsKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+        Item {
+            id: keyCatcher
+            anchors.fill: parent
+            focus: true
+            Keys.onPressed: event => root.onKey(event)
+        }
+        Connections {
+            target: root
+            function onHoldsKeyboardChanged() { if (root.holdsKeyboard) keyCatcher.forceActiveFocus() }
+        }
 
         VideoOutput {
             id: preview
@@ -233,8 +310,12 @@ Scope {
         Rectangle {
             readonly property string rest: Readout.line(
                 Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope),
-                Readout.exposureText(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso),
-                cam.capturing)
+                Readout.exposureText(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
+                cam.capturing, countdown)
+            // a long still's countdown; none once the module reports an error
+            // (progress that never reaches 1 must not count forever)
+            readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
+                ? Long.countdownText(cam.longProgress, cam.longExposure) : ""
             readonly property string txt: [Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : ""), rest]
                 .filter(function (t) { return t !== "" }).join("   ")
             visible: txt !== ""
