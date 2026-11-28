@@ -83,3 +83,31 @@ function keyAction(st, key, repeat) {
     if (!holdsKeyboard(st) || repeat) return "ignore"
     return key === "space" || key === "Escape" ? "cancel" : "ignore"
 }
+
+// dotfiles-zeld.7 F3. The module sets exposureLimit only when a step was
+// CLAMPED (controlutil.cpp atLimit), so a brighter step landing exactly on
+// the longest normal exposure leaves it false and the next e is clamped
+// with no movement: a dead press. st is the state BEFORE a plain brighter
+// step (up() said "step"), limitAfter the module's exposureLimit right after
+// it (the module sets it synchronously). A clamped step that follows a
+// brighter step is at the top: the overlay enters the first rung at once.
+// (A step that was only partly clamped also lands here: the top is reached
+// and 1 s follows without a separate press, less than a third of a stop.)
+function hitTop(st, limitAfter) {
+    return !!(limitAfter && st.dir === "up" && !st.limit && !st.auto && !st.front && !(st.long > 0))
+}
+
+// dotfiles-zeld.7 F1 (sp046 AC4): the module keeps its long rung across
+// stop/start (m_longMs, on purpose), so the overlay clears it on close, with
+// the exposure direction. st: {long, dir, snapping}. cancel: a long still
+// in flight is cancelled first.
+function onClose(st) {
+    return {long: 0, dir: "", cancel: !!(st.snapping && st.long > 0)}
+}
+
+// dotfiles-zeld.7 F2: the 120 s safety close must not fire while a long
+// still is capturing or saving (a 1 min still outlives it); it restarts
+// when the still ends. st: {open, snapping, long}.
+function safetyTimerRuns(st) {
+    return !!(st.open && !(st.snapping && st.long > 0))
+}
