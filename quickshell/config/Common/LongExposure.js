@@ -12,25 +12,30 @@ var RUNGS = [1000, 2000, 5000, 60000]
 function isFront(facing) { return facing === "front" }
 
 // Brighter (e). st: {long (ms, 0 = off), limit (module exposureLimit),
-// auto, front}. -> {kind: "long", ms} | "hold" (top rung) | "step" (the
-// module's own brighter()). The first long rung comes only from manual
-// exposure that already sits at the longest normal frame; the front camera
-// has no long rungs.
+// auto, front, dir}. -> {kind: "long", ms} | "hold" (top rung) | "step"
+// (the module's own brighter()), plus dir: the way this result moved the
+// exposure, which the overlay keeps as st.dir for the next key.
+// The first long rung comes only from manual exposure that already sits at
+// the longest normal frame. The module's exposureLimit is true at BOTH
+// ends (it clamps both ways, libcamera-qml controlutil.cpp), so the limit
+// only counts as the top when the overlay's last exposure step was
+// brighter (dir "up"); "down" or "" (auto, ISO, lens: unknown) is a normal
+// step first. The front camera has no long rungs.
 function up(st) {
-    if (st.front) return {kind: "step"}
+    if (st.front) return {kind: "step", dir: "up"}
     var i = RUNGS.indexOf(st.long)
-    if (i >= 0) return i + 1 < RUNGS.length ? {kind: "long", ms: RUNGS[i + 1]} : {kind: "hold"}
-    if (!st.auto && st.limit) return {kind: "long", ms: RUNGS[0]}
-    return {kind: "step"}
+    if (i >= 0) return i + 1 < RUNGS.length ? {kind: "long", ms: RUNGS[i + 1], dir: "up"} : {kind: "hold", dir: "up"}
+    if (!st.auto && st.limit && st.dir === "up") return {kind: "long", ms: RUNGS[0], dir: "up"}
+    return {kind: "step", dir: "up"}
 }
 
 // Darker (Alt+e). From the first rung back to normal manual exposure
 // ("normal": long off, the module returns to the earlier manual exposure,
-// the longest normal one).
+// the longest normal one, so dir stays "up": the next e is 1 s again).
 function down(st) {
     var i = RUNGS.indexOf(st.long)
-    if (i < 0) return {kind: "step"}
-    return i > 0 ? {kind: "long", ms: RUNGS[i - 1]} : {kind: "normal"}
+    if (i < 0) return {kind: "step", dir: "down"}
+    return i > 0 ? {kind: "long", ms: RUNGS[i - 1], dir: "up"} : {kind: "normal", dir: "up"}
 }
 
 // Ctrl+e / auto exposure: long mode is cleared first.
@@ -51,11 +56,30 @@ function countdownText(progress, totalMs) {
     return left >= 60 ? (left / 60) + " min" : left + " s"
 }
 
-// Snap key / verb. st: {open, snapping, long}. "start" a still, "cancel" the
-// long one in flight (adr0042: the second space reaches the overlay), or
-// "ignore" (closed, or a normal still already running).
+// Snap key / verb (IPC `camera snap`). st: {open, snapping, long}. "start"
+// a still, "cancel" the long one in flight (reached only if hotkeyd's camera
+// layer was re-entered with $mod+f meanwhile), or "ignore" (closed, or a
+// normal still already running).
 function snapAction(st) {
     if (!st.open) return "ignore"
     if (!st.snapping) return "start"
     return st.long > 0 ? "cancel" : "ignore"
+}
+
+// dotfiles-zeld.6 (option B): the snap key already left hotkeyd's camera
+// layer (adr0041) and hotkeyd refuses an external re-entry (adr0022), so
+// while a long still runs the overlay takes the keyboard itself
+// (layer-shell Exclusive) and gives it back when the still ends.
+// st: {open, snapping, long, capturing}. capturing too: should the module
+// ever stop without reporting `captured`, the keyboard is not trapped.
+function holdsKeyboard(st) {
+    return !!(st.open && st.snapping && st.long > 0 && st.capturing)
+}
+
+// A key delivered to the overlay while it holds the keyboard. key: "space",
+// "Escape" or anything else; repeat: an auto-repeat of a held key. space or
+// Escape cancels the long still (us030); every other key is swallowed.
+function keyAction(st, key, repeat) {
+    if (!holdsKeyboard(st) || repeat) return "ignore"
+    return key === "space" || key === "Escape" ? "cancel" : "ignore"
 }
