@@ -92,10 +92,47 @@ function modeText(auto, iso, longMs) {
 // Always mode, ISO and shutter (user 2026-11-29: auto shows the values AE
 // chose, from the frame metadata): "P ISO 320 1/60", "M ISO 800 1/30",
 // "Tv ISO 640 2 s" on a long rung (sp047). exposureTime in us.
-function exposureText(auto, expUs, gain, iso, longMs) {
+// As parts [{t, set}]: `set` = chosen by hand (drawn white), else picked by
+// AE (grey); the mode letter counts as set.
+function exposureParts(auto, expUs, gain, iso, longMs) {
     var long = longMs > 0 && Long.rungText(longMs) !== ""
-    var t = long ? Long.rungText(longMs) : shutterText(expUs)
-    return modeText(auto, iso, long ? longMs : 0) + " ISO " + isoValue(iso, gain) + " " + t
+    var timeSet = !auto || long
+    return [
+        {t: modeText(auto, iso, long ? longMs : 0), set: true},
+        {t: "ISO " + isoValue(iso, gain), set: iso > 0},
+        {t: long ? Long.rungText(longMs) : shutterText(expUs), set: timeSet}
+    ]
+}
+function exposureText(auto, expUs, gain, iso, longMs) {
+    return exposureParts(auto, expUs, gain, iso, longMs).map(function (p) { return p.t }).join(" ")
+}
+
+// Focus moved by hand (white) vs at the far default / fixed lens (grey).
+function focusSet(available, pos, far) {
+    return !!available && far >= 0 && pos !== far
+}
+
+// Rich text for the overlay label (Text.StyledText): fields are lists of
+// parts [{t, set}]; a field's spaces are no-break (one line), fields are
+// apart by a breakable gap. Set parts white, AE-picked parts grey.
+var SET_COLOUR = "#ffffff"
+var AUTO_COLOUR = "#8c8c8c"
+function esc(t) {
+    return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+function rich(fields) {
+    return fields.filter(function (f) { return f.length > 0 }).map(function (f) {
+        return f.map(function (p) {
+            return "<font color=\"" + (p.set ? SET_COLOUR : AUTO_COLOUR) + "\">"
+                + esc(p.t).replace(/ /g, "&nbsp;") + "</font>"
+        }).join("&nbsp;")
+    }).join("&nbsp;&nbsp; ")
+}
+// The same text plain (width measuring); field gaps as three spaces.
+function plain(fields) {
+    return fields.filter(function (f) { return f.length > 0 }).map(function (f) {
+        return field(f.map(function (p) { return p.t }).join(" "))
+    }).join("   ")
 }
 
 // The one readout label over the picture: focus, exposure and, during a

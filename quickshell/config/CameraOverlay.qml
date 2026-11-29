@@ -318,17 +318,25 @@ Scope {
         // still pauses the preview for ~1 s (sp042); "capturing…" shows in
         // the same label, beside the values.
         Rectangle {
-            readonly property string rest: Readout.line(
-                Readout.field(Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope)),
-                Readout.field(Readout.exposureText(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure)),
-                cam.capturing, Readout.field(countdown))
             // a long still's countdown; none once the module reports an error
             // (progress that never reaches 1 must not count forever)
             readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
                 ? Long.countdownText(cam.longProgress, cam.longExposure) : ""
-            readonly property string txt: [Readout.field(Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : "",
-                                                                           lensSw.activeCam ? lensSw.activeCam.mm : undefined)), rest]
-                .filter(function (t) { return t !== "" }).join("   ")
+            // lens, focus, exposure, status; hand-set values white, auto
+            // ones grey (user 2026-11-29)
+            readonly property var fields: {
+                var lab = Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : "",
+                                            lensSw.activeCam ? lensSw.activeCam.mm : undefined)
+                var st = cam.capturing ? (countdown || "capturing…") : ""
+                return [
+                    lab !== "" ? [{t: lab, set: true}] : [],
+                    [{t: Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope),
+                      set: Readout.focusSet(cam.focusAvailable, cam.focusPosition, cam.focusDefault)}],
+                    Readout.exposureParts(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
+                    st !== "" ? [{t: st, set: true}] : []
+                ]
+            }
+            readonly property string txt: Readout.plain(fields)
             visible: txt !== ""
             anchors { left: parent.left; bottom: parent.bottom; leftMargin: 16; bottomMargin: 16 }
             // never wider than the preview: the line wraps at the field
@@ -343,7 +351,8 @@ Scope {
                 id: roLabel
                 anchors.centerIn: parent
                 width: parent.width - 32
-                text: parent.txt
+                text: Readout.rich(parent.fields)
+                textFormat: Text.StyledText
                 wrapMode: Text.WordWrap
                 color: "white"
                 font.family: DialogTheme.font
