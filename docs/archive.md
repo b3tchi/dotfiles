@@ -5,6 +5,8 @@ Shipped workstreams. Specs (`sp###`) at `status: done` after
 
 ## done
 
+- [[sp047|camera-long-exposure]]
+
 - [[sp045|us030-camera-keyboard-focus-exposure]]
 
 - [[sp043|us027-ultrawide-focus-actuator]]

@@ -312,28 +312,43 @@ Scope {
             orientation: cam.rotation
         }
 
-        // us030 AC 3: focus distance + exposure, bottom-left, bound to the
+        // us030 AC 3: lens (35 mm equiv.), focus, mode/ISO/shutter - always
+        // all three, live AE values in auto (2026-11-29) - bottom-left, bound to the
         // module's properties so it follows a change within a frame. A full
         // still pauses the preview for ~1 s (sp042); "capturing…" shows in
         // the same label, beside the values.
         Rectangle {
             readonly property string rest: Readout.line(
-                Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope),
-                Readout.exposureText(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
-                cam.capturing, countdown)
+                Readout.field(Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope)),
+                Readout.field(Readout.exposureText(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure)),
+                cam.capturing, Readout.field(countdown))
             // a long still's countdown; none once the module reports an error
             // (progress that never reaches 1 must not count forever)
             readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
                 ? Long.countdownText(cam.longProgress, cam.longExposure) : ""
-            readonly property string txt: [Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : ""), rest]
+            readonly property string txt: [Readout.field(Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : "",
+                                                                           lensSw.activeCam ? lensSw.activeCam.mm : undefined)), rest]
                 .filter(function (t) { return t !== "" }).join("   ")
             visible: txt !== ""
             anchors { left: parent.left; bottom: parent.bottom; leftMargin: 16; bottomMargin: 16 }
-            width: roLabel.implicitWidth + 32
+            // never wider than the preview: the line wraps at the field
+            // gaps instead of running off the screen edge (user 2026-11-29)
+            readonly property real maxW: parent.width - 32
+            width: Math.min(roMetrics.advanceWidth + 32, maxW)
             height: roLabel.implicitHeight + 16
             radius: 8
             color: "#c0000000"
-            Text { id: roLabel; anchors.centerIn: parent; text: parent.txt; color: "white"; font.family: DialogTheme.font; font.pixelSize: DialogTheme.fontSize }
+            TextMetrics { id: roMetrics; text: parent.txt; font: roLabel.font }
+            Text {
+                id: roLabel
+                anchors.centerIn: parent
+                width: parent.width - 32
+                text: parent.txt
+                wrapMode: Text.WordWrap
+                color: "white"
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize
+            }
         }
 
         Text {
