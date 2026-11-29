@@ -107,8 +107,8 @@ TestCase {
         compare(p[0].set, false); compare(p[1].set, false)
         p = R.exposureParts(true, 16667, 8, 800)              // ISO set, time auto
         compare(p[0].set, true); compare(p[1].set, false)
-        p = R.exposureParts(false, 16667, 2, 0)               // time set, gain auto
-        compare(p[0].set, false); compare(p[1].set, true)
+        p = R.exposureParts(false, 16667, 2, 0)               // manual: gain pinned too
+        compare(p[0].set, true); compare(p[1].set, true)
         p = R.exposureParts(false, 16667, 8, 800)             // both set
         compare(p[0].set, true); compare(p[1].set, true)
         p = R.exposureParts(true, 33333, 2, 0, 2000)          // long rung: time set
