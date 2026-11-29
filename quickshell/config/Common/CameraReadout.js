@@ -81,24 +81,15 @@ function isoValue(iso, gain) {
     return "-"
 }
 
-// Mode letter, classic dial names: P all auto, Sv ISO set (AE picks the
-// time), Tv time set (gain auto), M both set. A long rung is a set time.
-function modeText(auto, iso, longMs) {
-    var timeSet = !auto || longMs > 0
-    if (timeSet) return iso > 0 ? "M" : "Tv"
-    return iso > 0 ? "Sv" : "P"
-}
-
-// Always mode, ISO and shutter (user 2026-11-29: auto shows the values AE
-// chose, from the frame metadata): "P ISO 320 1/60", "M ISO 800 1/30",
-// "Tv ISO 640 2 s" on a long rung (sp047). exposureTime in us.
-// As parts [{t, set}]: `set` = chosen by hand (drawn white), else picked by
-// AE (grey); the mode letter counts as set.
+// Always ISO and shutter (user 2026-11-29: auto shows the values AE chose,
+// from the frame metadata): "ISO 320 1/60", "ISO 640 2 s" on a long rung
+// (sp047). exposureTime in us. As parts [{t, set}]: `set` = chosen by hand
+// (drawn white), else picked by AE (grey) - the colour is the mode, no
+// P/Sv/Tv/M letter (user 2026-11-29); "ISO" and its value share a colour.
 function exposureParts(auto, expUs, gain, iso, longMs) {
     var long = longMs > 0 && Long.rungText(longMs) !== ""
     var timeSet = !auto || long
     return [
-        {t: modeText(auto, iso, long ? longMs : 0), set: true},
         {t: "ISO " + isoValue(iso, gain), set: iso > 0},
         {t: long ? Long.rungText(longMs) : shutterText(expUs), set: timeSet}
     ]
