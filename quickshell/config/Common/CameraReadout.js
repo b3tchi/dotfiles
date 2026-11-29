@@ -20,20 +20,24 @@ function metres(pos, far, slope) {
     return (Math.round(m * 100) / 100) + " m"
 }
 
-// "" when the lens has no focus control; "F -" without a machine default.
+// Always shown (user 2026-11-29): "F fixed" when the lens has no focus
+// control, "F -" without a machine default.
 function focusText(available, pos, far, slope) {
-    if (!available) return ""
+    if (!available) return "F fixed"
     if (!(far >= 0)) return "F -"
     return "F " + metres(pos, far, slope)
 }
 
-// The readout's camera part: "W" / "UW" / "F"; "" without a label.
-function labelText(label) {
-    return (typeof label === "string") ? label : ""
+// The readout's camera part: "W 24mm" / "UW 14mm" / "F"; the 35 mm
+// equivalent focal length from the machine file (mm) when there is one.
+function labelText(label, mm) {
+    var l = (typeof label === "string") ? label : ""
+    if (typeof mm === "number" && mm > 0) return (l !== "" ? l + " " : "") + Math.round(mm) + "mm"
+    return l
 }
 
 // Normalises the machine file's "camera" object (sp046) to a list of
-// {id, label, focusFar, focusSlope, wbRatio}. `cameras` wins; the old
+// {id, label, mm, focusFar, focusSlope, wbRatio}. `cameras` wins; the old
 // {id, focusFar} form becomes one entry; nothing usable gives []. Entries
 // without an id are dropped, a repeated id keeps its first entry, unknown
 // keys are ignored.
@@ -49,6 +53,7 @@ function cameras(cam) {
         out.push({
             id: c.id,
             label: labelText(c.label),
+            mm: (typeof c.mm === "number" && c.mm > 0) ? c.mm : undefined,
             focusFar: typeof c.focusFar === "number" ? c.focusFar : undefined,
             focusSlope: typeof c.focusSlope === "number" ? c.focusSlope : undefined,
             wbRatio: (Array.isArray(c.wbRatio) && c.wbRatio.length === 2) ? c.wbRatio : undefined
@@ -57,17 +62,40 @@ function cameras(cam) {
     return out
 }
 
-// "AE"; "ISO <n>" for auto exposure at a fixed ISO (iso > 0); manual
-// exposure: "M 1/<s> x<gain>", or "ISO <n> 1/<s>" at a fixed ISO (time-only
-// steps, shutter priority). exposureTime in us. A long rung (longMs > 0,
-// sp047) reads "<rung> ISO <n>", or "<rung> AE gain" without a set ISO.
+// Shutter as a camera shows it: "1/60", "0.5 s", "2 s"; "-" before the
+// first frame's metadata. us in microseconds.
+function shutterText(us) {
+    if (!(us > 0)) return "-"
+    if (us >= 300000) {
+        var s = us / 1e6
+        return (s >= 10 ? Math.round(s) : Math.round(s * 10) / 10) + " s"
+    }
+    return "1/" + Math.round(1e6 / us)
+}
+
+// ISO shown: the one set (iso > 0), else the live gain x 100 to the nearest
+// 10 (no sensor ISO calibration: gain 1 = ISO 100, as lcq::isoStep).
+function isoValue(iso, gain) {
+    if (iso > 0) return "" + iso
+    if (gain > 0) return "" + Math.max(10, Math.round(gain * 10) * 10)
+    return "-"
+}
+
+// Mode letter, classic dial names: P all auto, Sv ISO set (AE picks the
+// time), Tv time set (gain auto), M both set. A long rung is a set time.
+function modeText(auto, iso, longMs) {
+    var timeSet = !auto || longMs > 0
+    if (timeSet) return iso > 0 ? "M" : "Tv"
+    return iso > 0 ? "Sv" : "P"
+}
+
+// Always mode, ISO and shutter (user 2026-11-29: auto shows the values AE
+// chose, from the frame metadata): "P ISO 320 1/60", "M ISO 800 1/30",
+// "Tv ISO 640 2 s" on a long rung (sp047). exposureTime in us.
 function exposureText(auto, expUs, gain, iso, longMs) {
-    if (longMs > 0 && Long.rungText(longMs) !== "")
-        return Long.rungText(longMs) + (iso > 0 ? " ISO " + iso : " AE gain")
-    if (auto) return iso > 0 ? "ISO " + iso : "AE"
-    if (iso > 0) return "ISO " + iso + (expUs > 0 ? " 1/" + Math.round(1e6 / expUs) : " M")
-    if (!(expUs > 0)) return "M"
-    return "M 1/" + Math.round(1e6 / expUs) + " x" + Number(gain).toFixed(1)
+    var long = longMs > 0 && Long.rungText(longMs) !== ""
+    var t = long ? Long.rungText(longMs) : shutterText(expUs)
+    return modeText(auto, iso, long ? longMs : 0) + " ISO " + isoValue(iso, gain) + " " + t
 }
 
 // The one readout label over the picture: focus, exposure and, during a
@@ -76,4 +104,10 @@ function exposureText(auto, expUs, gain, iso, longMs) {
 // "capturing…" while a still runs.
 function line(focus, exposure, capturing, status) {
     return [focus, exposure, capturing ? (status || "capturing…") : ""].filter(function (t) { return t !== "" }).join("   ")
+}
+
+// One field kept on one line when the readout wraps: its spaces become
+// no-break spaces, so a wrap falls only in the gaps between fields.
+function field(t) {
+    return (typeof t === "string") ? t.replace(/ /g, "\u00a0") : ""
 }
