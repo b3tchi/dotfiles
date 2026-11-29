@@ -101,4 +101,32 @@ TestCase {
         compare(R.cameras({ cameras: [] }).length, 0)
         compare(R.cameras({ cameras: "x" }).length, 0)
     }
+    function test_setOrAuto() {
+        // user 2026-11-29: hand-set values white, AE-picked grey
+        var p = R.exposureParts(true, 16667, 3.2, 0)          // P: ISO + time auto
+        compare(p[1].set, false); compare(p[2].set, false)
+        p = R.exposureParts(true, 16667, 8, 800)              // Sv: ISO set, time auto
+        compare(p[1].set, true); compare(p[2].set, false)
+        p = R.exposureParts(false, 16667, 2, 0)               // Tv: time set, gain auto
+        compare(p[1].set, false); compare(p[2].set, true)
+        p = R.exposureParts(false, 16667, 8, 800)             // M
+        compare(p[1].set, true); compare(p[2].set, true)
+        p = R.exposureParts(true, 33333, 2, 0, 2000)          // long rung: time set
+        compare(p[2].set, true); compare(p[2].t, "2 s")
+        compare(p[0].set, true)                               // mode letter always white
+    }
+    function test_focusSet() {
+        compare(R.focusSet(true, 385, 385), false)            // at far default: grey
+        compare(R.focusSet(true, 400, 385), true)             // moved by hand: white
+        compare(R.focusSet(false, 400, 385), false)           // fixed lens
+        compare(R.focusSet(true, 400, -1), false)             // no default
+    }
+    function test_rich() {
+        var f = [[{t: "W 24mm", set: true}], [], [{t: "ISO 200", set: false}, {t: "1/60", set: true}]]
+        compare(R.rich(f), '<font color="#ffffff">W&nbsp;24mm</font>&nbsp;&nbsp; '
+            + '<font color="#8c8c8c">ISO&nbsp;200</font>&nbsp;<font color="#ffffff">1/60</font>')
+        compare(R.plain(f), "W\u00a024mm   ISO\u00a0200\u00a01/60")
+        compare(R.rich([[{t: "a<b", set: true}]]), '<font color="#ffffff">a&lt;b</font>')
+        compare(R.plain([[], []]), "")                        // hides the label
+    }
 }
