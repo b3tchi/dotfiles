@@ -162,16 +162,16 @@ TestCase {
     }
 
     function test_readoutLongIso() {
-        compare(R.exposureText(false, 690000, 2, 400, 5000), "M ISO 400 5 s")
-        compare(R.exposureText(true, 690000, 2, 400, 1000), "M ISO 400 1 s")
+        compare(R.exposureText(false, 690000, 2, 400, 5000), "ISO 400 5 s")
+        compare(R.exposureText(true, 690000, 2, 400, 1000), "ISO 400 1 s")
     }
     function test_readoutLongAuto() {
-        compare(R.exposureText(false, 690000, 2, 0, 60000), "Tv ISO 200 1 min")
-        compare(R.exposureText(false, 690000, 2, 0, 2000), "Tv ISO 200 2 s")
+        compare(R.exposureText(false, 690000, 2, 0, 60000), "ISO 200 1 min")
+        compare(R.exposureText(false, 690000, 2, 0, 2000), "ISO 200 2 s")
     }
     function test_readoutNormal() {
-        compare(R.exposureText(false, 10000, 2, 0, 0), "Tv ISO 200 1/100")
-        compare(R.exposureText(true, 10000, 2), "P ISO 200 1/100")
+        compare(R.exposureText(false, 10000, 2, 0, 0), "ISO 200 1/100")
+        compare(R.exposureText(true, 10000, 2), "ISO 200 1/100")
     }
     function test_lineStatus() {
         compare(R.line("F ∞", "5 s ISO 100", true, "3 s"), "F ∞   5 s ISO 100   3 s")

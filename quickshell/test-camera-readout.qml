@@ -18,18 +18,18 @@ TestCase {
     }
     function test_exposure() {
         // auto: the values AE chose, live from the metadata (2026-11-29)
-        compare(R.exposureText(true, 10000, 2), "P ISO 200 1/100")
-        compare(R.exposureText(true, 16667, 3.23, 0), "P ISO 320 1/60")  // gain to nearest 10
-        compare(R.exposureText(true, 0, 0, 0), "P ISO - -")             // no metadata yet
-        compare(R.exposureText(true, 10000, 8, 800), "Sv ISO 800 1/100") // fixed ISO, AE time
-        compare(R.exposureText(false, 10000, 2), "Tv ISO 200 1/100")    // set time, auto gain
-        compare(R.exposureText(false, 33333, 1.5), "Tv ISO 150 1/30")
-        compare(R.exposureText(false, 16667, 8, 800), "M ISO 800 1/60")
-        compare(R.exposureText(false, 0, 8, 800), "M ISO 800 -")        // no time reported yet
+        compare(R.exposureText(true, 10000, 2), "ISO 200 1/100")
+        compare(R.exposureText(true, 16667, 3.23, 0), "ISO 320 1/60")  // gain to nearest 10
+        compare(R.exposureText(true, 0, 0, 0), "ISO - -")             // no metadata yet
+        compare(R.exposureText(true, 10000, 8, 800), "ISO 800 1/100") // fixed ISO, AE time
+        compare(R.exposureText(false, 10000, 2), "ISO 200 1/100")    // set time, auto gain
+        compare(R.exposureText(false, 33333, 1.5), "ISO 150 1/30")
+        compare(R.exposureText(false, 16667, 8, 800), "ISO 800 1/60")
+        compare(R.exposureText(false, 0, 8, 800), "ISO 800 -")        // no time reported yet
     }
     function test_exposureLong() {
-        compare(R.exposureText(false, 1000000, 4, 400, 1000), "M ISO 400 1 s")
-        compare(R.exposureText(true, 33333, 6.4, 0, 2000), "Tv ISO 640 2 s")
+        compare(R.exposureText(false, 1000000, 4, 400, 1000), "ISO 400 1 s")
+        compare(R.exposureText(true, 33333, 6.4, 0, 2000), "ISO 640 2 s")
     }
     function test_shutter() {
         compare(R.shutterText(1000), "1/1000")
@@ -39,7 +39,7 @@ TestCase {
         compare(R.shutterText(0), "-")
     }
     function test_field() {
-        compare(R.field("P ISO 320 1/60"), "P\u00a0ISO\u00a0320\u00a01/60")
+        compare(R.field("ISO 320 1/60"), "ISO\u00a0320\u00a01/60")
         compare(R.field(undefined), "")
     }
     function test_line() {
@@ -103,17 +103,17 @@ TestCase {
     }
     function test_setOrAuto() {
         // user 2026-11-29: hand-set values white, AE-picked grey
-        var p = R.exposureParts(true, 16667, 3.2, 0)          // P: ISO + time auto
-        compare(p[1].set, false); compare(p[2].set, false)
-        p = R.exposureParts(true, 16667, 8, 800)              // Sv: ISO set, time auto
-        compare(p[1].set, true); compare(p[2].set, false)
-        p = R.exposureParts(false, 16667, 2, 0)               // Tv: time set, gain auto
-        compare(p[1].set, false); compare(p[2].set, true)
-        p = R.exposureParts(false, 16667, 8, 800)             // M
-        compare(p[1].set, true); compare(p[2].set, true)
+        var p = R.exposureParts(true, 16667, 3.2, 0)          // all auto
+        compare(p[0].set, false); compare(p[1].set, false)
+        p = R.exposureParts(true, 16667, 8, 800)              // ISO set, time auto
+        compare(p[0].set, true); compare(p[1].set, false)
+        p = R.exposureParts(false, 16667, 2, 0)               // time set, gain auto
+        compare(p[0].set, false); compare(p[1].set, true)
+        p = R.exposureParts(false, 16667, 8, 800)             // both set
+        compare(p[0].set, true); compare(p[1].set, true)
         p = R.exposureParts(true, 33333, 2, 0, 2000)          // long rung: time set
-        compare(p[2].set, true); compare(p[2].t, "2 s")
-        compare(p[0].set, true)                               // mode letter always white
+        compare(p[1].set, true); compare(p[1].t, "2 s")
+        compare(p.length, 2)                                  // no mode letter
     }
     function test_focusSet() {
         compare(R.focusSet(true, 385, 385), false)            // at far default: grey
