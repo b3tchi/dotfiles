@@ -322,8 +322,8 @@ Scope {
             // (progress that never reaches 1 must not count forever)
             readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
                 ? Long.countdownText(cam.longProgress, cam.longExposure) : ""
-            // lens, focus, exposure, status; hand-set values white, auto
-            // ones grey (user 2026-11-29)
+            // lens, focus, exposure, WB, status; hand-set values white,
+            // auto ones grey (user 2026-11-29; WB 2026-11-30)
             readonly property var fields: {
                 var lab = Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : "",
                                             lensSw.activeCam ? lensSw.activeCam.mm : undefined)
@@ -333,6 +333,7 @@ Scope {
                     [{t: Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope),
                       set: Readout.focusSet(cam.focusAvailable, cam.focusPosition, cam.focusDefault)}],
                     Readout.exposureParts(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
+                    [{t: Readout.wbText(cam.colourTemperature), set: false}],
                     st !== "" ? [{t: st, set: true}] : []
                 ]
             }

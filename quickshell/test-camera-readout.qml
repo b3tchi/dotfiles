@@ -132,6 +132,12 @@ TestCase {
         compare(p[1].set, true); compare(p[1].t, "2\"")
         compare(p.length, 2)                                  // no mode letter
     }
+    function test_wb() {
+        compare(R.wbText(5234), "5200K")                      // to 100 K
+        compare(R.wbText(5250), "5300K")
+        compare(R.wbText(0), "AWB")                           // none reported yet
+        compare(R.wbText(undefined), "AWB")
+    }
     function test_focusSet() {
         compare(R.focusSet(true, 385, 385), false)            // at far default: grey
         compare(R.focusSet(true, 400, 385), true)             // moved by hand: white
