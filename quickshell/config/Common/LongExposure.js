@@ -43,7 +43,7 @@ function onAuto(st) { return {clear: st.long > 0} }
 
 function rungText(ms) {
     if (RUNGS.indexOf(ms) < 0) return ""
-    return ms >= 60000 ? (ms / 60000) + " min" : (ms / 1000) + " s"
+    return ms >= 60000 ? (ms / 60000) + "'" : (ms / 1000) + "''" // ' min, '' s (user 2026-11-30)
 }
 
 // Time left of a long still: progress is the module's longProgress (0..1 in
@@ -53,7 +53,7 @@ function countdownText(progress, totalMs) {
     if (!(totalMs > 0)) return ""
     if (progress >= 1) return "saving"
     var left = Math.ceil((1 - Math.max(0, progress)) * totalMs / 1000 - 1e-9)
-    return left >= 60 ? (left / 60) + " min" : left + " s"
+    return left >= 60 ? (left / 60) + "'" : left + "''"
 }
 
 // Snap key / verb (IPC `camera snap`). st: {open, snapping, long}. "start"
