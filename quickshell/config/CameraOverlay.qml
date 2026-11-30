@@ -207,6 +207,8 @@ Scope {
         // focusDefault, focusSlope, then cameraId: set by lensSw.apply()
         // in that order, never bound (sp046)
         videoSink: preview.videoSink
+        // the lens's 35 mm equivalent for the still's EXIF (machine file mm)
+        focalLength35mm: lensSw.activeCam && lensSw.activeCam.mm > 0 ? Math.round(lensSw.activeCam.mm) : 0
         onCaptured: (path, ok) => {
             // closed while the JPEG was being written: the file exists, but
             // the user cancelled - no clipboard, no notification
