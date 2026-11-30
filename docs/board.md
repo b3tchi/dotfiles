@@ -22,10 +22,9 @@ sections when status flips.
 
 ## spec
 
-- [[sp048|us031-photo-gallery]]
-
 ## ready
 
+- [[sp048|us031-photo-gallery]]
 - [[sp046|camera-switch-carry-over]]
 - [[sp044|us028-ultrawide-lens-focus-control]]
 - [[sp042|us026-full-resolution-still]]
