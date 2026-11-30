@@ -68,13 +68,13 @@ var SHUTTER_DIAL = (function () {
     var den = [8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500,
                400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4]
     var out = den.map(function (d) { return [1e6 / d, "1/" + d] })
-    // Sony / Fuji slow end without the 0 (user 2026-11-30): .3'' .. .8'', 1''
-    return out.concat([3, 4, 5, 6, 8].map(function (t) { return [t * 1e5, "." + t + "''"] }), [[1e6, "1''"]])
+    // Sony / Fuji slow end without the 0 (user 2026-11-30): .3" .. .8", 1"
+    return out.concat([3, 4, 5, 6, 8].map(function (t) { return [t * 1e5, "." + t + "\""] }), [[1e6, "1\""]])
 })()
 
 // Shutter as a camera shows it (user 2026-11-30, Sony / Fuji style): a
-// fraction up to 1/4 ("1/60"), tenths of a second without the 0 (".3''"),
-// seconds as '' ("2''"), minutes as ' ("1'"); the dial's name within 3% of
+// fraction up to 1/4 ("1/60"), tenths of a second without the 0 (.3"),
+// seconds as " (2"), minutes as ' ("1'"); the dial's name within 3% of
 // a rung (the sensor lands a line off: 1/6400 runs 156 us); "-" before the
 // first frame's metadata. us in microseconds.
 function shutterText(us) {
@@ -82,8 +82,8 @@ function shutterText(us) {
     for (var i = 0; i < SHUTTER_DIAL.length; i++)
         if (Math.abs(us - SHUTTER_DIAL[i][0]) <= SHUTTER_DIAL[i][0] * 0.03) return SHUTTER_DIAL[i][1]
     if (us >= 60e6) return Math.round(us / 60e6 * 10) / 10 + "'"
-    if (us >= 0.95e6) return Math.round(us / 1e5) / 10 + "''"
-    if (us >= 0.28e6) return "." + Math.round(us / 1e5) + "''"
+    if (us >= 0.95e6) return Math.round(us / 1e5) / 10 + "\""
+    if (us >= 0.28e6) return "." + Math.round(us / 1e5) + "\""
     return "1/" + Math.round(1e6 / us)
 }
 
