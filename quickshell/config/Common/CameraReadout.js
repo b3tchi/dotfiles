@@ -62,10 +62,22 @@ function cameras(cam) {
     return out
 }
 
-// Shutter as a camera shows it: "1/60", "0.5 s", "2 s"; "-" before the
-// first frame's metadata. us in microseconds.
+// The classic shutter dial in 1/3 stops (user 2026-11-30), as libcamera-qml's
+// lcq::shutterLadderUs: [us, name].
+var SHUTTER_DIAL = (function () {
+    var den = [8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500,
+               400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4]
+    var out = den.map(function (d) { return [1e6 / d, "1/" + d] })
+    return out.concat([[3e5, "0.3 s"], [4e5, "0.4 s"], [5e5, "0.5 s"], [6e5, "0.6 s"], [8e5, "0.8 s"], [1e6, "1 s"]])
+})()
+
+// Shutter as a camera shows it: the dial's name within 3% of a rung (the
+// sensor lands a line off: 1/6400 runs 156 us), else "1/<n>" or "<s> s";
+// "-" before the first frame's metadata. us in microseconds.
 function shutterText(us) {
     if (!(us > 0)) return "-"
+    for (var i = 0; i < SHUTTER_DIAL.length; i++)
+        if (Math.abs(us - SHUTTER_DIAL[i][0]) <= SHUTTER_DIAL[i][0] * 0.03) return SHUTTER_DIAL[i][1]
     if (us >= 300000) {
         var s = us / 1e6
         return (s >= 10 ? Math.round(s) : Math.round(s * 10) / 10) + " s"

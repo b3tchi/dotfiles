@@ -38,6 +38,16 @@ TestCase {
         compare(R.shutterText(2000000), "2 s")
         compare(R.shutterText(0), "-")
     }
+    function test_shutterDial() {
+        compare(R.shutterText(156), "1/6400")                 // a line off the rung
+        compare(R.shutterText(16661), "1/60")
+        compare(R.shutterText(76923), "1/13")
+        compare(R.shutterText(166666), "1/6")
+        compare(R.shutterText(300000), "0.3 s")
+        compare(R.shutterText(600000), "0.6 s")
+        compare(R.shutterText(15873), "1/63")                 // AE off the dial: as measured
+        compare(R.shutterText(2000000), "2 s")
+    }
     function test_field() {
         compare(R.field("ISO 320 1/60"), "ISO\u00a0320\u00a01/60")
         compare(R.field(undefined), "")
