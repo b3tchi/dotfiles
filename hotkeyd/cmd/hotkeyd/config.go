@@ -210,16 +210,16 @@ func cameraStep(verb string) []bind.Action {
 
 // cameraStepBinds is the camera layer's step keys, one scheme for all three
 // (user 2026-11-26; focus moved n -> f 2026-11-30): f focus, e exposure,
-// i ISO; the bare key steps up
+// i ISO, w white balance; the bare key steps up
 // (nearer / brighter / higher ISO), held Alt or Shift steps down (dir "-"),
 // held Ctrl resets (dir "0": far focus, auto exposure, auto ISO); l switches
 // the lens (rear / front / default). Steps repeat when held; resets and the
 // lens switch do not.
 func cameraStepBinds(dir string) []bind.Bind {
-	verbs := map[string][4]string{
-		"+": {"near", "brighter", "iso-up", "lens"},
-		"-": {"far", "darker", "iso-down", "lens-front"},
-		"0": {"refocus", "ae-auto", "iso-auto", "lens-default"},
+	verbs := map[string][5]string{
+		"+": {"near", "brighter", "iso-up", "lens", "wb-up"},
+		"-": {"far", "darker", "iso-down", "lens-front", "wb-down"},
+		"0": {"refocus", "ae-auto", "iso-auto", "lens-default", "wb-auto"},
 	}[dir]
 	rep := dir != "0"
 	return []bind.Bind{
@@ -229,6 +229,9 @@ func cameraStepBinds(dir string) []bind.Bind {
 		// l switches the lens (sp046): rear / front / default. Never repeats:
 		// every switch re-opens the camera pipeline.
 		{Chord: "l", Actions: cameraStep(verbs[3])},
+		// w white balance presets (user 2026-11-30): warmer K up, Alt down,
+		// Ctrl AWB; steps a preset each press, no repeat
+		{Chord: "w", Actions: cameraStep(verbs[4])},
 	}
 }
 
