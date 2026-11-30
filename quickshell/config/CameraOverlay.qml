@@ -22,7 +22,7 @@ import "./Camera"
 //   quickshell ipc call camera snap    photo -> ~/Pictures/camera/<stamp>.jpg,
 //                                      clipboard (image/png), notify, close
 //   quickshell ipc call camera close   close, nothing saved
-//   quickshell ipc call camera near|far|refocus|auto|brighter|darker|isoUp|isoDown|isoAuto|aeAuto
+//   quickshell ipc call camera near|far|refocus|auto|brighter|darker|isoUp|isoDown|isoAuto|aeAuto|wbUp|wbDown|wbAuto
 //                                      focus / exposure steps (sp045, adr0041):
 //                                      no-ops while closed or capturing; the
 //                                      overlay never clears the hotkeyd layer
@@ -144,6 +144,10 @@ Scope {
     function isoUp()    { if (stepOk) { expDir = ""; cam.isoUp() } }
     function isoDown()  { if (stepOk) { expDir = ""; cam.isoDown() } }
     function isoAuto()  { if (stepOk) { expDir = ""; cam.isoAuto() } }
+    // white balance presets (user 2026-11-30); typeof: an older module has none
+    function wbUp()     { if (stepOk && typeof cam.wbUp === "function") cam.wbUp() }
+    function wbDown()   { if (stepOk && typeof cam.wbDown === "function") cam.wbDown() }
+    function wbAuto()   { if (stepOk && typeof cam.wbAuto === "function") cam.wbAuto() }
     function aeAuto()   { if (stepOk) { clearLong(); expDir = ""; cam.autoExposure = true } }
 
     // One attempt (adr0014), see LensSwitch.lens().
@@ -265,6 +269,9 @@ Scope {
         function isoUp(): void { root.isoUp() }
         function isoDown(): void { root.isoDown() }
         function isoAuto(): void { root.isoAuto() }
+        function wbUp(): void { root.wbUp() }
+        function wbDown(): void { root.wbDown() }
+        function wbAuto(): void { root.wbAuto() }
         function aeAuto(): void { root.aeAuto() }
         function lens(): void { root.lensRear() }
         function lensFront(): void { root.lensFront() }
@@ -333,7 +340,8 @@ Scope {
                     [{t: Readout.focusText(cam.focusAvailable, cam.focusPosition, cam.focusDefault, cam.focusSlope),
                       set: Readout.focusSet(cam.focusAvailable, cam.focusPosition, cam.focusDefault)}],
                     Readout.exposureParts(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
-                    [{t: Readout.wbText(cam.colourTemperature), set: false}],
+                    [{t: Readout.wbText(cam.whiteBalance > 0 ? cam.whiteBalance : cam.colourTemperature),
+                      set: cam.whiteBalance > 0}],
                     st !== "" ? [{t: st, set: true}] : []
                 ]
             }
