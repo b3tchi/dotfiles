@@ -88,9 +88,9 @@ func TestCameraLayerDrivesOverlay(t *testing.T) {
 		"space":  "camera-snap",
 		"Escape": "camera-close", "q": "camera-close",
 		// step keys (adr0041): run their verb and stay in the layer
-		"n": "camera-near", "e": "camera-brighter", "i": "camera-iso-up", "l": "camera-lens",
+		"f": "camera-near", "e": "camera-brighter", "i": "camera-iso-up", "l": "camera-lens",
 	}
-	step := map[string]bool{"n": true, "e": true, "i": true, "l": true}
+	step := map[string]bool{"f": true, "e": true, "i": true, "l": true}
 	got := map[string]string{}
 	for _, b := range lay.Binds {
 		var cmd string
@@ -185,8 +185,8 @@ func TestCameraKeysDispatch(t *testing.T) {
 		verb string
 	}{
 		// key = up, Alt (or Shift) = down, Ctrl = reset (user 2026-11-26)
-		{"n", nil, "camera-near"}, {"n", []string{"Mod1"}, "camera-far"},
-		{"n", []string{"Shift"}, "camera-far"}, {"n", []string{"Ctrl"}, "camera-refocus"},
+		{"f", nil, "camera-near"}, {"f", []string{"Mod1"}, "camera-far"},
+		{"f", []string{"Shift"}, "camera-far"}, {"f", []string{"Ctrl"}, "camera-refocus"},
 		{"e", nil, "camera-brighter"}, {"e", []string{"Mod1"}, "camera-darker"},
 		{"e", []string{"Shift"}, "camera-darker"}, {"e", []string{"Ctrl"}, "camera-ae-auto"},
 		{"i", nil, "camera-iso-up"}, {"i", []string{"Mod1"}, "camera-iso-down"},
@@ -207,13 +207,13 @@ func TestCameraKeysDispatch(t *testing.T) {
 			t.Fatalf("after %v+%s layer = %q, want camera (step keys stay)", c.mods, c.key, got)
 		}
 	}
-	// held n autorepeats: a second Press with no Release between
-	e.Handle(layer.Event{Kind: layer.Press, Key: "n", Mods: map[string]bool{}})
+	// held f autorepeats: a second Press with no Release between
+	e.Handle(layer.Event{Kind: layer.Press, Key: "f", Mods: map[string]bool{}})
 	now = now.Add(time.Duration(layer.RepeatEveryMS+50) * time.Millisecond)
-	rep := runs(e.Handle(layer.Event{Kind: layer.Press, Key: "n", Mods: map[string]bool{}}))
-	e.Handle(layer.Event{Kind: layer.Release, Key: "n", Mods: map[string]bool{}})
+	rep := runs(e.Handle(layer.Event{Kind: layer.Press, Key: "f", Mods: map[string]bool{}}))
+	e.Handle(layer.Event{Kind: layer.Release, Key: "f", Mods: map[string]bool{}})
 	if !reflect.DeepEqual(rep, []string{"camera-near"}) {
-		t.Fatalf("held n autorepeat runs %v, want [camera-near]", rep)
+		t.Fatalf("held f autorepeat runs %v, want [camera-near]", rep)
 	}
 	// after the steps a snap is still exactly one snap and hands the keys back
 	if got := press("space"); !reflect.DeepEqual(got, []string{"camera-snap"}) {
@@ -222,11 +222,11 @@ func TestCameraKeysDispatch(t *testing.T) {
 	if got := e.State().Layer; got != layer.DefaultLayer {
 		t.Fatalf("after snap layer = %q, want default", got)
 	}
-	// only space snaps: f and Return run nothing and stay in the layer;
-	// BackSpace after steps leaves silently
+	// only space snaps: n (focus until 2026-11-30) and Return run nothing
+	// and stay in the layer; BackSpace after steps leaves silently
 	press("f", kwinMod)
-	press("n")
-	for _, k := range []string{"f", "Return"} {
+	press("f")
+	for _, k := range []string{"n", "Return"} {
 		if got := press(k); len(got) != 0 {
 			t.Fatalf("%s in the camera layer runs %v, want nothing (only space snaps)", k, got)
 		}
