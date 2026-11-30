@@ -75,20 +75,20 @@ TestCase {
     }
 
     function test_countdownText() {
-        compare(L.countdownText(0.4, 5000), "3 s")        // 3 s left
-        compare(L.countdownText(0, 5000), "5 s")
-        compare(L.countdownText(0.75, 2000), "1 s")
-        compare(L.countdownText(0, 60000), "1 min")
-        compare(L.countdownText(0.1, 60000), "54 s")
+        compare(L.countdownText(0.4, 5000), "3''")        // 3 s left
+        compare(L.countdownText(0, 5000), "5''")
+        compare(L.countdownText(0.75, 2000), "1''")
+        compare(L.countdownText(0, 60000), "1'")
+        compare(L.countdownText(0.1, 60000), "54''")
         compare(L.countdownText(1, 5000), "saving")       // frames done, rendering
         compare(L.countdownText(0.4, 0), "")               // no long rung
     }
 
     function test_rungText() {
-        compare(L.rungText(1000), "1 s")
-        compare(L.rungText(2000), "2 s")
-        compare(L.rungText(5000), "5 s")
-        compare(L.rungText(60000), "1 min")
+        compare(L.rungText(1000), "1''")
+        compare(L.rungText(2000), "2''")
+        compare(L.rungText(5000), "5''")
+        compare(L.rungText(60000), "1'")
         compare(L.rungText(0), "")
     }
 
@@ -162,19 +162,19 @@ TestCase {
     }
 
     function test_readoutLongIso() {
-        compare(R.exposureText(false, 690000, 2, 400, 5000), "ISO 400 5 s")
-        compare(R.exposureText(true, 690000, 2, 400, 1000), "ISO 400 1 s")
+        compare(R.exposureText(false, 690000, 2, 400, 5000), "ISO 400 5''")
+        compare(R.exposureText(true, 690000, 2, 400, 1000), "ISO 400 1''")
     }
     function test_readoutLongAuto() {
-        compare(R.exposureText(false, 690000, 2, 0, 60000), "ISO 200 1 min")
-        compare(R.exposureText(false, 690000, 2, 0, 2000), "ISO 200 2 s")
+        compare(R.exposureText(false, 690000, 2, 0, 60000), "ISO 200 1'")
+        compare(R.exposureText(false, 690000, 2, 0, 2000), "ISO 200 2''")
     }
     function test_readoutNormal() {
         compare(R.exposureText(false, 10000, 2, 0, 0), "ISO 200 1/100")
         compare(R.exposureText(true, 10000, 2), "ISO 200 1/100")
     }
     function test_lineStatus() {
-        compare(R.line("F ∞", "5 s ISO 100", true, "3 s"), "F ∞   5 s ISO 100   3 s")
+        compare(R.line("F ∞", "ISO 100 5''", true, "3''"), "F ∞   ISO 100 5''   3''")
         compare(R.line("F ∞", "AE", true), "F ∞   AE   capturing…")
     }
 }

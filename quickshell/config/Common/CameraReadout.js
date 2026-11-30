@@ -68,21 +68,22 @@ var SHUTTER_DIAL = (function () {
     var den = [8000, 6400, 5000, 4000, 3200, 2500, 2000, 1600, 1250, 1000, 800, 640, 500,
                400, 320, 250, 200, 160, 125, 100, 80, 60, 50, 40, 30, 25, 20, 15, 13, 10, 8, 6, 5, 4]
     var out = den.map(function (d) { return [1e6 / d, "1/" + d] })
-    return out.concat([[3e5, "0.3 s"], [4e5, "0.4 s"], [5e5, "0.5 s"], [6e5, "0.6 s"], [8e5, "0.8 s"], [1e6, "1 s"]])
+    // under 1 s as fractions, seconds as '' (user 2026-11-30)
+    return out.concat([3, 2.5, 2, 1.6, 1.3].map(function (d) { return [1e6 / d, "1/" + d] }), [[1e6, "1''"]])
 })()
 
-// Shutter as a camera shows it: the dial's name within 3% of a rung (the
-// sensor lands a line off: 1/6400 runs 156 us), else "1/<n>" or "<s> s";
-// "-" before the first frame's metadata. us in microseconds.
+// Shutter as a camera shows it (user 2026-11-30): under 1 s a fraction
+// ("1/60", "1/2.5"), seconds as '' ("2''"), minutes as ' ("1'"); the
+// dial's name within 3% of a rung (the sensor lands a line off: 1/6400
+// runs 156 us); "-" before the first frame's metadata. us in microseconds.
 function shutterText(us) {
     if (!(us > 0)) return "-"
     for (var i = 0; i < SHUTTER_DIAL.length; i++)
         if (Math.abs(us - SHUTTER_DIAL[i][0]) <= SHUTTER_DIAL[i][0] * 0.03) return SHUTTER_DIAL[i][1]
-    if (us >= 300000) {
-        var s = us / 1e6
-        return (s >= 10 ? Math.round(s) : Math.round(s * 10) / 10) + " s"
-    }
-    return "1/" + Math.round(1e6 / us)
+    if (us >= 60e6) return Math.round(us / 60e6 * 10) / 10 + "'"
+    if (us >= 1e6) return Math.round(us / 1e5) / 10 + "''"
+    var d = 1e6 / us
+    return "1/" + (d >= 10 ? Math.round(d) : Math.round(d * 10) / 10)
 }
 
 // ISO shown: the one set (iso > 0), else the live gain x 100 to the nearest
