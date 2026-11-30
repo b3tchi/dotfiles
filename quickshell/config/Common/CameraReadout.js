@@ -90,8 +90,9 @@ function exposureParts(auto, expUs, gain, iso, longMs) {
     var long = longMs > 0 && Long.rungText(longMs) !== ""
     var timeSet = !auto || long
     return [
-        // manual exposure (and a long rung) pins the gain too: set
-        {t: "ISO " + isoValue(iso, gain), set: iso > 0 || timeSet},
+        // auto ISO stays AE's with a set shutter (user 2026-11-30, shutter
+        // and ISO independent); a long rung pins the gain it entered with
+        {t: "ISO " + isoValue(iso, gain), set: iso > 0 || long},
         {t: long ? Long.rungText(longMs) : shutterText(expUs), set: timeSet}
     ]
 }
