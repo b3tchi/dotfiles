@@ -114,6 +114,13 @@ function exposureText(auto, expUs, gain, iso, longMs) {
     return exposureParts(auto, expUs, gain, iso, longMs).map(function (p) { return p.t }).join(" ")
 }
 
+// White balance as a camera shows it (user 2026-11-30): AWB's colour
+// temperature to 100 K ("5200K"), "AWB" before it reports one. Always
+// AWB-picked (no manual WB yet), so drawn grey.
+function wbText(kelvin) {
+    return kelvin > 0 ? Math.round(kelvin / 100) * 100 + "K" : "AWB"
+}
+
 // Focus moved by hand (white) vs at the far default / fixed lens (grey).
 function focusSet(available, pos, far) {
     return !!available && far >= 0 && pos !== far
