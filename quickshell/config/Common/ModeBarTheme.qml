@@ -125,18 +125,18 @@ Singleton {
             {text: "quit", key: "q"}
         ],
         // camera ($mod+f, phone): hotkeyd's camera layer over quickshell's
-        // CameraOverlay (sp041). space / Return / f take the photo, q / Esc
+        // CameraOverlay (sp041). space takes the photo, q / Esc
         // close it unsaved. BackSpace still leaves the layer with the preview
         // up, but is not advertised: as a hint it read as a way out and left
         // the preview covering the screen (user 2026-11-23).
-        // sp045 / adr0041: n / e step focus nearer / exposure brighter and
-        // stay in the layer: n focus, e exposure, i ISO (auto, 100 .. 6400);
+        // sp045 / adr0041: f / e step focus nearer / exposure brighter and
+        // stay in the layer: f focus (n until 2026-11-30), e exposure, i ISO;
         // held Alt (or Shift) steps them down (the camera-reverse strip, as
         // controls), held Ctrl resets them (camera-reset strip: far focus,
         // auto exposure, auto ISO). sp046: l switches the lens (rear; front under
         // Alt; the default lens under Ctrl). User 2026-11-26.
         "camera": [
-            {text: "nearer", key: "n"},
+            {text: "nearer", key: "f"},
             {text: "brighter", key: "e"},
             {text: "iso", key: "i"},
             {text: "lens", key: "l"},
@@ -146,7 +146,7 @@ Singleton {
             {text: "quit", key: "q"}
         ],
         "camera-reverse": [
-            {text: "farther", key: "n"},
+            {text: "farther", key: "f"},
             {text: "darker", key: "e"},
             {text: "lower-iso", key: "i"},
             {text: "front", key: "l"},
@@ -155,7 +155,7 @@ Singleton {
             {text: "quit", key: "q"}
         ],
         "camera-reset": [
-            {text: "far-focus", key: "n"},
+            {text: "far-focus", key: "f"},
             {text: "auto-exposure", key: "e"},
             {text: "auto-iso", key: "i"},
             {text: "default-cam", key: "l"},

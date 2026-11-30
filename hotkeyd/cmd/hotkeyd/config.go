@@ -209,7 +209,8 @@ func cameraStep(verb string) []bind.Action {
 }
 
 // cameraStepBinds is the camera layer's step keys, one scheme for all three
-// (user 2026-11-26): n focus, e exposure, i ISO; the bare key steps up
+// (user 2026-11-26; focus moved n -> f 2026-11-30): f focus, e exposure,
+// i ISO; the bare key steps up
 // (nearer / brighter / higher ISO), held Alt or Shift steps down (dir "-"),
 // held Ctrl resets (dir "0": far focus, auto exposure, auto ISO); l switches
 // the lens (rear / front / default). Steps repeat when held; resets and the
@@ -222,7 +223,7 @@ func cameraStepBinds(dir string) []bind.Bind {
 	}[dir]
 	rep := dir != "0"
 	return []bind.Bind{
-		{Chord: "n", Actions: cameraStep(verbs[0]), Repeat: rep},
+		{Chord: "f", Actions: cameraStep(verbs[0]), Repeat: rep},
 		{Chord: "e", Actions: cameraStep(verbs[1]), Repeat: rep},
 		{Chord: "i", Actions: cameraStep(verbs[2]), Repeat: rep},
 		// l switches the lens (sp046): rear / front / default. Never repeats:
@@ -408,8 +409,8 @@ var Layers = map[string]bind.Layer{
 	// Camera viewfinder (phone): entered by $mod+f together with
 	// `qs-overlay.sh camera-open` (host_phone.go), which shows quickshell's
 	// CameraOverlay (sp041). Only space takes the photo (user 2026-11-28), Escape / q
-	// close the preview without one; both leave the layer. n / Alt+n /
-	// Ctrl+n focus near / far / reset, e / Alt+e / Ctrl+e exposure brighter /
+	// close the preview without one; both leave the layer. f / Alt+f /
+	// Ctrl+f focus near / far / reset (n until 2026-11-30), e / Alt+e / Ctrl+e exposure brighter /
 	// darker / auto, i / Alt+i / Ctrl+i ISO up / down / auto step and stay
 	// (adr0041, cameraStepBinds); the layer has no OnExit (see cameraSnap). The exit key is
 	// BackSpace, not q: exit keys are matched before binds and skip OnExit,
