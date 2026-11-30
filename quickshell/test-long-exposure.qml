@@ -17,10 +17,9 @@ TestCase {
     function test_rungUpFromLimit() {
         var r = L.up(st({limit: true, dir: "up"}))
         compare(r.kind, "long"); compare(r.ms, 1000)
-        compare(L.up(st({long: 1000})).ms, 1300)
-        compare(L.up(st({long: 2000})).ms, 2500)
-        compare(L.up(st({long: 5000})).ms, 6000)
-        compare(L.up(st({long: 30000})).ms, 60000)       // last dial rung -> 1 min
+        compare(L.up(st({long: 1000})).ms, 2000)
+        compare(L.up(st({long: 2000})).ms, 5000)
+        compare(L.up(st({long: 5000})).ms, 60000)
         compare(L.up(st({long: 60000})).kind, "hold")     // top rung: stays
         // not at the limit, or auto: the module's own step
         compare(L.up(st({limit: false})).kind, "step")
@@ -55,9 +54,9 @@ TestCase {
 
     // darker (Alt+e) walks back; from 1 s it returns to normal manual
     function test_rungDownToNormal() {
-        compare(L.down(st({long: 60000})).ms, 30000)
-        compare(L.down(st({long: 5000})).ms, 4000)
-        compare(L.down(st({long: 1300})).ms, 1000)
+        compare(L.down(st({long: 60000})).ms, 5000)
+        compare(L.down(st({long: 5000})).ms, 2000)
+        compare(L.down(st({long: 2000})).ms, 1000)
         compare(L.down(st({long: 1000})).kind, "normal")
         compare(L.down(st({})).kind, "step")              // not long: module step
     }
@@ -89,8 +88,6 @@ TestCase {
         compare(L.rungText(1000), "1 s")
         compare(L.rungText(2000), "2 s")
         compare(L.rungText(5000), "5 s")
-        compare(L.rungText(1300), "1.3 s")
-        compare(L.rungText(3200), "3.2 s")
         compare(L.rungText(60000), "1 min")
         compare(L.rungText(0), "")
     }
