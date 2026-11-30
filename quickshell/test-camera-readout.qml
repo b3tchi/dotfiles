@@ -34,7 +34,7 @@ TestCase {
     function test_shutter() {
         compare(R.shutterText(1000), "1/1000")
         compare(R.shutterText(250000), "1/4")
-        compare(R.shutterText(500000), "1/2")
+        compare(R.shutterText(500000), ".5''")
         compare(R.shutterText(2000000), "2''")
         compare(R.shutterText(0), "-")
     }
@@ -43,14 +43,15 @@ TestCase {
         compare(R.shutterText(16661), "1/60")
         compare(R.shutterText(76923), "1/13")
         compare(R.shutterText(166666), "1/6")
-        compare(R.shutterText(333333), "1/3")
-        compare(R.shutterText(400000), "1/2.5")
-        compare(R.shutterText(769230), "1/1.3")
-        compare(R.shutterText(700000), "1/1.4")              // off the dial
+        compare(R.shutterText(300000), ".3''")             // Sony / Fuji, no 0
+        compare(R.shutterText(400000), ".4''")
+        compare(R.shutterText(800000), ".8''")
+        compare(R.shutterText(700000), ".7''")              // off the dial
+        compare(R.shutterText(250000), "1/4")
         compare(R.shutterText(1000000), "1''")
         compare(R.shutterText(1500000), "1.5''")
         compare(R.shutterText(60e6), "1'")
-        compare(R.shutterText(625000), "1/1.6")
+        compare(R.shutterText(600000), ".6''")
         compare(R.shutterText(15873), "1/63")                 // AE off the dial: as measured
         compare(R.shutterText(2000000), "2''")
     }
