@@ -6,6 +6,7 @@ sections when status flips.
 
 ## idea
 
+
 - [[sp040|phone-kwi3-session]]
 
 - [[sp025|agent-inbox]]
@@ -20,6 +21,8 @@ sections when status flips.
 - [[sp003|fix-categories]]
 
 ## spec
+
+- [[sp048|us031-photo-gallery]]
 
 ## ready
 

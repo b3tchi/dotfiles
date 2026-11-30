@@ -31,6 +31,7 @@ Central hub for this PKM. Every typed zettel is reachable from here.
 - [[us028|ultrawide-lens-focus-control]] (ready) >> [[im014]]
 - [[us029|s5kjn1-auto-exposure-tuning]] (draft)
 - [[us030|camera-keyboard-focus-exposure]] (done) >> [[im015]]
+- [[us031|photo-gallery]] (ready)
 
 ## Features
 
