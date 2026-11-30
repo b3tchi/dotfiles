@@ -28,14 +28,14 @@ TestCase {
         compare(R.exposureText(false, 0, 8, 800), "ISO 800 -")        // no time reported yet
     }
     function test_exposureLong() {
-        compare(R.exposureText(false, 1000000, 4, 400, 1000), "ISO 400 1''")
-        compare(R.exposureText(true, 33333, 6.4, 0, 2000), "ISO 640 2''")
+        compare(R.exposureText(false, 1000000, 4, 400, 1000), "ISO 400 1\"")
+        compare(R.exposureText(true, 33333, 6.4, 0, 2000), "ISO 640 2\"")
     }
     function test_shutter() {
         compare(R.shutterText(1000), "1/1000")
         compare(R.shutterText(250000), "1/4")
-        compare(R.shutterText(500000), ".5''")
-        compare(R.shutterText(2000000), "2''")
+        compare(R.shutterText(500000), ".5\"")
+        compare(R.shutterText(2000000), "2\"")
         compare(R.shutterText(0), "-")
     }
     function test_shutterDial() {
@@ -43,17 +43,17 @@ TestCase {
         compare(R.shutterText(16661), "1/60")
         compare(R.shutterText(76923), "1/13")
         compare(R.shutterText(166666), "1/6")
-        compare(R.shutterText(300000), ".3''")             // Sony / Fuji, no 0
-        compare(R.shutterText(400000), ".4''")
-        compare(R.shutterText(800000), ".8''")
-        compare(R.shutterText(700000), ".7''")              // off the dial
+        compare(R.shutterText(300000), ".3\"")             // Sony / Fuji, no 0
+        compare(R.shutterText(400000), ".4\"")
+        compare(R.shutterText(800000), ".8\"")
+        compare(R.shutterText(700000), ".7\"")              // off the dial
         compare(R.shutterText(250000), "1/4")
-        compare(R.shutterText(1000000), "1''")
-        compare(R.shutterText(1500000), "1.5''")
+        compare(R.shutterText(1000000), "1\"")
+        compare(R.shutterText(1500000), "1.5\"")
         compare(R.shutterText(60e6), "1'")
-        compare(R.shutterText(600000), ".6''")
+        compare(R.shutterText(600000), ".6\"")
         compare(R.shutterText(15873), "1/63")                 // AE off the dial: as measured
-        compare(R.shutterText(2000000), "2''")
+        compare(R.shutterText(2000000), "2\"")
     }
     function test_field() {
         compare(R.field("ISO 320 1/60"), "ISO\u00a0320\u00a01/60")
@@ -129,7 +129,7 @@ TestCase {
         p = R.exposureParts(false, 16667, 8, 800)             // both set
         compare(p[0].set, true); compare(p[1].set, true)
         p = R.exposureParts(true, 33333, 2, 0, 2000)          // long rung: time set
-        compare(p[1].set, true); compare(p[1].t, "2''")
+        compare(p[1].set, true); compare(p[1].t, "2\"")
         compare(p.length, 2)                                  // no mode letter
     }
     function test_focusSet() {
