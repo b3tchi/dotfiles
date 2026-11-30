@@ -33,7 +33,8 @@ import "./Camera"
 //                                      settings carry over (Camera/LensSwitch.qml)
 //
 // Long exposure (sp047): e past the longest normal manual exposure climbs
-// 1 s -> 2 s -> 5 s -> 1 min (cam.longExposure), Alt+e walks back, auto
+// the classic dial in seconds, 1 s -> 1.3 s -> ... -> 30 s -> 1 min
+// (cam.longExposure, Common/LongExposure.js RUNGS), Alt+e walks back, auto
 // clears it. A snap on a rung runs the long still with a countdown from
 // cam.longProgress. hotkeyd's snap key already left the camera layer
 // (adr0041) and hotkeyd refuses to re-enter it from outside (adr0022), so

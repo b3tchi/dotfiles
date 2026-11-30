@@ -6,8 +6,10 @@
 // this only decides which rung a key press lands on and what the overlay
 // says while a long still runs.
 
-// Long rungs in ms; nothing else is accepted by the module (user decision).
-var RUNGS = [1000, 2000, 5000, 60000]
+// Long rungs in ms; nothing else is accepted by the module (user decision):
+// the classic shutter dial past 1 s (user 2026-11-30), then 1 min.
+var RUNGS = [1000, 1300, 1600, 2000, 2500, 3200, 4000, 5000, 6000, 8000,
+             10000, 13000, 15000, 20000, 25000, 30000, 60000]
 
 function isFront(facing) { return facing === "front" }
 
