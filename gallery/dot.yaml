@@ -1,0 +1,98 @@
+# gallery: photo browser for one folder (Qt6 / QML, C++ for the folder, EXIF
+# and the trash), story us031 / spec sp048. Fullscreen photo first, a
+# thumbnail grid on g, EXIF rows under the photo on i, delete to the
+# freedesktop trash; the radio / newspaper look (kwi3 grid font, one bar row).
+#
+# The app lives in a separate private repo (git@github.com:b3tchi/gallery, or
+# $GALLERY_REPO for a local clone). This dot clones it to
+# ~/.local/src/gallery and checks out the highest release tag (vX.Y.Z,
+# detached; never a branch) -- the radio / newspaper rule. Development
+# happens in worktrees (~/.local/src/gallery-wt), never in that checkout.
+#
+# BUILD TO TEMP, THEN SWAP (camera dot): a fresh build dir, ctest, install
+# into a temp prefix, and only a complete result replaces
+# ~/.local/lib/gallery. The release tree hash is stamped there; an unchanged
+# release skips the build ("up to date").
+#
+# The links put a shim (gallery/gallery) on PATH that runs that build, a
+# .desktop entry -- which lists it in the $mod+d launcher (quickshell
+# overlay) and gives the window its app id and icon -- and the icon.
+#
+# apk only for now (Nothing Phone / postmarketOS): the app builds elsewhere
+# too, but no other host has a session that uses it yet.
+# depends: github (ssh access to the private repo).
+linux:
+  links:
+    gallery: ~/.local/bin/gallery
+    gallery.desktop: ~/.local/share/applications/gallery.desktop
+    gallery.svg: ~/.local/share/icons/hicolor/scalable/apps/gallery.svg
+  installs:
+    depends:
+      - github
+    cmd: |
+      if ! command -v apk >/dev/null 2>&1; then
+        echo "gallery: apk-only (Nothing Phone); nothing to install here."
+        exit 0
+      fi
+
+      missing=""
+      for p in qt6-qtbase-dev qt6-qtdeclarative-dev libexif-dev cmake samurai pkgconf; do
+        apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
+      done
+      [ -z "$missing" ] || doas apk add $missing || exit 1
+
+      REPO="${GALLERY_REPO:-git@github.com:b3tchi/gallery.git}"
+      SRC="$HOME/.local/src/gallery"
+      if [ -d "$SRC/.git" ]; then
+        if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+          echo "gallery: $SRC has local changes -- refusing to touch it." >&2
+          echo "gallery: resolve by hand (commit, stash or reset inside $SRC) and re-run 'rotz install gallery'." >&2
+          exit 1
+        fi
+      else
+        mkdir -p "$(dirname "$SRC")"
+        if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO" "$SRC"; then
+          echo "gallery: git clone of $REPO failed -- nothing installed." >&2
+          exit 1
+        fi
+      fi
+
+      # RELEASES ONLY (radio / newspaper): the highest vX.Y.Z tag, detached.
+      # Prerelease tags ignored.
+      if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet --force "$REPO" '+refs/tags/*:refs/tags/*' 2>/dev/null; then
+        echo "gallery: WARNING -- could not reach $REPO for release tags; using the newest tag already in $SRC." >&2
+      fi
+      TAG=$(git -C "$SRC" tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+      if [ -z "$TAG" ]; then
+        echo "gallery: no release tag (vX.Y.Z) in $REPO -- refusing to install an unreleased commit." >&2
+        exit 1
+      fi
+      if ! git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$TAG" 2>/dev/null; then
+        echo "gallery: could not check out $TAG in $SRC -- resolve by hand and re-run 'rotz install gallery'." >&2
+        exit 1
+      fi
+
+      DEST="$HOME/.local/lib/gallery"
+      TREE=$(git -C "$SRC" rev-parse 'HEAD^{tree}')
+      if [ -x "$DEST/bin/gallery" ] && [ "$(cat "$DEST/.tree" 2>/dev/null)" = "$TREE" ]; then
+        echo "gallery: $TAG up to date"
+        exit 0
+      fi
+
+      # A fresh build dir every time (no stale CMakeCache); tests offscreen.
+      mkdir -p "$(dirname "$DEST")" || exit 1
+      BUILD=$(mktemp -d "${TMPDIR:-/tmp}/gallery-build.XXXXXX") || exit 1
+      PREFIX=$(mktemp -d "$(dirname "$DEST")/.gallery-install.XXXXXX") || { rm -rf "$BUILD"; exit 1; }
+      trap 'rm -rf "$PREFIX" "$BUILD"' EXIT
+      if ! { cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DGALLERY_VERSION="$TAG" >/dev/null &&
+             cmake --build "$BUILD" &&
+             QT_QPA_PLATFORM=offscreen ctest --test-dir "$BUILD" --timeout 300 --output-on-failure >/dev/null &&
+             cmake --install "$BUILD" --prefix "$PREFIX" >/dev/null; }; then
+        echo "gallery: build, test or install of $TAG failed -- the installed gallery is unchanged." >&2
+        exit 1
+      fi
+      echo "$TREE" > "$PREFIX/.tree"
+      rm -rf "$DEST.old"
+      [ -d "$DEST" ] && mv "$DEST" "$DEST.old"
+      mv "$PREFIX" "$DEST" && rm -rf "$DEST.old"
+      echo "gallery: $TAG installed to $DEST"
