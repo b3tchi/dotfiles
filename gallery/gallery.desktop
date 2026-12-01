@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=gallery
+GenericName=Photo Viewer
+Comment=Keyboard-driven photo browser
+Categories=Graphics;Viewer;Photography;
+Keywords=Photos;Pictures;Camera;Images;
+Icon=gallery
+Terminal=false
+# The shim on PATH (gallery/gallery in the dotfiles) runs the release build,
+# so menus and the quickshell $mod+d overlay start it the same way. No folder
+# argument: the app opens ~/Pictures/camera.
+Exec=gallery

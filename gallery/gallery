@@ -1,0 +1,12 @@
+#!/bin/sh
+# gallery: launcher shim on PATH (~/.local/bin/gallery, linked by rotz).
+# Runs the release build the dot installs, so the $mod+d launcher, the
+# .desktop entry and a shell all start the same binary.
+#   gallery [dir]      (default ~/Pictures/camera)
+#   gallery --version
+app="$HOME/.local/lib/gallery/bin/gallery"
+if [ ! -x "$app" ]; then
+    echo "gallery: $app missing -- run 'rotz install gallery'." >&2
+    exit 1
+fi
+exec "$app" "$@"

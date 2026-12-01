@@ -18,6 +18,9 @@
 # userChrome.css into Firefox's own profile(s), never ~/.mozilla.
 # `radio` is the Spotify player (librespot audio); on this phone its launcher
 # also plays the music on the Glyph LEDs (back of the phone).
+# `gallery` is the photo browser (us031 / sp048): release build of the
+# b3tchi/gallery repo, on PATH and in the $mod+d launcher; opens
+# ~/Pictures/camera, where `camera` writes the stills.
 # The desktop session is the `kwi3` dot, installed on its own.
 #
 # FLAT, like every meta: lists dots only, never another meta.
@@ -35,6 +38,7 @@ depends:
   - logseq
   - radio
   - camera
+  - gallery
 
 installs:
   # rotz needs a non-empty `cmd` beside `installs.depends`, hence the

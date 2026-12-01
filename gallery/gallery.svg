@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- gallery: app icon. A photo print in the TokyoNight colours the app uses:
+     dark frame, night sky with a moon, two mountains, a thin white border. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- print border -->
+  <rect x="8" y="16" width="112" height="96" rx="10" fill="#c0caf5"/>
+  <!-- picture -->
+  <rect x="16" y="24" width="96" height="80" rx="4" fill="#1a1b26"/>
+  <!-- moon -->
+  <circle cx="88" cy="46" r="10" fill="#e0af68"/>
+  <!-- back mountain -->
+  <path d="M16 104 L54 56 L80 88 L92 76 L112 98 L112 104 Z" fill="#283457"/>
+  <!-- front mountain -->
+  <path d="M16 104 L40 74 L70 104 Z" fill="#7aa2f7"/>
+</svg>
