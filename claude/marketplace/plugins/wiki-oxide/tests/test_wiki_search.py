@@ -35,3 +35,12 @@ def test_wiki_search_no_rg_invocation(monkeypatch, require_markdown_oxide, fixtu
 
     monkeypatch.setattr(sp, "run", guarded)
     wiki_search("alpha", cwd=str(fixture_vault))
+
+
+def test_wiki_search_is_substring_not_fuzzy(require_markdown_oxide, fixture_vault: Path):
+    # markdown-oxide workspace/symbol is fuzzy: "aa" matches "Alpha" (a…a).
+    # The tool contract is a case-insensitive substring match.
+    results = wiki_search("aa", cwd=str(fixture_vault))
+    assert results == []
+    results = wiki_search("LPH", cwd=str(fixture_vault))
+    assert results and all("lph" in r["name"].lower() for r in results)

@@ -404,10 +404,16 @@ def wiki_search(query: str, cwd: str | None = None) -> list[dict]:
         return []
     client = _pool.get(vault)
     client.did_change_watched_files(vault)
+    # Lowercase upstream: markdown-oxide is smart-case, so "LPH" would
+    # go case-sensitive there and miss "alpha".
+    ql = q.lower()
     try:
-        symbols = _stale_retry(vault, lambda c: c.workspace_symbol(q))
+        symbols = _stale_retry(vault, lambda c: c.workspace_symbol(ql))
     except TimeoutError as e:
         return [{"error": f"lsp timeout: {e}"}]
+    # markdown-oxide matches fuzzily ("wiki" hits "wayland-preview-docking");
+    # narrow to the substring contract before capping.
+    symbols = [s for s in symbols if ql in s.get("name", "").lower()]
     out: list[dict] = []
     for sym in symbols[:50]:
         loc = sym.get("location") or {}
@@ -473,7 +479,7 @@ def wiki_grep(pattern: str, max_results: int = 100, cwd: str | None = None) -> l
     if not shutil.which("rg"):
         return [{"error": "ripgrep not installed"}]
     res = subprocess.run(
-        ["rg", "-n", "--no-heading", "--color=never", pattern, str(vault)],
+        ["rg", "-n", "--follow", "--no-heading", "--color=never", pattern, str(vault)],
         capture_output=True,
         text=True,
         check=False,
@@ -597,7 +603,7 @@ def wiki_preview(name: str, cwd: str | None = None) -> dict:
             rf"|\]\([^)]*?{re.escape(target)}(?:\.md)?(?:#[^)]*)?\)"
         )
         res = subprocess.run(
-            ["rg", "-n", "--no-heading", "--color=never", pattern, str(vault)],
+            ["rg", "-n", "--follow", "--no-heading", "--color=never", pattern, str(vault)],
             capture_output=True,
             text=True,
             check=False,
