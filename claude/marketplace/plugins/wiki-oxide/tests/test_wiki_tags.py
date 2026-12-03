@@ -61,3 +61,16 @@ def test_wiki_tags_no_vault_returns_error(tmp_path: Path):
     result = wiki_tags(cwd=str(tmp_path))
     assert isinstance(result, list)
     assert result and result[0].startswith("error:")
+
+
+def test_wiki_tags_drops_hex_colours(require_markdown_oxide, fixture_vault: Path):
+    # CSS colours in note bodies (`#CB4B16`, `#fdf6e3`, `#000`) are indexed by
+    # markdown-oxide as tags; they are noise, not tags. Hex-only words with no
+    # digit (#cafe) stay — they are plausible real tags.
+    (fixture_vault / "colours.md").write_text(
+        "# Colours\n\naccent #CB4B16 bg #fdf6e3 fg #000 alpha #11223344\n\n#cafe #v2\n"
+    )
+    tags = wiki_tags(cwd=str(fixture_vault))
+    for colour in ("#CB4B16", "#fdf6e3", "#000", "#11223344"):
+        assert colour not in tags
+    assert {"#cafe", "#v2", "#topic-a"} <= set(tags)

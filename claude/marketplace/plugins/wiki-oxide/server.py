@@ -168,6 +168,12 @@ _SYMBOL_KIND_NAMES = {
 # Frontmatter `tags: [...]` entries are NOT indexed as workspace symbols.
 _TAG_SYMBOL_KINDS = frozenset({14})  # SymbolKind.Constant
 
+# CSS colours (#000, #CB4B16, #11223344) in note bodies get indexed as tags.
+# Hex of colour length with at least one digit; digit-free words (#cafe) stay.
+_HEX_COLOUR_RE = re.compile(
+    r"#(?=[0-9a-fA-F]*\d)(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"
+)
+
 
 class LspClient:
     """Thin LSP client over markdown-oxide stdio, holds one persistent server."""
@@ -435,6 +441,7 @@ def wiki_tags(prefix: str = "", cwd: str | None = None) -> list[str]:
     SymbolKind.Constant). Limitation: frontmatter `tags: [...]` entries
     are NOT surfaced — markdown-oxide does not index them as workspace
     symbols. For frontmatter tag lookup use `wiki_grep("tags:")` instead.
+    CSS hex colours (`#CB4B16`, `#000`) are filtered out.
 
     `prefix` narrows by leading characters after `#` (e.g. "v" → tags
     starting with #v). Empty prefix returns all tags.
@@ -457,6 +464,7 @@ def wiki_tags(prefix: str = "", cwd: str | None = None) -> list[str]:
         for sym in symbols
         if sym.get("kind") in _TAG_SYMBOL_KINDS
         and sym.get("name", "").startswith("#" + prefix)
+        and not _HEX_COLOUR_RE.fullmatch(sym.get("name", ""))
     })
     return tags
 
