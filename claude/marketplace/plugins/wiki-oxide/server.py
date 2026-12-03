@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet --script
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["mcp[cli]>=1.0,<2"]  # 2.x renamed FastMCP -> MCPServer
+# dependencies = ["mcp[cli]>=1.0,<2", "pyyaml"]  # 2.x renamed FastMCP -> MCPServer
 # ///
 """
 wiki-oxide MCP server.
@@ -27,9 +27,9 @@ Tools:
   - wiki_preview(name, cwd)     — first ~1200 chars + ripgrep-derived backlinks
   - wiki_references(name, cwd)  — LSP textDocument/references
 
-Known limitation: markdown-oxide does not index frontmatter `tags: [...]`
-entries as workspace symbols. wiki_tags surfaces only inline body `#tag`
-markers. For frontmatter tag lookup, use wiki_grep("tags:") or similar.
+markdown-oxide does not index frontmatter `tags:` entries as workspace
+symbols, so wiki_tags merges LSP inline `#tag` markers with frontmatter
+tags it parses from the notes itself.
 """
 from __future__ import annotations
 
@@ -42,7 +42,9 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
+import yaml
 from mcp.server.fastmcp import FastMCP
 
 _VAULT_MARKERS = (".moxide.toml", ".obsidian")
@@ -385,6 +387,50 @@ def _stale_retry(vault: Path, fn, max_retries: int = 1):
     raise last_exc  # type: ignore[misc]
 
 
+def _frontmatter_end(lines: list[str]) -> int:
+    """0-based line index of the closing frontmatter fence, or -1 if none."""
+    if not lines or lines[0].strip() != "---":
+        return -1
+    return next(
+        (i for i, ln in enumerate(lines[1:], 1) if ln.strip() in ("---", "...")), -1
+    )
+
+
+def _note_frontmatter_tags(text: str) -> set[str]:
+    """Obsidian frontmatter tags of one note, as `#name`; malformed → empty."""
+    lines = text.splitlines()
+    end = _frontmatter_end(lines)
+    if end < 0:
+        return set()
+    try:
+        meta = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError:
+        return set()
+    if not isinstance(meta, dict):
+        return set()
+    out: set[str] = set()
+    for key in ("tags", "tag"):
+        raw = meta.get(key)
+        if raw is None:
+            continue
+        items = raw if isinstance(raw, list) else re.split(r"[,\s]+", str(raw))
+        for item in items:
+            name = str(item).strip().lstrip("#")
+            if name:
+                out.add("#" + name)
+    return out
+
+
+def _frontmatter_tags(vault: Path) -> set[str]:
+    out: set[str] = set()
+    for p in vault.rglob("*.md"):
+        try:
+            out |= _note_frontmatter_tags(p.read_text(errors="replace"))
+        except OSError:
+            continue
+    return out
+
+
 # ---------- MCP server ----------
 mcp = FastMCP("wiki-oxide")
 
@@ -435,13 +481,13 @@ def wiki_search(query: str, cwd: str | None = None) -> list[dict]:
 
 @mcp.tool()
 def wiki_tags(prefix: str = "", cwd: str | None = None) -> list[str]:
-    """List vault tags via markdown-oxide LSP workspaceSymbol.
+    """List vault tags: inline `#tag` markers plus frontmatter tags.
 
-    Returns inline body `#tag` markers (markdown-oxide indexes them as
-    SymbolKind.Constant). Limitation: frontmatter `tags: [...]` entries
-    are NOT surfaced — markdown-oxide does not index them as workspace
-    symbols. For frontmatter tag lookup use `wiki_grep("tags:")` instead.
-    CSS hex colours (`#CB4B16`, `#000`) are filtered out.
+    Inline body markers come from markdown-oxide LSP workspaceSymbol
+    (SymbolKind.Constant); CSS hex colours (`#CB4B16`, `#000`) among them
+    are filtered out. markdown-oxide does not index frontmatter, so
+    `tags:` / `tag:` entries (list or comma/space string) are parsed from
+    each note's leading YAML block. All tags are returned as `#name`.
 
     `prefix` narrows by leading characters after `#` (e.g. "v" → tags
     starting with #v). Empty prefix returns all tags.
@@ -459,14 +505,33 @@ def wiki_tags(prefix: str = "", cwd: str | None = None) -> list[str]:
         symbols = _stale_retry(vault, lambda c: c.workspace_symbol(tag_query))
     except TimeoutError as e:
         return [f"error: lsp timeout: {e}"]
-    tags = sorted({
+    # markdown-oxide also indexes frontmatter tags, but mangles them
+    # ("'#vpn'" -> "##vpn", "beta gamma" as one tag). Drop symbols inside a
+    # note's frontmatter; _frontmatter_tags parses those properly.
+    fm_end: dict[str, int] = {}
+
+    def in_frontmatter(sym: dict) -> bool:
+        loc = sym.get("location") or {}
+        uri = loc.get("uri", "")
+        if uri not in fm_end:
+            try:
+                path = unquote(uri.removeprefix("file://"))
+                fm_end[uri] = _frontmatter_end(Path(path).read_text(errors="replace").splitlines())
+            except OSError:
+                fm_end[uri] = -1
+        line = ((loc.get("range") or {}).get("start") or {}).get("line", -1)
+        return 0 <= line <= fm_end[uri]
+
+    tags = {
         sym.get("name", "")
         for sym in symbols
         if sym.get("kind") in _TAG_SYMBOL_KINDS
         and sym.get("name", "").startswith("#" + prefix)
         and not _HEX_COLOUR_RE.fullmatch(sym.get("name", ""))
-    })
-    return tags
+        and not in_frontmatter(sym)
+    }
+    fm = {t for t in _frontmatter_tags(vault) if t.startswith("#" + prefix)}
+    return sorted(tags | fm)
 
 
 @mcp.tool()

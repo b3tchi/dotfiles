@@ -74,3 +74,25 @@ def test_wiki_tags_drops_hex_colours(require_markdown_oxide, fixture_vault: Path
     for colour in ("#CB4B16", "#fdf6e3", "#000", "#11223344"):
         assert colour not in tags
     assert {"#cafe", "#v2", "#topic-a"} <= set(tags)
+
+
+def test_wiki_tags_reads_frontmatter_tags(require_markdown_oxide, tmp_path: Path):
+    # markdown-oxide does not index frontmatter; wiki_tags reads it itself.
+    # Obsidian forms: flow list, block list, comma/space string, `tag:` key,
+    # optional leading '#'.
+    vault = tmp_path / "wiki"
+    vault.mkdir()
+    (vault / ".moxide.toml").write_text("")
+    (vault / "flow.md").write_text("---\ntags: [infra, '#vpn']\n---\n# Flow\n")
+    (vault / "block.md").write_text("---\ntags:\n  - project/akm\n  - draft\n---\n# Block\n")
+    (vault / "string.md").write_text("---\ntags: alpha, beta gamma\n---\n# String\n")
+    (vault / "single.md").write_text("---\ntag: solo\n---\n# Single\n#inline\n")
+    (vault / "broken.md").write_text("---\ntags: [unclosed\n---\n# Broken\n")
+    (vault / "late.md").write_text("# Late\n\n---\ntags: [notfrontmatter]\n---\n")
+    tags = wiki_tags(cwd=str(vault))
+    assert set(tags) == {
+        "#infra", "#vpn", "#project/akm", "#draft",
+        "#alpha", "#beta", "#gamma", "#solo", "#inline",
+    }
+    assert tags == sorted(tags)
+    assert wiki_tags(prefix="pro", cwd=str(vault)) == ["#project/akm"]
