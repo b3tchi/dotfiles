@@ -27,6 +27,9 @@
 # Spotify app on the same network (firewall: udp 5353 + Soloist's tcp port
 # from the LAN while pairing). librespot is no longer used: Spotify refuses
 # it audio keys for newer accounts (librespot#1649).
+# SoundCloud (Search mixes it in): build/radio-sc (sc/) drives mpv and
+# yt-dlp, both installed here; no SoundCloud account or API key. Tracks
+# played to the end are saved to ~/Music/soundcloud.
 linux:
   links:
     radio: ~/.local/bin/radio
@@ -43,13 +46,13 @@ linux:
       - gopass
     cmd: |
       {{#if (eq whoami.distro "Manjaro Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
       {{/if}}
       {{#if (eq whoami.distro "Arch Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
       {{/if}}
       {{#if (eq whoami.distro "Arch Linux ARM")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
       {{/if}}
       if command -v apk >/dev/null 2>&1; then
         missing=""
@@ -61,6 +64,9 @@ linux:
         command -v go >/dev/null 2>&1 || missing="$missing go"
         command -v xz >/dev/null 2>&1 || missing="$missing xz"
         command -v parec >/dev/null 2>&1 || missing="$missing pulseaudio-utils"
+        # SoundCloud: radio-sc plays through mpv, finds and saves with yt-dlp
+        command -v mpv >/dev/null 2>&1 || missing="$missing mpv"
+        command -v yt-dlp >/dev/null 2>&1 || missing="$missing yt-dlp"
         [ -z "$missing" ] || doas apk add $missing
       fi
 
@@ -96,18 +102,21 @@ linux:
       fi
 
       # Go helpers -> $SRC/build: radio-glyph (glyph/, the Glyph visualizer),
-      # radio-callback (auth/, OAuth redirect catcher). Rebuilt when the
+      # radio-callback (auth/, OAuth redirect catcher), radio-sc (sc/,
+      # SoundCloud through mpv + yt-dlp). Rebuilt when the
       # release changes; each
       # built to a temp file and renamed, so a failed build never leaves a
       # half-written binary.
       TREE=$(git -C "$SRC" rev-parse 'HEAD^{tree}' 2>/dev/null || echo none)
       if [ -x "$SRC/build/radio-glyph" ] && [ -x "$SRC/build/radio-callback" ] &&
+         { [ -x "$SRC/build/radio-sc" ] || [ ! -d "$SRC/sc" ]; } &&
          [ "$(cat "$SRC/build/.tree" 2>/dev/null)" = "$TREE" ]; then
         echo "radio: helpers up to date"
       elif command -v go >/dev/null 2>&1; then
         mkdir -p "$SRC/build"
         ok=1
-        for h in glyph:radio-glyph auth:radio-callback; do
+        for h in glyph:radio-glyph auth:radio-callback sc:radio-sc; do
+          [ -d "$SRC/${h%%:*}" ] || continue   # older releases have no sc/
           GTMP="$(mktemp "$SRC/build/.${h#*:}.XXXXXX")"
           if CGO_ENABLED=0 go build -C "$SRC" -o "$GTMP" "./${h%%:*}"; then
             mv -f "$GTMP" "$SRC/build/${h#*:}"
@@ -118,7 +127,7 @@ linux:
         done
         [ "$ok" = 1 ] && echo "$TREE" > "$SRC/build/.tree" && echo "radio: helpers built"
       else
-        echo "radio: WARNING -- go missing; no helpers (Glyph LEDs, login catcher)." >&2
+        echo "radio: WARNING -- go missing; no helpers (Glyph LEDs, login catcher, SoundCloud)." >&2
       fi
 
       # Window icon on KWin (kwi3): qml6 windows all report the class
