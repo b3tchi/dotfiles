@@ -29,7 +29,9 @@
 # it audio keys for newer accounts (librespot#1649).
 # SoundCloud (Search mixes it in): build/radio-sc (sc/) drives mpv and
 # yt-dlp, both installed here; no SoundCloud account or API key. Tracks
-# played to the end are saved to ~/Music/soundcloud.
+# played to the end are saved to ~/Music/soundcloud. radio/soundcloud
+# (linked to ~/.config/radio/soundcloud) lists SoundCloud pages for the
+# Playlists tab: Lofi Girl's uploads.
 linux:
   links:
     radio: ~/.local/bin/radio
@@ -40,6 +42,7 @@ linux:
     soloist/soloist-refresh.service: ~/.config/systemd/user/soloist-refresh.service
     soloist/soloist-refresh.timer: ~/.config/systemd/user/soloist-refresh.timer
     keys.json: ~/.config/radio/keys.json
+    soundcloud: ~/.config/radio/soundcloud
   installs:
     depends:
       - github
