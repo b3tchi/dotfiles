@@ -1,3 +1,5 @@
-# SoundCloud pages for radio's Playlists tab: one soundcloud.com address
-# per line (a profile lists its uploads, a set its tracks).
+# SoundCloud and YouTube pages for radio's Playlists tab: one address
+# per line (a profile or channel lists its uploads, a set or playlist its tracks).
 https://soundcloud.com/lofi_girl
+# Kupla's own YouTube playlist ("Kupla 💜", ~290 tracks; plays in full in CZ)
+https://www.youtube.com/playlist?list=PL5kY7WC-XuwoimblIZAfczFby4vQ8tAgw
