@@ -28,7 +28,8 @@
 # from the LAN while pairing). librespot is no longer used: Spotify refuses
 # it audio keys for newer accounts (librespot#1649).
 # SoundCloud (Search mixes it in): build/radio-sc (sc/) drives mpv and
-# yt-dlp, both installed here; no SoundCloud account or API key. Tracks
+# yt-dlp, both installed here (with ffmpeg and mutagen, which tag saved
+# songs and embed their covers); no SoundCloud account or API key. Tracks
 # played to the end are saved to ~/Music/soundcloud. radio/soundcloud
 # (linked to ~/.config/radio/soundcloud) lists SoundCloud pages for the
 # Playlists tab: Lofi Girl's uploads.
@@ -49,13 +50,13 @@ linux:
       - gopass
     cmd: |
       {{#if (eq whoami.distro "Manjaro Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp ffmpeg python-mutagen
       {{/if}}
       {{#if (eq whoami.distro "Arch Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp ffmpeg python-mutagen
       {{/if}}
       {{#if (eq whoami.distro "Arch Linux ARM")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp
+      sudo pacman -S --needed --noconfirm qt6-declarative jq libpulse go mpv yt-dlp ffmpeg python-mutagen
       {{/if}}
       if command -v apk >/dev/null 2>&1; then
         missing=""
@@ -70,6 +71,10 @@ linux:
         # SoundCloud: radio-sc plays through mpv, finds and saves with yt-dlp
         command -v mpv >/dev/null 2>&1 || missing="$missing mpv"
         command -v yt-dlp >/dev/null 2>&1 || missing="$missing yt-dlp"
+        # saving tags songs and embeds the cover: ffmpeg (ffprobe for the
+        # Local tab too) and mutagen (covers in Opus files)
+        command -v ffprobe >/dev/null 2>&1 || missing="$missing ffmpeg"
+        python3 -c 'import mutagen' >/dev/null 2>&1 || missing="$missing py3-mutagen"
         [ -z "$missing" ] || doas apk add $missing
       fi
 
