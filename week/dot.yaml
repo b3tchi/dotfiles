@@ -7,8 +7,10 @@
 # checks out the highest release tag (vX.Y.Z; never main). No build step.
 # The links put a shim (week/week: sets WEEK_NC, default "nextcloud/jan",
 # then runs the checkout's launcher) on PATH and a .desktop entry in the app
-# menu with its icon (week.svg, hicolor scalable). Key rebinds go in
-# ~/.config/week/keys.json (see the app's README); none are shipped here.
+# menu with its icon (week.svg, hicolor scalable) and colors.json (calendar
+# colors by name: Sofi purple, Silvi teal, Personal orange, Spolecny brown;
+# see the app's README) in ~/.config/week. Key rebinds go in
+# ~/.config/week/keys.json; none are shipped here.
 #
 # depends: github (ssh access to the private repo), gopass (the launcher
 # reads <WEEK_NC>/url, user, password: a Nextcloud app password).
@@ -17,6 +19,7 @@ linux:
     week: ~/.local/bin/week
     week.desktop: ~/.local/share/applications/week.desktop
     week.svg: ~/.local/share/icons/hicolor/scalable/apps/week.svg
+    colors.json: ~/.config/week/colors.json
   installs:
     depends:
       - github
