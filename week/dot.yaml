@@ -1,0 +1,95 @@
+# week: keyboard-driven weekly overview of Nextcloud calendars in QML
+# (qml6), the radio / newspaper look (kwi3 grid font, one bar row). Shows the
+# timetables bakalari-sync writes (Rozvrh-<Kid>, Spolecny) and any other
+# CalDAV event calendar of the account. Read only.
+# The app lives in a separate private repo (git@github.com:b3tchi/week, or
+# $WEEK_REPO for a local clone). This dot clones it to ~/.local/src/week and
+# checks out the highest release tag (vX.Y.Z; never main). No build step.
+# The links put a shim (week/week: sets WEEK_NC, default "nextcloud/jan",
+# then runs the checkout's launcher) on PATH and a .desktop entry in the app
+# menu with its icon (week.svg, hicolor scalable). Key rebinds go in
+# ~/.config/week/keys.json (see the app's README); none are shipped here.
+#
+# depends: github (ssh access to the private repo), gopass (the launcher
+# reads <WEEK_NC>/url, user, password: a Nextcloud app password).
+linux:
+  links:
+    week: ~/.local/bin/week
+    week.desktop: ~/.local/share/applications/week.desktop
+    week.svg: ~/.local/share/icons/hicolor/scalable/apps/week.svg
+  installs:
+    depends:
+      - github
+      - gopass
+    cmd: |
+      {{#if (eq whoami.distro "Manjaro Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative jq
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative jq
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux ARM")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative jq
+      {{/if}}
+      if command -v apk >/dev/null 2>&1; then
+        missing=""
+        apk info -e qt6-qtdeclarative >/dev/null 2>&1 || missing="$missing qt6-qtdeclarative"
+        command -v jq >/dev/null 2>&1 || missing="$missing jq"
+        [ -z "$missing" ] || doas apk add $missing
+      fi
+
+      REPO="${WEEK_REPO:-git@github.com:b3tchi/week.git}"
+      SRC="$HOME/.local/src/week"
+      if [ -d "$SRC/.git" ]; then
+        if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+          echo "week: $SRC has local changes -- refusing to touch it." >&2
+          echo "week: resolve by hand (commit, stash or reset inside $SRC) and re-run 'rotz install week'." >&2
+          exit 1
+        fi
+      else
+        mkdir -p "$(dirname "$SRC")"
+        if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO" "$SRC"; then
+          echo "week: git clone of $REPO failed -- nothing to link." >&2
+          exit 1
+        fi
+      fi
+
+      # RELEASES ONLY (radio / newspaper / kwi3): check out the highest
+      # vX.Y.Z tag, detached -- never a branch. A commit on main reaches this
+      # box once it is tagged and the tag is pushed. Prerelease tags ignored.
+      if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet --force "$REPO" '+refs/tags/*:refs/tags/*' 2>/dev/null; then
+        echo "week: WARNING -- could not reach $REPO for release tags; using the newest tag already in $SRC." >&2
+      fi
+      TAG=$(git -C "$SRC" tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+      if [ -z "$TAG" ]; then
+        echo "week: no release tag (vX.Y.Z) in $REPO -- refusing to install an unreleased commit." >&2
+        exit 1
+      fi
+      if ! git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$TAG" 2>/dev/null; then
+        echo "week: could not check out $TAG in $SRC -- resolve by hand and re-run 'rotz install week'." >&2
+        exit 1
+      fi
+      echo "week: release $TAG"
+
+      # Window icon on KWin (kwi3): qml6 windows all report the class
+      # org.qt-project.qml, so a KWin rule gives week's window (title
+      # "week v...") the desktop file week, and with it week.svg (same as
+      # the radio / newspaper dots). Idempotent; no KWin, no rule.
+      if command -v kwriteconfig6 >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1; then
+        F=kwinrulesrc; G=week-window-icon
+        kwriteconfig6 --file $F --group $G --key Description "week: window icon (qml6 window -> week.desktop)"
+        kwriteconfig6 --file $F --group $G --key wmclass "org.qt-project.qml"
+        kwriteconfig6 --file $F --group $G --key wmclassmatch 1
+        kwriteconfig6 --file $F --group $G --key title '^week( v.*)?$'
+        kwriteconfig6 --file $F --group $G --key titlematch 3
+        kwriteconfig6 --file $F --group $G --key desktopfile week
+        kwriteconfig6 --file $F --group $G --key desktopfilerule 2
+        # KWin 6 lists the rules in General/Order (older: rules + count)
+        RULES=$(kreadconfig6 --file $F --group General --key Order)
+        [ -n "$RULES" ] || RULES=$(kreadconfig6 --file $F --group General --key rules)
+        case ",$RULES," in *",$G,"*) ;; *) RULES="${RULES:+$RULES,}$G" ;; esac
+        kwriteconfig6 --file $F --group General --key Order "$RULES"
+        qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+      fi
+
+      echo "week: $TAG installed in $SRC (on PATH via the week shim link)"

@@ -1,0 +1,15 @@
+#!/bin/sh
+# week: launcher shim on PATH (~/.local/bin/week, linked by rotz).
+# Sets the gopass prefix of the Nextcloud login, then runs the app's own
+# launcher from the release checkout the dot installs. Any launcher (WM key,
+# quickshell overlay, .desktop entry, shell) gets the same environment.
+#   WEEK_NC  gopass dir holding url, user, password (default: nextcloud/jan,
+#            the login bakalari-sync uses)
+: "${WEEK_NC:=nextcloud/jan}"
+export WEEK_NC
+app="$HOME/.local/src/week/week"
+if [ ! -x "$app" ]; then
+    echo "week: $app missing -- run 'rotz install week'." >&2
+    exit 1
+fi
+exec "$app" "$@"
