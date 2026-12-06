@@ -327,6 +327,7 @@ Scope {
         // still pauses the preview for ~1 s (sp042); "capturing…" shows in
         // the same label, beside the values.
         Rectangle {
+            id: readout
             // a long still's countdown; none once the module reports an error
             // (progress that never reaches 1 must not count forever)
             readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
@@ -357,7 +358,9 @@ Scope {
             height: roLabel.implicitHeight + 16
             radius: 8
             color: "#c0000000"
-            TextMetrics { id: roMetrics; text: parent.txt; font: roLabel.font }
+            // TextMetrics is not an Item: it has no parent of its own, and an
+            // unqualified `parent` here resolves to the Rectangle's parent
+            TextMetrics { id: roMetrics; text: readout.txt; font: roLabel.font }
             Text {
                 id: roLabel
                 anchors.centerIn: parent
