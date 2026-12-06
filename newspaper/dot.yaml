@@ -113,8 +113,8 @@ linux:
       if command -v kwriteconfig6 >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1; then
         F=kwinrulesrc; G=newspaper-window-icon
         kwriteconfig6 --file $F --group $G --key Description "newspaper: window icon (qml6 window -> newspaper.desktop)"
-        kwriteconfig6 --file $F --group $G --key wmclass "org.qt-project.qml"
-        kwriteconfig6 --file $F --group $G --key wmclassmatch 1
+        kwriteconfig6 --file $F --group $G --key wmclass '^org\.qt-project\.qml6?$'   # Qt 6.12 qml6: org.qt-project.qml6
+        kwriteconfig6 --file $F --group $G --key wmclassmatch 3
         kwriteconfig6 --file $F --group $G --key title '^newspaper( v.*)?$'
         kwriteconfig6 --file $F --group $G --key titlematch 3
         kwriteconfig6 --file $F --group $G --key desktopfile newspaper
