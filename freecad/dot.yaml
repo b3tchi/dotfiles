@@ -19,6 +19,15 @@ linux:
       fi
       rotz link freecad --force
 
+      # Theme: system palette + UI font (apply-theme.py). Not while FreeCAD
+      # runs - it writes its in-memory settings back over user.cfg on exit.
+      if pgrep -x FreeCAD >/dev/null 2>&1 || pgrep -x freecad >/dev/null 2>&1; then
+        echo "freecad: FreeCAD is running -- theme not applied; close it and re-run 'rotz install freecad'." >&2
+      else
+        FreeCADCmd "$HOME/.dotfiles/freecad/apply-theme.py" 2>&1 | grep '^freecad theme:' \
+          || echo "freecad: WARNING -- apply-theme.py printed no result." >&2
+      fi
+
       # freecad-mcp (github.com/neka-nat/freecad-mcp): the FreeCADMCP addon
       # inside FreeCAD plus an MCP server for Claude Code. Release tags only
       # (newspaper/kwi3 precedent); the MCP server is pinned to the same
