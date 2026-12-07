@@ -224,7 +224,7 @@ func cameraStepBinds(dir string) []bind.Bind {
 	rep := dir != "0"
 	return []bind.Bind{
 		{Chord: "f", Actions: cameraStep(verbs[0]), Repeat: rep},
-		{Chord: "e", Actions: cameraStep(verbs[1]), Repeat: rep},
+		{Chord: "s", Actions: cameraStep(verbs[1]), Repeat: rep},
 		{Chord: "i", Actions: cameraStep(verbs[2]), Repeat: rep},
 		// l switches the lens (sp046): rear / front / default. Never repeats:
 		// every switch re-opens the camera pipeline.
@@ -413,7 +413,7 @@ var Layers = map[string]bind.Layer{
 	// `qs-overlay.sh camera-open` (host_phone.go), which shows quickshell's
 	// CameraOverlay (sp041). Only space takes the photo (user 2026-11-28), Escape / q
 	// close the preview without one; both leave the layer. f / Alt+f /
-	// Ctrl+f focus near / far / reset (n until 2026-11-30), e / Alt+e / Ctrl+e exposure brighter /
+	// Ctrl+f focus near / far / reset (n until 2026-11-30), s / Alt+s / Ctrl+s (e until 2026-12-07) shutter / exposure brighter /
 	// darker / auto, i / Alt+i / Ctrl+i ISO up / down / auto step and stay
 	// (adr0041, cameraStepBinds); the layer has no OnExit (see cameraSnap). The exit key is
 	// BackSpace, not q: exit keys are matched before binds and skip OnExit,

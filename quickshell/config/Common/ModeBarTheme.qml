@@ -129,15 +129,16 @@ Singleton {
         // close it unsaved. BackSpace still leaves the layer with the preview
         // up, but is not advertised: as a hint it read as a way out and left
         // the preview covering the screen (user 2026-11-23).
-        // sp045 / adr0041: f / e step focus nearer / exposure brighter and
-        // stay in the layer: f focus (n until 2026-11-30), e exposure, i ISO;
+        // sp045 / adr0041: f / s step focus nearer / exposure brighter and
+        // stay in the layer: f focus (n until 2026-11-30), s shutter (exposure;
+        // e until 2026-12-07), i ISO;
         // held Alt (or Shift) steps them down (the camera-reverse strip, as
         // controls), held Ctrl resets them (camera-reset strip: far focus,
         // auto exposure, auto ISO). sp046: l switches the lens (rear; front under
         // Alt; the default lens under Ctrl). User 2026-11-26.
         "camera": [
             {text: "nearer", key: "f"},
-            {text: "brighter", key: "e"},
+            {text: "shutter", key: "s"},
             {text: "iso", key: "i"},
             {text: "wb", key: "w"},
             {text: "lens", key: "l"},
@@ -148,7 +149,7 @@ Singleton {
         ],
         "camera-reverse": [
             {text: "farther", key: "f"},
-            {text: "darker", key: "e"},
+            {text: "darker", key: "s"},
             {text: "lower-iso", key: "i"},
             {text: "lower-wb", key: "w"},
             {text: "front", key: "l"},
@@ -158,7 +159,7 @@ Singleton {
         ],
         "camera-reset": [
             {text: "far-focus", key: "f"},
-            {text: "auto-exposure", key: "e"},
+            {text: "auto-exposure", key: "s"},
             {text: "auto-iso", key: "i"},
             {text: "auto-wb", key: "w"},
             {text: "default-cam", key: "l"},

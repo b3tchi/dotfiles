@@ -88,9 +88,9 @@ func TestCameraLayerDrivesOverlay(t *testing.T) {
 		"space":  "camera-snap",
 		"Escape": "camera-close", "q": "camera-close",
 		// step keys (adr0041): run their verb and stay in the layer
-		"f": "camera-near", "e": "camera-brighter", "i": "camera-iso-up", "l": "camera-lens", "w": "camera-wb-up",
+		"f": "camera-near", "s": "camera-brighter", "i": "camera-iso-up", "l": "camera-lens", "w": "camera-wb-up",
 	}
-	step := map[string]bool{"f": true, "e": true, "i": true, "l": true, "w": true}
+	step := map[string]bool{"f": true, "s": true, "i": true, "l": true, "w": true}
 	got := map[string]string{}
 	for _, b := range lay.Binds {
 		var cmd string
@@ -187,8 +187,8 @@ func TestCameraKeysDispatch(t *testing.T) {
 		// key = up, Alt (or Shift) = down, Ctrl = reset (user 2026-11-26)
 		{"f", nil, "camera-near"}, {"f", []string{"Mod1"}, "camera-far"},
 		{"f", []string{"Shift"}, "camera-far"}, {"f", []string{"Ctrl"}, "camera-refocus"},
-		{"e", nil, "camera-brighter"}, {"e", []string{"Mod1"}, "camera-darker"},
-		{"e", []string{"Shift"}, "camera-darker"}, {"e", []string{"Ctrl"}, "camera-ae-auto"},
+		{"s", nil, "camera-brighter"}, {"s", []string{"Mod1"}, "camera-darker"},
+		{"s", []string{"Shift"}, "camera-darker"}, {"s", []string{"Ctrl"}, "camera-ae-auto"},
 		{"i", nil, "camera-iso-up"}, {"i", []string{"Mod1"}, "camera-iso-down"},
 		{"i", []string{"Shift"}, "camera-iso-down"}, {"i", []string{"Ctrl"}, "camera-iso-auto"},
 	} {
@@ -234,7 +234,7 @@ func TestCameraKeysDispatch(t *testing.T) {
 			t.Fatalf("after %s layer = %q, want camera", k, got)
 		}
 	}
-	press("e")
+	press("s")
 	if got := press("BackSpace"); len(got) != 0 {
 		t.Fatalf("BackSpace runs %v, want no verb", got)
 	}
