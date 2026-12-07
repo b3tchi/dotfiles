@@ -9,4 +9,12 @@ if [ ! -x "$app" ]; then
     echo "gallery: $app missing -- run 'rotz install gallery'." >&2
     exit 1
 fi
-exec "$app" "$@"
+status=0
+"$app" "$@" || status=$?
+# r in the quit prompt (exit code 3): start again -- this shim too, so a
+# release installed meanwhile ('rotz install gallery') runs.
+if [ "$status" = 3 ]; then
+    echo "gallery: restarting" >&2
+    exec "$0" "$@"
+fi
+exit "$status"
