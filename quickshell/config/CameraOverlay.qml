@@ -72,10 +72,18 @@ Scope {
     readonly property string hotkeyd: Quickshell.env("QS_LAYER_FEED") || (Quickshell.env("HOME") + "/.dotfiles/hotkeyd/hotkeyd")
     readonly property string photoDir: Quickshell.env("HOME") + "/Pictures/camera"
 
+    // Every open starts at a set 1/80 s shutter with the ISO as it was (auto
+    // unless set): AE moves only the gain, so the preview never slows to a
+    // blurry 1/10 s in the dark (user 2026-12-07). aeAuto (Ctrl+s) hands
+    // the shutter back to AE.
+    readonly property int startShutterUs: 12500
+
     function show() {
         if (open) return
         snapping = false
         resetLens()
+        // stopped: CameraSource keeps it and applies it once the camera runs
+        cam.setExposureTime(startShutterUs)
         open = true
     }
 
@@ -233,9 +241,23 @@ Scope {
         id: daemonWatch
         command: [root.hotkeyd, "state-tail"]
         running: root.open
-        stdout: SplitParser { onRead: data => {} }
-        onExited: if (root.open) root.close()
+        stdout: SplitParser { onRead: data => {
+            try {
+                var s = JSON.parse(data)
+                root.inCameraLayer = s.layer === "camera"
+            } catch (err) {}
+        } }
+        onExited: { root.inCameraLayer = false; if (root.open) root.close() }
     }
+
+    // hotkeyd's camera layer is up (from daemonWatch's feed). While it is,
+    // the panel holds the keyboard too, so a key the layer does not bind is
+    // swallowed by keyCatcher instead of falling through to the window below
+    // (user 2026-12-07); the layer's own chords still reach hotkeyd, since
+    // kwi3keys sees them before any client. BackSpace leaves the layer and so
+    // hands the keyboard back with the preview still up, as before.
+    property bool inCameraLayer: false
+    onOpenChanged: if (!open) inCameraLayer = false
 
     // Safety net for an involuntary exit: hotkeyd's camera layer has no
     // on-exit close (it would race a snap, sp041 T7), so if hotkeyd dies
@@ -299,10 +321,11 @@ Scope {
         // stays between the bars.
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "qs-camera"
-        // None (hotkeyd drives the overlay) except while a long still runs:
-        // then Exclusive, so space / Escape reach keyCatcher; back to None
-        // the moment holdsKeyboard drops (dotfiles-zeld.6).
-        WlrLayershell.keyboardFocus: root.holdsKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        // Exclusive while a long still runs, so space / Escape reach
+        // keyCatcher (dotfiles-zeld.6), and while hotkeyd's camera layer is
+        // up, so unbound keys stop here; None otherwise (after BackSpace).
+        WlrLayershell.keyboardFocus: root.holdsKeyboard || root.inCameraLayer
+            ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         Item {
             id: keyCatcher
@@ -313,6 +336,7 @@ Scope {
         Connections {
             target: root
             function onHoldsKeyboardChanged() { if (root.holdsKeyboard) keyCatcher.forceActiveFocus() }
+            function onInCameraLayerChanged() { if (root.inCameraLayer) keyCatcher.forceActiveFocus() }
         }
 
         VideoOutput {
