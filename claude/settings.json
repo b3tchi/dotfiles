@@ -76,7 +76,8 @@
     "yaml-lsp@dotfiles": true,
     "wiki-oxide@dotfiles": true,
     "clangd-lsp@claude-plugins-official": true,
-    "infinifu@dotfiles": true
+    "infinifu@dotfiles": true,
+    "gopls-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
