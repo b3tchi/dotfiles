@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=annotate
+GenericName=Image Editor
+Comment=Keyboard-driven image editor: crop
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=Image;Photo;Crop;Edit;Annotate;
+Icon=annotate
+Terminal=false
+# Opens one image; the edit is written next to it as <name>-edited.png.
+MimeType=image/jpeg;image/png;image/webp;image/bmp;image/gif;
+NoDisplay=false
+Exec=annotate %f

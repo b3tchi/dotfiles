@@ -1,0 +1,92 @@
+# annotate: keyboard-driven image editor in QML (qml6), the week / radio /
+# newspaper look (kwi3 grid font, one bar row). First edit: crop. Never
+# changes the source: `w` writes <name>-edited.png next to it.
+# The app lives in a separate private repo (git@github.com:b3tchi/annotate,
+# or $ANNOTATE_REPO for a local clone). This dot clones it to
+# ~/.local/src/annotate and checks out the highest release tag (vX.Y.Z;
+# never main). No build step. The links put a shim (annotate/annotate: runs
+# the checkout's launcher) on PATH and a .desktop entry (image types, so file
+# managers offer it) in the app menu with its icon (annotate.svg, hicolor
+# scalable). Key rebinds go in ~/.config/annotate/keys.json; none are
+# shipped here.
+#
+# depends: github (ssh access to the private repo).
+linux:
+  links:
+    annotate: ~/.local/bin/annotate
+    annotate.desktop: ~/.local/share/applications/annotate.desktop
+    annotate.svg: ~/.local/share/icons/hicolor/scalable/apps/annotate.svg
+  installs:
+    depends:
+      - github
+    cmd: |
+      {{#if (eq whoami.distro "Manjaro Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux ARM")}}
+      sudo pacman -S --needed --noconfirm qt6-declarative
+      {{/if}}
+      if command -v apk >/dev/null 2>&1; then
+        missing=""
+        apk info -e qt6-qtdeclarative >/dev/null 2>&1 || missing="$missing qt6-qtdeclarative"
+        [ -z "$missing" ] || doas apk add $missing
+      fi
+
+      REPO="${ANNOTATE_REPO:-git@github.com:b3tchi/annotate.git}"
+      SRC="$HOME/.local/src/annotate"
+      if [ -d "$SRC/.git" ]; then
+        if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+          echo "annotate: $SRC has local changes -- refusing to touch it." >&2
+          echo "annotate: resolve by hand (commit, stash or reset inside $SRC) and re-run 'rotz install annotate'." >&2
+          exit 1
+        fi
+      else
+        mkdir -p "$(dirname "$SRC")"
+        if ! GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO" "$SRC"; then
+          echo "annotate: git clone of $REPO failed -- nothing to link." >&2
+          exit 1
+        fi
+      fi
+
+      # RELEASES ONLY (radio / newspaper / kwi3): check out the highest
+      # vX.Y.Z tag, detached -- never a branch. A commit on main reaches this
+      # box once it is tagged and the tag is pushed. Prerelease tags ignored.
+      if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet --force "$REPO" '+refs/tags/*:refs/tags/*' 2>/dev/null; then
+        echo "annotate: WARNING -- could not reach $REPO for release tags; using the newest tag already in $SRC." >&2
+      fi
+      TAG=$(git -C "$SRC" tag -l 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+      if [ -z "$TAG" ]; then
+        echo "annotate: no release tag (vX.Y.Z) in $REPO -- refusing to install an unreleased commit." >&2
+        exit 1
+      fi
+      if ! git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$TAG" 2>/dev/null; then
+        echo "annotate: could not check out $TAG in $SRC -- resolve by hand and re-run 'rotz install annotate'." >&2
+        exit 1
+      fi
+      echo "annotate: release $TAG"
+
+      # Window icon on KWin (kwi3): qml6 windows all report the class
+      # org.qt-project.qml, so a KWin rule gives annotate's window (title
+      # "annotate v...") the desktop file annotate, and with it annotate.svg (same as
+      # the radio / newspaper dots). Idempotent; no KWin, no rule.
+      if command -v kwriteconfig6 >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1; then
+        F=kwinrulesrc; G=annotate-window-icon
+        kwriteconfig6 --file $F --group $G --key Description "annotate: window icon (qml6 window -> annotate.desktop)"
+        kwriteconfig6 --file $F --group $G --key wmclass '^org\.qt-project\.qml6?$'   # Qt 6.12 qml6: org.qt-project.qml6
+        kwriteconfig6 --file $F --group $G --key wmclassmatch 3
+        kwriteconfig6 --file $F --group $G --key title '^annotate( v.*)?$'
+        kwriteconfig6 --file $F --group $G --key titlematch 3
+        kwriteconfig6 --file $F --group $G --key desktopfile annotate
+        kwriteconfig6 --file $F --group $G --key desktopfilerule 2
+        # KWin 6 lists the rules in General/Order (older: rules + count)
+        RULES=$(kreadconfig6 --file $F --group General --key Order)
+        [ -n "$RULES" ] || RULES=$(kreadconfig6 --file $F --group General --key rules)
+        case ",$RULES," in *",$G,"*) ;; *) RULES="${RULES:+$RULES,}$G" ;; esac
+        kwriteconfig6 --file $F --group General --key Order "$RULES"
+        qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+      fi
+
+      echo "annotate: $TAG installed in $SRC (on PATH via the annotate shim link)"

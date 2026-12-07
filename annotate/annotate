@@ -1,0 +1,10 @@
+#!/bin/sh
+# annotate: launcher shim on PATH (~/.local/bin/annotate, linked by rotz).
+# Runs the app's own launcher from the release checkout the dot installs, so
+# any launcher (WM key, .desktop entry, gallery, shell) starts it the same way.
+app="$HOME/.local/src/annotate/annotate"
+if [ ! -x "$app" ]; then
+    echo "annotate: $app missing -- run 'rotz install annotate'." >&2
+    exit 1
+fi
+exec "$app" "$@"

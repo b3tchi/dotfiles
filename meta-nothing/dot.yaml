@@ -21,6 +21,8 @@
 # `gallery` is the photo browser (us031 / sp048): release build of the
 # b3tchi/gallery repo, on PATH and in the $mod+d launcher; opens
 # ~/Pictures/camera, where `camera` writes the stills.
+# `annotate` is the image editor (crop; b3tchi/annotate release build), on
+# PATH and in the $mod+d launcher; writes <name>-edited.png next to a photo.
 # `nextcloud-client` brings nextcloudcmd for bakalari-sync's ncsync.timer
 # (kids' weekly plans from Nextcloud -> ~/Documents/Skola).
 # The desktop session is the `kwi3` dot, installed on its own.
@@ -41,6 +43,7 @@ depends:
   - radio
   - camera
   - gallery
+  - annotate
   - nextcloud-client
 
 installs:

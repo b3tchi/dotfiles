@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- annotate: app icon. A photo with a crop frame in the flat retro style of
+     week.svg and radio.svg, neutral grays: dark outline, a hill and sun,
+     the part outside the crop shaded, corner grips on the frame. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="8" y="16" width="112" height="96" rx="10" fill="#424242"/>
+  <rect x="13" y="21" width="102" height="86" rx="6" fill="#ededed"/>
+  <!-- picture: sun and hills -->
+  <circle cx="88" cy="42" r="9" fill="#868686"/>
+  <path d="M13 92 L46 56 L70 80 L84 68 L115 96 L115 101 Q115 107 109 107 L19 107 Q13 107 13 101 Z" fill="#868686"/>
+  <!-- outside the crop: shaded -->
+  <path fill="#2f2f2f" fill-opacity="0.55" fill-rule="evenodd"
+        d="M13 27 Q13 21 19 21 L109 21 Q115 21 115 27 L115 101 Q115 107 109 107 L19 107 Q13 107 13 101 Z
+           M30 34 L30 94 L100 94 L100 34 Z"/>
+  <!-- crop frame and corner grips -->
+  <rect x="30" y="34" width="70" height="60" fill="none" stroke="#2f2f2f" stroke-width="2"/>
+  <g fill="none" stroke="#2f2f2f" stroke-width="6" stroke-linecap="square">
+    <path d="M30 46 L30 34 L42 34"/><path d="M88 34 L100 34 L100 46"/>
+    <path d="M30 82 L30 94 L42 94"/><path d="M88 94 L100 94 L100 82"/>
+  </g>
+</svg>
