@@ -1,0 +1,21 @@
+# nextcloud-client: Nextcloud desktop sync client; brings nextcloudcmd, the
+# headless sync tool bakalari-sync's ncsync.sh runs from ncsync.timer (weekly
+# plans -> ~/Documents/Skola). Install only: the client keeps its own state
+# (~/.config/Nextcloud; nextcloudcmd a .sync_*.db per synced folder).
+linux:
+  installs:
+    cmd: |
+      {{#if (eq whoami.distro "Manjaro Linux")}}
+      sudo pacman -Syu --needed --noconfirm nextcloud-client
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -Syu --needed --noconfirm nextcloud-client
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux ARM")}}
+      sudo pacman -Syu --needed --noconfirm nextcloud-client
+      {{/if}}
+      # Alpine-based (postmarketOS / Nura on the Nothing Phone)
+      if command -v apk >/dev/null 2>&1; then
+        apk info -e nextcloud-client >/dev/null 2>&1 ||
+          doas apk add nextcloud-client
+      fi

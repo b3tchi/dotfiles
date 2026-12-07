@@ -21,6 +21,8 @@
 # `gallery` is the photo browser (us031 / sp048): release build of the
 # b3tchi/gallery repo, on PATH and in the $mod+d launcher; opens
 # ~/Pictures/camera, where `camera` writes the stills.
+# `nextcloud-client` brings nextcloudcmd for bakalari-sync's ncsync.timer
+# (kids' weekly plans from Nextcloud -> ~/Documents/Skola).
 # The desktop session is the `kwi3` dot, installed on its own.
 #
 # FLAT, like every meta: lists dots only, never another meta.
@@ -39,6 +41,7 @@ depends:
   - radio
   - camera
   - gallery
+  - nextcloud-client
 
 installs:
   # rotz needs a non-empty `cmd` beside `installs.depends`, hence the
