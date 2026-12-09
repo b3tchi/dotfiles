@@ -952,6 +952,55 @@ PanelWindow {
         }
     }
 
+    // Screen off -> the polling fallback stops. Each poll's timer asks
+    // pollGate() before it spawns; while this bar's screen is off the chain
+    // is left stopped (the Process's onExited never restarts its timer) and
+    // pollResume, an in-process sysfs read with no fork, starts all four
+    // again once the screen is back. Screen state: the DRM connector's dpms
+    // attribute for this bar's output (DSI-1 -> /sys/class/drm/card0-DSI-1),
+    // as spacewar-powerkey reads it. An output with no such connector (xrdp,
+    // X11 names, nested sessions) has no dpmsPath and always counts as on -
+    // a local panel going dark must not pause an RDP viewer's bar.
+    property string dpmsPath: ""
+    property bool pollPaused: false
+    Process {
+        id: dpmsFind
+        running: root.screenName !== ""
+        command: ["sh", "-c", "for d in /sys/class/drm/card*-\"$1\"; do " +
+            "[ -r \"$d/dpms\" ] && { echo \"$d/dpms\"; break; }; done", "sh", root.screenName]
+        stdout: SplitParser { onRead: data => root.dpmsPath = data.trim() }
+    }
+    FileView {
+        id: dpmsFile
+        path: root.dpmsPath
+        blockAllReads: true
+        printErrors: false
+    }
+    function screenOn() {
+        if (root.dpmsPath === "") return true
+        dpmsFile.reload()
+        return dpmsFile.text().trim() !== "Off"
+    }
+    function pollGate() {
+        if (root.daemonMode) return false
+        if (screenOn()) return true
+        root.pollPaused = true
+        return false
+    }
+    Timer {
+        id: pollResume
+        interval: 2000; repeat: true
+        running: root.pollPaused && !root.daemonMode
+        onTriggered: {
+            if (!root.screenOn()) return
+            root.pollPaused = false
+            statsProc.running = true
+            netProc.running = true
+            volProc.running = true
+            batProc.running = true
+        }
+    }
+
     Process {
         id: feedProc
         running: root.daemonMode
@@ -1016,7 +1065,7 @@ PanelWindow {
         }
         onExited: { statsProc.stdout.lineNum = 0; if (!root.daemonMode) statsTimer.restart() }
     }
-    Timer { id: statsTimer; interval: 3000; onTriggered: if (!root.daemonMode) statsProc.running = true }
+    Timer { id: statsTimer; interval: 3000; onTriggered: if (root.pollGate()) statsProc.running = true }
 
     Process {
         id: netProc
@@ -1037,7 +1086,7 @@ PanelWindow {
         }
         onExited: { if (!root.daemonMode) netTimer.restart() }
     }
-    Timer { id: netTimer; interval: 10000; onTriggered: if (!root.daemonMode) netProc.running = true }
+    Timer { id: netTimer; interval: 10000; onTriggered: if (root.pollGate()) netProc.running = true }
 
     Process {
         id: volProc
@@ -1055,7 +1104,7 @@ PanelWindow {
         }
         onExited: { volProc.stdout.lineNum = 0; if (!root.daemonMode) volTimer.restart() }
     }
-    Timer { id: volTimer; interval: 5000; onTriggered: if (!root.daemonMode) volProc.running = true }
+    Timer { id: volTimer; interval: 5000; onTriggered: if (root.pollGate()) volProc.running = true }
 
     // Click-driven controls — kept regardless of mode. The daemon will pick
     // up the state change via pactl subscribe and emit a fresh `vol` line.
@@ -1105,7 +1154,7 @@ PanelWindow {
         }
         onExited: { batProc.stdout.lineNum = 0; if (!root.daemonMode) batTimer.restart() }
     }
-    Timer { id: batTimer; interval: 10000; onTriggered: if (!root.daemonMode) batProc.running = true }
+    Timer { id: batTimer; interval: 10000; onTriggered: if (root.pollGate()) batProc.running = true }
 
     // --- Keyboard layout (sway only — no per-input IPC on i3) ---
     // Track only real keyboards. Virtual keyboards (browsers, foot, etc.)
