@@ -1105,18 +1105,24 @@ PanelWindow {
     Process { id: volDown; command: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"]; onExited: { if (!root.daemonMode) volProc.running = true } }
 
     // The controls layer's live values (ModeBarTheme.controlValues, shown
-    // by the controls panel below). Every hwctl step rewrites
-    // $XDG_RUNTIME_DIR/hwctl-changed; while the layer is up the bar watches
-    // it (inotify) and runs `hwctl show` at once, so a step shows as soon as
-    // show returns (~0.25 s). A slow poll still catches what changes outside
-    // hwctl (a pactl call, the hardware wifi key). A change during a running
-    // show queues one more, so the last step is never missed.
+    // by the controls panel below). Every hwctl step writes the one
+    // KEY=VALUE it changed (volume=45%) to $XDG_RUNTIME_DIR/hwctl-changed;
+    // while the layer is up the bar watches it (inotify) and shows that
+    // value at once - no `hwctl show` run, so a key reads back in the
+    // step's own time. A slow `hwctl show` poll still catches what changes
+    // outside hwctl (a pactl call, the hardware wifi key).
     readonly property string ctlChangedPath:
         (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hwctl-changed"
-    property bool ctlPending: false
-    function ctlRefresh() {
-        if (ctlProc.running) root.ctlPending = true
-        else ctlProc.running = true
+    // bumped by every applied step: a `hwctl show` that was already running
+    // when one landed read the state before it, so its line is dropped
+    property int ctlSeq: 0
+    function ctlApply(line) {
+        var v = Object.assign({}, ModeBarTheme.controlValues), f = line.trim().split(" "), n = 0
+        for (var i = 0; i < f.length; i++) {
+            var eq = f[i].indexOf("=")
+            if (eq > 0) { v[f[i].slice(0, eq)] = f[i].slice(eq + 1); n++ }
+        }
+        if (n > 0) { ModeBarTheme.controlValues = v; root.ctlSeq++ }
     }
     // FileView watches an existing file only: make sure there is one
     Process {
@@ -1128,18 +1134,25 @@ PanelWindow {
         id: ctlChanged
         path: root.ctlChangedPath
         watchChanges: true
+        blockAllReads: true
         printErrors: false
-        // one `echo >file` fires twice (truncate, write): coalesce
-        onFileChanged: if (root.currentMode === "controls") ctlDebounce.restart()
+        // `echo >file` fires twice (truncate, write): the empty read of the
+        // first is no pairs, so it changes nothing
+        onFileChanged: {
+            if (root.currentMode !== "controls") return
+            reload()
+            root.ctlApply(text())
+        }
     }
-    Timer { id: ctlDebounce; interval: 50; onTriggered: root.ctlRefresh() }
     Process {
         id: ctlProc
+        property int startSeq: 0
         command: [Quickshell.env("HOME") + "/.local/bin/hwctl", "show"]
-        onExited: if (root.ctlPending) { root.ctlPending = false; ctlProc.running = true }
+        onStarted: startSeq = root.ctlSeq
         stdout: SplitParser {
             // one line of KEY=VALUE pairs
             onRead: data => {
+                if (ctlProc.startSeq !== root.ctlSeq) return   // a step landed meanwhile
                 var v = {}, f = data.trim().split(" ")
                 for (var i = 0; i < f.length; i++) {
                     var eq = f[i].indexOf("=")

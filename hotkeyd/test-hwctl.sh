@@ -28,10 +28,14 @@ mkdir -p "$XDG_RUNTIME_DIR"
 CONF="$T/cfg/spacewar/autosuspend"
 field() { sh "$H" show | tr ' ' '\n' | sed -n "s/^$1=//p"; }
 step() { sh "$H" autosuspend "$1"; field autosuspend; }
+# every step and select leaves the one KEY=VALUE it changed, in show's
+# format, in $XDG_RUNTIME_DIR/hwctl-changed for the controls panel
+chg() { check "changed: $1 as show prints it" "$(cat "$XDG_RUNTIME_DIR/hwctl-changed" 2>/dev/null)" "$1=$(field "$1")"; }
 
 check "no setting: shows the default" "$(field autosuspend)" "+1min"
 [ -e "$CONF" ] && check "show writes nothing" yes no || check "show writes nothing" no no
 check "+ from the default" "$(step +)" "+10min"
+chg autosuspend
 check "the setting is stored" "$(cat "$CONF")" "10min"
 check "+ steps up" "$(step +)" "+1hr"
 check "+ steps to off" "$(step +)" "off"
@@ -82,6 +86,7 @@ bstep() { sh "$H" brightness "$1"; field brightness; }
 bl 4095 2048
 check "show: rounds to the nearest percent" "$(field brightness)" "50%"
 check "+ from 50%" "$(bstep +)" "60%"
+chg brightness
 check "+ again" "$(bstep +)" "70%"
 check "- steps down" "$(bstep -)" "60%"
 bl 4095 1433
@@ -179,6 +184,7 @@ if command -v jq >/dev/null 2>&1; then
     export WAYLAND_DISPLAY=wayland-test
     check "wayland show: none reads normal" "$(field rotation)" "normal"
     check "wayland + rotates clockwise" "$(rstep +)" "right"
+    chg rotation
     check "wayland: the enabled output, kscreen's verb" "$(tail -n 1 "$KS/log")" "output.DSI-2.rotation.right"
     check "wayland - back" "$(rstep -)" "normal"
     check "wayland: normal is kscreen's none" "$(tail -n 1 "$KS/log")" "output.DSI-2.rotation.none"
@@ -189,6 +195,7 @@ if command -v jq >/dev/null 2>&1; then
     sstep() { sh "$H" scale "$1"; field scale; }
     check "wayland show: scale" "$(field scale)" "1.5"
     check "scale + toggles to 2" "$(sstep +)" "2"
+    chg scale
     check "scale: the enabled output, kscreen's verb" "$(tail -n 1 "$KS/log")" "output.DSI-2.scale.2"
     check "scale + toggles back to 1.5" "$(sstep +)" "1.5"
     check "scale - toggles too" "$(sstep -)" "2"
@@ -223,6 +230,7 @@ mkdir -p "$XDG_RUNTIME_DIR"
 check "nothing selected: show says volume" "$(field selected)" "volume"
 sh "$H" select autosuspend
 check "select autosuspend: show says it" "$(field selected)" "autosuspend"
+chg selected
 echo 1min >"$CONF"
 sh "$H" selected +
 check "selected + steps the picked control" "$(field autosuspend)" "+10min"
@@ -247,6 +255,7 @@ echo 0 >"$HWCTL_LEDS/red:recording/brightness"
 tstep() { sh "$H" torch "$1"; field torch; }
 check "torch off" "$(field torch)" "off"
 check "torch + to low" "$(tstep +)" "low"
+chg torch
 check "torch low is the dimmest, 1" "$(cat "$TL/brightness")" "1"
 check "torch + to high" "$(tstep +)" "high"
 check "torch high is the LED's max" "$(cat "$TL/brightness")" "255"

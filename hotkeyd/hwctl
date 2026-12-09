@@ -59,8 +59,9 @@ TORCH_LEVELS=${XDG_CONFIG_HOME:-$HOME/.config}/hwctl/torch-levels
 BACKLIGHT=${HWCTL_BACKLIGHT:-/sys/class/backlight}
 LEDS=${HWCTL_LEDS:-/sys/class/leds}
 SELECTED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-selected
-# Rewritten after every step and select: the bar's controls panel watches it
-# (inotify) and runs `hwctl show` at once instead of waiting for its poll.
+# Rewritten after every step and select with the one KEY=VALUE pair that
+# changed, in show's format (volume=45%): the bar's controls panel watches it
+# (inotify) and shows the value at once, with no `hwctl show` run.
 CHANGED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-changed
 # show's cache of the first output's rotation and scale: kscreen-doctor is
 # most of show's time, and show runs on every step and every 2 s while the
@@ -278,7 +279,7 @@ if [ "$control" = select ]; then
 		;;
 	esac
 	echo "$dir" >"$SELECTED.new" && mv -f "$SELECTED.new" "$SELECTED"
-	echo $$ >"$CHANGED"
+	echo "selected=$dir" >"$CHANGED"
 	exit 0
 fi
 if [ "$control" = selected ]; then
@@ -335,6 +336,7 @@ case "$dir" in
 	;;
 esac
 
+val=
 case "$control" in
 volume)
 	cur=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -o '[0-9]*%' | head -n 1 | tr -d %)
@@ -342,6 +344,7 @@ volume)
 	[ "$new" -gt 100 ] && new=100
 	[ "$new" -lt 0 ] && new=0
 	pactl set-sink-volume @DEFAULT_SINK@ "$new%"
+	val="volume=$new%"
 	;;
 brightness)
 	for d in "$BACKLIGHT"/*; do
@@ -356,6 +359,8 @@ brightness)
 		[ "$new" -gt 100 ] && new=100
 		[ "$new" -lt 10 ] && new=10
 		echo $(((new * max + 50) / 100)) >"$d/brightness"
+		# show reads the first device: report that one
+		[ -n "${val:-}" ] || val="brightness=$(percent "$d")%"
 	done
 	;;
 rotation)
@@ -372,6 +377,7 @@ rotation)
 	fi
 	rot_set "$out" "$to"
 	rm -f "$OUTCACHE"
+	val="rotation=$to"
 	;;
 scale)
 	set -- $(scale_get)
@@ -385,26 +391,30 @@ scale)
 	if [ "$cur" -lt 175 ]; then new=200; else new=150; fi
 	kscreen-doctor "output.$out.scale.$(scale_fmt "$new")" >/dev/null
 	rm -f "$OUTCACHE"
+	val="scale=$(scale_fmt "$new")"
 	;;
 autorotate)
 	if [ -e "$AUTOROTATE" ]; then
 		rm -f "$AUTOROTATE"
+		val=autorotate=off
 	else
 		mkdir -p "${AUTOROTATE%/*}" && : >"$AUTOROTATE"
+		val=autorotate=on
 	fi
 	;;
 screenoff | autolock | autosuspend)
 	to=$(delay_step "$control" "$dir")
 	mkdir -p "$SPACEWAR" && echo "$to" >"$SPACEWAR/$control"
+	val="$control=$(delay_show "$control")"
 	;;
-wifi) rfkill toggle wlan ;;
-bluetooth) rfkill toggle bluetooth ;;
-nfc) rfkill toggle nfc ;;
+wifi) rfkill toggle wlan && val="wifi=$(radio wlan)" ;;
+bluetooth) rfkill toggle bluetooth && val="bluetooth=$(radio bluetooth)" ;;
+nfc) rfkill toggle nfc && val="nfc=$(radio nfc)" ;;
 gps)
 	if systemctl is-active -q qmi-gnss.socket; then
-		systemctl --no-ask-password stop qmi-gnss.socket
+		systemctl --no-ask-password stop qmi-gnss.socket && val=gps=off
 	else
-		systemctl --no-ask-password start qmi-gnss.socket
+		systemctl --no-ask-password start qmi-gnss.socket && val=gps=on
 	fi
 	;;
 torch)
@@ -422,10 +432,14 @@ torch)
 			else if (b <= 0) print v[NR]
 			else { for (i = NR; i >= 1; i--) if (v[i] < b) { print v[i]; exit } print 0 }
 		}' >"$t/brightness"
+	val="torch=$(torch_level "$t")"
 	;;
 *)
 	echo "$USAGE" >&2
 	exit 2
 	;;
 esac
-echo $$ >"$CHANGED"
+# what changed, for the panel; a failed step writes nothing (the panel's
+# poll shows the real state)
+[ -n "${val:-}" ] && echo "$val" >"$CHANGED"
+exit 0
