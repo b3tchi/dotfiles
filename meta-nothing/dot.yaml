@@ -25,6 +25,10 @@
 # PATH and in the $mod+d launcher; writes <name>-edited.png next to a photo.
 # `nextcloud-client` brings nextcloudcmd for bakalari-sync's ncsync.timer
 # (kids' weekly plans from Nextcloud -> ~/Documents/Skola).
+# `quickshell` is the bar's config plus its stats daemon: the install step
+# builds qs-stats-daemon (and rebuilds it when its source changes) and starts
+# its user unit. The phone session's bar-loop starts quickshell without
+# qs-start.sh, so nothing else builds it here.
 # The desktop session is the `kwi3` dot, installed on its own.
 #
 # FLAT, like every meta: lists dots only, never another meta.
@@ -45,6 +49,7 @@ depends:
   - gallery
   - annotate
   - nextcloud-client
+  - quickshell
 
 installs:
   # rotz needs a non-empty `cmd` beside `installs.depends`, hence the
