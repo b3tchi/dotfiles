@@ -162,7 +162,11 @@ func navBinds(kind string) []bind.Bind {
 func controlsBinds(dir string) []bind.Bind {
 	var out []bind.Bind
 	for _, c := range []struct{ key, control string }{
-		{"v", "volume"}, {"b", "brightness"}, {"r", "rotation"},
+		{"v", "volume"},
+		// m: mute, a toggle; the same pactl mute the bar's volume tap
+		// flips, so either undoes the other
+		{"m", "mute"},
+		{"b", "brightness"}, {"r", "rotation"},
 		// f: the session's font size, as the output scale (hwctl toggles
 		// 1.5/2, both keep the kwi3 module grid whole device pixels)
 		{"f", "scale"},

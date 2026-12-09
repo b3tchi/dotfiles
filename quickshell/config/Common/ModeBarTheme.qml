@@ -38,6 +38,7 @@ Singleton {
     readonly property string controlSelected: controlValues.selected || "volume"
     readonly property var controlRows: [
         {text: "volume", key: "v", control: "volume", value: controlValues.volume || ""},
+        {text: "muted", key: "m", control: "mute", value: controlValues.mute || ""},
         {text: "brightness", key: "b", control: "brightness", value: controlValues.brightness || ""},
         {text: "rotation", key: "r", control: "rotation", value: controlValues.rotation || ""},
         {text: "font-size", key: "f", control: "scale", value: controlValues.scale || ""},

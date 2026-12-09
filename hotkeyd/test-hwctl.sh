@@ -286,6 +286,29 @@ check "levels file: nothing usable falls back to min max" "$(tstep +)" "off"
 check "levels file: fallback + to low" "$(tstep +)" "low"
 rm "$T/cfg/hwctl/torch-levels"
 
+# mute: a toggle on the default sink, shared with the bar's volume tap
+check "mute: pactl failing shows -" "$(field mute)" "-"
+cat >"$T/bin/pactl" <<EOS
+#!/bin/sh
+f="$T/muted"
+case "\$1" in
+get-sink-mute) [ -e "\$f" ] && echo "Mute: yes" || echo "Mute: no" ;;
+set-sink-mute) [ -e "\$f" ] && rm "\$f" || : >"\$f" ;;
+*) exit 1 ;;
+esac
+EOS
+check "mute: unmuted shows off" "$(field mute)" "off"
+sh "$H" mute +
+check "mute: + mutes" "$(field mute)" "on"
+chg mute
+rm -f "$T/muted"                     # the bar's tap unmuted it meanwhile
+check "mute: an unmute from elsewhere shows off" "$(field mute)" "off"
+: >"$T/muted"                        # the bar's tap muted it
+sh "$H" mute -
+check "mute: - unmutes what the bar muted" "$(field mute)" "off"
+chg mute
+printf '#!/bin/sh\nexit 1\n' >"$T/bin/pactl"
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -605,7 +605,7 @@
           "device": "",
           "on_release": false
         },
-                {
+        {
           "actions": [
             "run:$HOME/.local/bin/hwctl screenoff +"
           ],
@@ -613,7 +613,7 @@
           "device": "",
           "on_release": false
         },
-                {
+        {
           "actions": [
             "run:$HOME/.local/bin/hwctl autolock +"
           ],
@@ -668,6 +668,14 @@
           "chord": "l",
           "device": "",
           "on_release": false
+        },
+        {
+          "actions": [
+            "run:$HOME/.local/bin/hwctl mute +"
+          ],
+          "chord": "m",
+          "device": "",
+          "on_release": false
         }
       ],
       "exit_keys": [
@@ -719,7 +727,7 @@
               "device": "",
               "on_release": false
             },
-                        {
+            {
               "actions": [
                 "run:$HOME/.local/bin/hwctl screenoff -"
               ],
@@ -727,7 +735,7 @@
               "device": "",
               "on_release": false
             },
-                        {
+            {
               "actions": [
                 "run:$HOME/.local/bin/hwctl autolock -"
               ],
@@ -780,6 +788,14 @@
                 "run:$HOME/.local/bin/hwctl torch -"
               ],
               "chord": "l",
+              "device": "",
+              "on_release": false
+            },
+            {
+              "actions": [
+                "run:$HOME/.local/bin/hwctl mute -"
+              ],
+              "chord": "m",
               "device": "",
               "on_release": false
             }
@@ -828,7 +844,7 @@
               "device": "",
               "on_release": false
             },
-                        {
+            {
               "actions": [
                 "run:$HOME/.local/bin/hwctl screenoff -"
               ],
@@ -836,7 +852,7 @@
               "device": "",
               "on_release": false
             },
-                        {
+            {
               "actions": [
                 "run:$HOME/.local/bin/hwctl autolock -"
               ],
@@ -889,6 +905,14 @@
                 "run:$HOME/.local/bin/hwctl torch -"
               ],
               "chord": "l",
+              "device": "",
+              "on_release": false
+            },
+            {
+              "actions": [
+                "run:$HOME/.local/bin/hwctl mute -"
+              ],
+              "chord": "m",
               "device": "",
               "on_release": false
             }
