@@ -419,7 +419,7 @@ var Layers = map[string]bind.Layer{
 	// close the preview without one; both leave the layer. f / Alt+f /
 	// Ctrl+f focus near / far / reset (n until 2026-11-30), s / Alt+s / Ctrl+s (e until 2026-12-07) shutter / exposure brighter /
 	// darker / auto, i / Alt+i / Ctrl+i ISO up / down / auto step and stay
-	// (adr0041, cameraStepBinds); the layer has no OnExit (see cameraSnap). The exit key is
+	// (adr0041, cameraStepBinds), as does t (still stacking on / off); the layer has no OnExit (see cameraSnap). The exit key is
 	// BackSpace, not q: exit keys are matched before binds and skip OnExit,
 	// so an exit q could never close the preview. BackSpace hands the
 	// keyboard back and leaves the preview up; $mod+f re-enters. No chord
@@ -431,6 +431,9 @@ var Layers = map[string]bind.Layer{
 			{Chord: "space", Actions: cameraSnap()},
 			{Chord: "Escape", Actions: cameraClose()},
 			{Chord: "q", Actions: cameraClose()},
+			// t toggles still stacking on / off (tripod): the stack is
+			// summed unaligned, so hand-held it ghosts (user 2026-12-08)
+			{Chord: "t", Actions: cameraStep("stack")},
 		}, cameraStepBinds("+")...),
 		Mods: map[string]bind.Mod{
 			"reverse":       {Modifier: "Mod1", Binds: cameraStepBinds("-")},

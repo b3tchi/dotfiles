@@ -22,7 +22,7 @@ import "./Camera"
 //   quickshell ipc call camera snap    photo -> ~/Pictures/camera/<stamp>.jpg,
 //                                      clipboard (image/png), notify, close
 //   quickshell ipc call camera close   close, nothing saved
-//   quickshell ipc call camera near|far|refocus|auto|brighter|darker|isoUp|isoDown|isoAuto|aeAuto|wbUp|wbDown|wbAuto
+//   quickshell ipc call camera near|far|refocus|auto|brighter|darker|isoUp|isoDown|isoAuto|aeAuto|wbUp|wbDown|wbAuto|stack
 //                                      focus / exposure steps (sp045, adr0041):
 //                                      no-ops while closed or capturing; the
 //                                      overlay never clears the hotkeyd layer
@@ -156,6 +156,8 @@ Scope {
     function wbUp()     { if (stepOk && typeof cam.wbUp === "function") cam.wbUp() }
     function wbDown()   { if (stepOk && typeof cam.wbDown === "function") cam.wbDown() }
     function wbAuto()   { if (stepOk && typeof cam.wbAuto === "function") cam.wbAuto() }
+    // still stacking on / off (t): off by default, unaligned so tripod only
+    function stack()    { if (stepOk) cam.stillStack = Readout.stackNext(cam.stillStack) }
     function aeAuto()   { if (stepOk) { clearLong(); expDir = ""; cam.autoExposure = true } }
 
     // One attempt (adr0014), see LensSwitch.lens().
@@ -297,6 +299,7 @@ Scope {
         function wbDown(): void { root.wbDown() }
         function wbAuto(): void { root.wbAuto() }
         function aeAuto(): void { root.aeAuto() }
+        function stack(): void { root.stack() }
         function lens(): void { root.lensRear() }
         function lensFront(): void { root.lensFront() }
         function lensDefault(): void { root.lensDefault() }
@@ -356,7 +359,7 @@ Scope {
             // (progress that never reaches 1 must not count forever)
             readonly property string countdown: (root.snapping && cam.longExposure > 0 && cam.error === "")
                 ? Long.countdownText(cam.longProgress, cam.longExposure) : ""
-            // lens, focus, exposure, WB, status; hand-set values white,
+            // lens, focus, exposure, WB, stack, status; hand-set values white,
             // auto ones grey (user 2026-11-29; WB 2026-11-30)
             readonly property var fields: {
                 var lab = Readout.labelText(lensSw.activeCam ? lensSw.activeCam.label : "",
@@ -369,6 +372,7 @@ Scope {
                     Readout.exposureParts(cam.autoExposure, cam.exposureTime, cam.analogueGain, cam.iso, cam.longExposure),
                     [{t: Readout.wbText(cam.whiteBalance > 0 ? cam.whiteBalance : cam.colourTemperature),
                       set: cam.whiteBalance > 0}],
+                    Readout.stackText(cam.stillStack) !== "" ? [{t: Readout.stackText(cam.stillStack), set: true}] : [],
                     st !== "" ? [{t: st, set: true}] : []
                 ]
             }

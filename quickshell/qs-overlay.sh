@@ -95,7 +95,7 @@ case "$1" in
     # LibCamera module so no `camera` target) clears that layer again, so
     # its keys are never left grabbed with no preview on screen. A failed
     # step (near/far/...) leaves the layer: the preview is still up.
-    camera-open|camera-snap|camera-close|camera-near|camera-far|camera-refocus|camera-auto|camera-brighter|camera-darker|camera-iso-up|camera-iso-down|camera-iso-auto|camera-ae-auto|camera-wb-up|camera-wb-down|camera-wb-auto|camera-lens|camera-lens-front|camera-lens-default)
+    camera-open|camera-snap|camera-close|camera-near|camera-far|camera-refocus|camera-auto|camera-brighter|camera-darker|camera-iso-up|camera-iso-down|camera-iso-auto|camera-ae-auto|camera-wb-up|camera-wb-down|camera-wb-auto|camera-stack|camera-lens|camera-lens-front|camera-lens-default)
         _verb="${1#camera-}"
         case "$_verb" in
             iso-up) _verb=isoUp ;; iso-down) _verb=isoDown ;;
@@ -114,5 +114,5 @@ case "$1" in
         echo "qs-overlay: camera $_verb failed" >&2
         exit 1
         ;;
-    *)                echo "Usage: qs-overlay.sh {start|launcher|switcher|switcher-prev|switcher-confirm|switcher-cancel|switcher-search|projects|region|camera-open|camera-snap|camera-close|camera-near|camera-far|camera-refocus|camera-auto|camera-brighter|camera-darker|camera-iso-up|camera-iso-down|camera-iso-auto|camera-ae-auto|camera-wb-up|camera-wb-down|camera-wb-auto|camera-lens|camera-lens-front|camera-lens-default}" ;;
+    *)                echo "Usage: qs-overlay.sh {start|launcher|switcher|switcher-prev|switcher-confirm|switcher-cancel|switcher-search|projects|region|camera-open|camera-snap|camera-close|camera-near|camera-far|camera-refocus|camera-auto|camera-brighter|camera-darker|camera-iso-up|camera-iso-down|camera-iso-auto|camera-ae-auto|camera-wb-up|camera-wb-down|camera-wb-auto|camera-stack|camera-lens|camera-lens-front|camera-lens-default}" ;;
 esac

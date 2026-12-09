@@ -121,6 +121,17 @@ function wbText(kelvin) {
     return kelvin > 0 ? Math.round(kelvin / 100) * 100 + "K" : "AWB"
 }
 
+// Still stacking (user 2026-12-08): t toggles between off (1 frame) and
+// STACK_ON frames averaged into the still. The frames are summed unaligned,
+// so a stack is for a tripod only; the readout shows it while on.
+var STACK_ON = 8
+function stackNext(n) {
+    return n > 1 ? 1 : STACK_ON
+}
+function stackText(n) {
+    return n > 1 ? "stack " + n : ""
+}
+
 // Focus moved by hand (white) vs at the far default / fixed lens (grey).
 function focusSet(available, pos, far) {
     return !!available && far >= 0 && pos !== far

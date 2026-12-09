@@ -89,8 +89,10 @@ func TestCameraLayerDrivesOverlay(t *testing.T) {
 		"Escape": "camera-close", "q": "camera-close",
 		// step keys (adr0041): run their verb and stay in the layer
 		"f": "camera-near", "s": "camera-brighter", "i": "camera-iso-up", "l": "camera-lens", "w": "camera-wb-up",
+		// t toggles still stacking (tripod, user 2026-12-08)
+		"t": "camera-stack",
 	}
-	step := map[string]bool{"f": true, "s": true, "i": true, "l": true, "w": true}
+	step := map[string]bool{"f": true, "s": true, "i": true, "l": true, "w": true, "t": true}
 	got := map[string]string{}
 	for _, b := range lay.Binds {
 		var cmd string

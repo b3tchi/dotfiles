@@ -138,6 +138,14 @@ TestCase {
         compare(R.wbText(0), "AWB")                           // none reported yet
         compare(R.wbText(undefined), "AWB")
     }
+    function test_stack() {
+        compare(R.stackText(1), "")                           // off: no field
+        compare(R.stackText(undefined), "")
+        compare(R.stackText(8), "stack 8")
+        compare(R.stackNext(1), 8)                            // t: off -> on
+        compare(R.stackNext(8), 1)                            // on -> off
+        compare(R.stackNext(4), 1)                            // any stack -> off
+    }
     function test_focusSet() {
         compare(R.focusSet(true, 385, 385), false)            // at far default: grey
         compare(R.focusSet(true, 400, 385), true)             // moved by hand: white
