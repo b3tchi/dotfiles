@@ -938,8 +938,10 @@ PanelWindow {
     Timer { id: daemonProbeRetry; interval: 2000; onTriggered: daemonProbe.running = true }
     // Keep probing once decided: a daemon that dies mid-session would else
     // freeze the bar on its last state (clicks act, the widgets never move);
-    // one that starts later is picked up again.
-    Timer { id: daemonWatch; interval: 30000; repeat: true; running: root.daemonProbed; onTriggered: daemonProbe.running = true }
+    // one that starts later is picked up again. Skipped while the screen is
+    // off (screenOn(): an in-process sysfs read, no fork); the first tick
+    // after the screen is back probes again, as late as any 30 s tick.
+    Timer { id: daemonWatch; interval: 30000; repeat: true; running: root.daemonProbed; onTriggered: if (root.screenOn()) daemonProbe.running = true }
     // The timers below assign `running`, which breaks the `!daemonMode`
     // bindings — so a mode flip restarts each side explicitly.
     onDaemonModeChanged: {
