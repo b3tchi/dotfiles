@@ -1836,8 +1836,9 @@ PanelWindow {
                     id: ctlRow
                     required property var modelData
                     readonly property bool picked: modelData.control === ModeBarTheme.controlSelected
-                    // a control that is off (wifi=off, auto-lock=off, ...) reads dimmed
+                    // a control that is off (wifi=off, auto-lock=off, volume 0%, ...) reads dimmed
                     readonly property bool off: modelData.value === "off"
+                        || (modelData.control === "volume" && modelData.value === "0%")
                     width: controlsPanel.width
                     height: DialogTheme.rowHeight
                     MouseArea {
