@@ -30,6 +30,15 @@ Singleton {
     // off without an edit.
     readonly property int intervalMs:
         parseInt(Quickshell.env("QS_CENSUS_INTERVAL") || "1000", 10) || 1000
+    // On battery (Battery.discharging(), an in-process sysfs read) the
+    // cadence backs off to this; checked every cycle, so plugging in or out
+    // applies from the next run on.
+    readonly property int batteryIntervalMs:
+        parseInt(Quickshell.env("QS_CENSUS_INTERVAL_BATTERY") || "5000", 10) || 5000
+    function rearm() {
+        timer.interval = Battery.discharging() ? census.batteryIntervalMs : census.intervalMs
+        timer.restart()
+    }
 
     // Stamp file for --if-changed. Per quickshell instance, under the runtime
     // dir so it dies with the session rather than persisting a stale token
@@ -97,7 +106,7 @@ Singleton {
             // every badge binding for no reason).
             if (proc.stdout.buf.trim() === "") {
                 proc.stdout.buf = ""
-                timer.restart()
+                census.rearm()
                 return
             }
             try {
@@ -112,7 +121,7 @@ Singleton {
                 // which the retry below corrects as soon as it works again.
             }
             proc.stdout.buf = ""
-            timer.restart()
+            census.rearm()
         }
     }
     // Screen off -> no census. Every output with a DRM connector reading
