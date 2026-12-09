@@ -53,9 +53,17 @@ linux:
       elif [ -L "$t" ]; then
         rm -f "$t"
       fi
-      # stats daemon: one per machine as a user unit (binary built by
-      # qs-start.sh, which starts the unit; enable = up from login on)
-      if [ -d /run/systemd/system ]; then
+      # stats daemon: one per machine as a user unit. Built here, not only
+      # by qs-start.sh: some sessions start quickshell without it (the
+      # kwi3-phone session's bar-loop). enable = up from login on; a
+      # rebuild restarts a running daemon onto the new binary.
+      r="$("$HOME/.dotfiles/quickshell/qs-stats-daemon-update.sh")"
+      if [ -d /run/systemd/system ] && [ -x "$HOME/.local/bin/qs-stats-daemon" ]; then
         systemctl --user daemon-reload
         systemctl --user enable qs-stats-daemon.service
+        if [ -n "$r" ]; then
+          systemctl --user restart qs-stats-daemon.service
+        else
+          systemctl --user start qs-stats-daemon.service
+        fi
       fi

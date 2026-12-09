@@ -45,31 +45,12 @@ sleep 0.5
 # Event-driven stats source for Bar.qml. Stats are system-wide, so ONE
 # daemon is shared by all concurrent sessions (local + xrdp) — it writes an
 # atomic state file every bar follows with `tail -F`, and it survives any
-# single session's bar restart. Hash-check the source so a `git pull`
-# triggers a rebuild even though git does not bump file mtimes.
+# single session's bar restart. qs-stats-daemon-update.sh builds it (hash-
+# checked, so a `git pull` rebuilds); the install step runs it too.
 QS_DAEMON="$HOME/.local/bin/qs-stats-daemon"
 QS_STATE="${TMPDIR:-/tmp}/qs-stats.state"
 export QS_STATS_FILE="$QS_STATE"   # Bar.qml reads this (has same-path fallback)
-QS_SRC="$HOME/.dotfiles/quickshell/qs-stats-daemon.c"
-QS_HASH_FILE="$HOME/.cache/qs-stats-daemon.sha"
-QS_REBUILT=""
-QS_CC=""
-for cc in clang gcc cc; do
-    if command -v "$cc" >/dev/null 2>&1; then QS_CC="$cc"; break; fi
-done
-if [ -f "$QS_SRC" ] && [ -n "$QS_CC" ]; then
-    mkdir -p "$(dirname "$QS_DAEMON")" "$(dirname "$QS_HASH_FILE")"
-    QS_HASH_NEW="$(sha1sum "$QS_SRC" | awk '{print $1}')"
-    QS_HASH_OLD="$(cat "$QS_HASH_FILE" 2>/dev/null || echo none)"
-    if [ ! -x "$QS_DAEMON" ] || [ "$QS_HASH_NEW" != "$QS_HASH_OLD" ]; then
-        echo "Building qs-stats-daemon ($QS_CC)..."
-        if "$QS_CC" -O2 -Wall -o "$QS_DAEMON" "$QS_SRC"; then
-            chmod +x "$QS_DAEMON"
-            echo "$QS_HASH_NEW" > "$QS_HASH_FILE"
-            QS_REBUILT=1
-        fi
-    fi
-fi
+QS_REBUILT="$("$HOME/.dotfiles/quickshell/qs-stats-daemon-update.sh")"
 # With systemd the user unit owns it — one per machine, Restart=always, up
 # from login on regardless of which session starts first (or goes down).
 # `start` is a no-op while it runs; restart only after a rebuild.
