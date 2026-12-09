@@ -1124,6 +1124,14 @@ PanelWindow {
         }
         if (n > 0) { ModeBarTheme.controlValues = v; root.ctlSeq++ }
     }
+    // The panel opens on fresh values: hidden until the layer's first
+    // `hwctl show` is in (~0.1 s), or after ctlOpenTimeout if show hangs.
+    property bool ctlFresh: false
+    onCurrentModeChanged: {
+        if (currentMode === "controls") ctlOpenTimeout.restart()
+        else { root.ctlFresh = false; ctlOpenTimeout.stop() }
+    }
+    Timer { id: ctlOpenTimeout; interval: 500; onTriggered: root.ctlFresh = true }
     // FileView watches an existing file only: make sure there is one
     Process {
         running: true
@@ -1137,9 +1145,10 @@ PanelWindow {
         blockAllReads: true
         printErrors: false
         // `echo >file` fires twice (truncate, write): the empty read of the
-        // first is no pairs, so it changes nothing
+        // first is no pairs, so it changes nothing. Applied with the panel
+        // closed too (the volume keys step outside the layer), so it opens
+        // closer to right.
         onFileChanged: {
-            if (root.currentMode !== "controls") return
             reload()
             root.ctlApply(text())
         }
@@ -1159,6 +1168,7 @@ PanelWindow {
                     if (eq > 0) v[f[i].slice(0, eq)] = f[i].slice(eq + 1)
                 }
                 ModeBarTheme.controlValues = v
+                root.ctlFresh = true
             }
         }
     }
@@ -1852,7 +1862,9 @@ PanelWindow {
         FontMetrics { id: ctlLabelFm; font.family: DialogTheme.font; font.pixelSize: DialogTheme.fontSize }
         FontMetrics { id: ctlValueFm; font.family: DialogTheme.font; font.pixelSize: DialogTheme.fontSize; font.bold: true }
         transientParent: null
-        visible: root.currentMode === "controls"
+        // opens once the first `hwctl show` is in (ctlFresh), not with the
+        // values left from the last time and a redraw ~0.1 s later
+        visible: root.currentMode === "controls" && root.ctlFresh
         title: "qs-controls"
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
         width: Kwi3Grid.active ? Math.ceil(contentW / Kwi3Grid.moduleW) * Kwi3Grid.moduleW : contentW
