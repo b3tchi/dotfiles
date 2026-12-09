@@ -115,5 +115,28 @@ Singleton {
             timer.restart()
         }
     }
-    Timer { id: timer; interval: census.intervalMs; onTriggered: proc.running = true }
+    // Screen off -> no census. Every output with a DRM connector reading
+    // dpms Off (ScreenPower.anyOn(), in-process, no fork) leaves the chain
+    // stopped; resume, also fork-free, starts it again once a screen is on.
+    // Outputs without a connector (xrdp) count as on, so an RDP session
+    // never pauses.
+    property bool paused: false
+    Timer {
+        id: timer
+        interval: census.intervalMs
+        onTriggered: {
+            if (ScreenPower.anyOn()) proc.running = true
+            else census.paused = true
+        }
+    }
+    Timer {
+        id: resume
+        interval: 2000; repeat: true
+        running: census.paused
+        onTriggered: {
+            if (!ScreenPower.anyOn()) return
+            census.paused = false
+            proc.running = true
+        }
+    }
 }

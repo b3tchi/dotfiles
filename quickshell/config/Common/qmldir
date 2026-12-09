@@ -1,5 +1,6 @@
 singleton Census 1.0 Census.qml
 singleton Session 1.0 Session.qml
+singleton ScreenPower 1.0 ScreenPower.qml
 singleton Fuzzy 1.0 Fuzzy.qml
 singleton DialogTheme 1.0 DialogTheme.qml
 singleton ModeBarTheme 1.0 ModeBarTheme.qml

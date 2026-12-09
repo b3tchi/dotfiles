@@ -958,31 +958,10 @@ PanelWindow {
     // pollGate() before it spawns; while this bar's screen is off the chain
     // is left stopped (the Process's onExited never restarts its timer) and
     // pollResume, an in-process sysfs read with no fork, starts all four
-    // again once the screen is back. Screen state: the DRM connector's dpms
-    // attribute for this bar's output (DSI-1 -> /sys/class/drm/card0-DSI-1),
-    // as spacewar-powerkey reads it. An output with no such connector (xrdp,
-    // X11 names, nested sessions) has no dpmsPath and always counts as on -
-    // a local panel going dark must not pause an RDP viewer's bar.
-    property string dpmsPath: ""
+    // again once the screen is back. Screen state: Common/ScreenPower.qml
+    // (DRM dpms of this bar's output; outputs without one count as on).
     property bool pollPaused: false
-    Process {
-        id: dpmsFind
-        running: root.screenName !== ""
-        command: ["sh", "-c", "for d in /sys/class/drm/card*-\"$1\"; do " +
-            "[ -r \"$d/dpms\" ] && { echo \"$d/dpms\"; break; }; done", "sh", root.screenName]
-        stdout: SplitParser { onRead: data => root.dpmsPath = data.trim() }
-    }
-    FileView {
-        id: dpmsFile
-        path: root.dpmsPath
-        blockAllReads: true
-        printErrors: false
-    }
-    function screenOn() {
-        if (root.dpmsPath === "") return true
-        dpmsFile.reload()
-        return dpmsFile.text().trim() !== "Off"
-    }
+    function screenOn() { return ScreenPower.on(root.screenName) }
     function pollGate() {
         if (root.daemonMode) return false
         if (screenOn()) return true
