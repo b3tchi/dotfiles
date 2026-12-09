@@ -1781,6 +1781,8 @@ PanelWindow {
                     id: ctlRow
                     required property var modelData
                     readonly property bool picked: modelData.control === ModeBarTheme.controlSelected
+                    // a control that is off (wifi=off, auto-lock=off, ...) reads dimmed
+                    readonly property bool off: modelData.value === "off"
                     width: controlsPanel.width
                     height: DialogTheme.rowHeight
                     MouseArea {
@@ -1810,7 +1812,7 @@ PanelWindow {
                                     + "\">" + modelData.key + "</font></b>" + t.slice(i + 1)
                             }
                             textFormat: Text.StyledText
-                            color: DialogTheme.fg
+                            color: ctlRow.off ? DialogTheme.muted : DialogTheme.fg
                             font.family: DialogTheme.font
                             font.pixelSize: DialogTheme.fontSize
                             renderType: Text.NativeRendering
@@ -1821,7 +1823,7 @@ PanelWindow {
                             spacing: ctlValueFm.advanceWidth(" ")
                             Text {
                                 text: modelData.value
-                                color: DialogTheme.fg
+                                color: ctlRow.off ? DialogTheme.muted : DialogTheme.fg
                                 font.family: DialogTheme.font
                                 font.pixelSize: DialogTheme.fontSize
                                 font.bold: true
