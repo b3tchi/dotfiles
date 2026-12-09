@@ -1023,6 +1023,10 @@ PanelWindow {
         running: !root.daemonMode
         command: ["sh", "-c",
             "iwgetid -r 2>/dev/null && exit; " +
+            // NetworkManager-only hosts (postmarketOS): the active wifi
+            // connection's name (the SSID unless renamed); -t escapes ':' as '\:'
+            "s=$(nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null | sed -n 's/^wifi:connected://p' | sed 's/\\\\//g' | head -n 1); " +
+            "[ -n \"$s\" ] && echo \"$s\" && exit; " +
             "ip -brief addr | awk '!/^lo /{if($2==\"UP\"){print $1; f=1; exit}} END{if(!f) print \"none\"}'"]
         stdout: SplitParser {
             onRead: data => {

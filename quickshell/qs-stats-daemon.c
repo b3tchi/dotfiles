@@ -343,7 +343,11 @@ static void poll_net(void) {
     if (iface[0] == 0) { emit("net %s", net_down_state()); return; }
 
     char ssid[64] = "";
-    FILE *p = popen("iwgetid -r 2>/dev/null", "r");
+    /* iwgetid (wireless_tools) first; NetworkManager-only hosts
+     * (postmarketOS) have just nmcli: the active wifi connection's name,
+     * the SSID unless renamed. nmcli -t escapes ':' in names as '\:'. */
+    FILE *p = popen("iwgetid -r 2>/dev/null || nmcli -t -f TYPE,STATE,CONNECTION dev 2>/dev/null"
+                    " | sed -n 's/^wifi:connected://p' | sed 's/\\\\//g' | head -n 1", "r");
     if (p) {
         if (fgets(ssid, sizeof(ssid), p)) ssid[strcspn(ssid, "\n")] = 0;
         pclose(p);
