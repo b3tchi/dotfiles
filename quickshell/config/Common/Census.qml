@@ -124,17 +124,28 @@ Singleton {
             census.rearm()
         }
     }
-    // Screen off -> no census. Every output with a DRM connector reading
-    // dpms Off (ScreenPower.anyOn(), in-process, no fork) leaves the chain
-    // stopped; resume, also fork-free, starts it again once a screen is on.
-    // Outputs without a connector (xrdp) count as on, so an RDP session
-    // never pauses.
+    // Screen off or locked -> no census. Every output with a DRM connector
+    // reading dpms Off (ScreenPower.anyOn(), in-process, no fork), or KWin's
+    // lock screen up (ScreenLock.locked, from D-Bus signals), leaves the
+    // chain stopped; it starts again within 2 s of a screen coming on, and
+    // at once on unlock. Outputs without a connector (xrdp) count as on, so
+    // an RDP session pauses only on its own lock.
+    function awake() { return ScreenPower.anyOn() && !ScreenLock.locked }
+    Connections {
+        target: ScreenLock
+        function onLockedChanged() {
+            if (!ScreenLock.locked && census.paused && census.awake()) {
+                census.paused = false
+                proc.running = true
+            }
+        }
+    }
     property bool paused: false
     Timer {
         id: timer
         interval: census.intervalMs
         onTriggered: {
-            if (ScreenPower.anyOn()) proc.running = true
+            if (census.awake()) proc.running = true
             else census.paused = true
         }
     }
@@ -143,7 +154,7 @@ Singleton {
         interval: 2000; repeat: true
         running: census.paused
         onTriggered: {
-            if (!ScreenPower.anyOn()) return
+            if (!census.awake()) return
             census.paused = false
             proc.running = true
         }
