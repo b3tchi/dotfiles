@@ -59,6 +59,9 @@ TORCH_LEVELS=${XDG_CONFIG_HOME:-$HOME/.config}/hwctl/torch-levels
 BACKLIGHT=${HWCTL_BACKLIGHT:-/sys/class/backlight}
 LEDS=${HWCTL_LEDS:-/sys/class/leds}
 SELECTED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-selected
+# Rewritten after every step and select: the bar's controls panel watches it
+# (inotify) and runs `hwctl show` at once instead of waiting for its poll.
+CHANGED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-changed
 CONTROLS="volume brightness rotation scale autorotate screenoff autolock autosuspend wifi bluetooth nfc gps torch"
 USAGE="usage: hwctl volume|brightness|rotation|scale|autorotate|screenoff|autolock|autosuspend|wifi|bluetooth|nfc|gps|torch|selected +|- | hwctl select CONTROL | hwctl show"
 
@@ -69,6 +72,17 @@ selected_get() {
 	*" $_s "*) [ -n "$_s" ] && echo "$_s" || echo volume ;;
 	*) echo volume ;;
 	esac
+}
+
+# For show: every radio's state from one rfkill call ($RADIOS, set there).
+# TYPE -> on|off|-, the first device of that type, no fork per radio.
+radio_show() {
+	_v=$(printf '%s\n' "$RADIOS" | while read -r _t _s _h; do
+		[ "$_t" = "$1" ] || continue
+		[ "$_s $_h" = "unblocked unblocked" ] && echo on || echo off
+		break
+	done)
+	echo "${_v:--}"
 }
 
 # rfkill TYPE -> on|off|-
@@ -170,13 +184,23 @@ percent() { # <device dir>
 # otherwise. An i3 session has no $WAYLAND_DISPLAY.
 kscreen() { [ -n "${WAYLAND_DISPLAY:-}" ] && command -v kscreen-doctor >/dev/null 2>&1; }
 
+# "<output> <rotation> <scale in hundredths>" for the first enabled output,
+# from one kscreen-doctor -j (the slow part of show: ~0.1 s a call).
+kscreen_first() {
+	kscreen-doctor -j 2>/dev/null | jq -r '[.outputs[] | select(.enabled)][0] | "\(.name) \(.rotation) \((.scale * 100) | round)"' 2>/dev/null
+}
+
+# kscreen-doctor's rotation code: 1 none, 2 left, 4 inverted, 8 right
+rot_name() {
+	case $1 in 2) echo left ;; 4) echo inverted ;; 8) echo right ;; *) echo normal ;; esac
+}
+
 # "<output> <normal|left|inverted|right>" for the output rotation acts on;
 # nothing when there is none.
 rot_get() {
 	if kscreen; then
-		# kscreen-doctor -j: rotation 1 none, 2 left, 4 inverted, 8 right
-		kscreen-doctor -j 2>/dev/null | jq -r '[.outputs[] | select(.enabled)][0] | "\(.name) \(.rotation)"' 2>/dev/null |
-			awk 'NF == 2 { r = $2 == 2 ? "left" : $2 == 4 ? "inverted" : $2 == 8 ? "right" : "normal"; print $1, r }'
+		set -- $(kscreen_first)
+		[ $# -eq 3 ] && echo "$1 $(rot_name "$2")"
 	else
 		# xrandr: "NAME connected [primary] WxH+X+Y [left|inverted|right] (..."
 		xrandr --query 2>/dev/null | awk '
@@ -206,12 +230,20 @@ rot_set() { # <output> <normal|left|inverted|right>
 # (150 = 1.5); nothing when there is none or no kscreen-doctor.
 scale_get() {
 	kscreen || return 0
-	kscreen-doctor -j 2>/dev/null | jq -r '[.outputs[] | select(.enabled)][0] | "\(.name) \((.scale * 100) | round)"' 2>/dev/null |
-		awk 'NF == 2 && $2 ~ /^[0-9]+$/'
+	set -- $(kscreen_first)
+	[ $# -eq 3 ] || return 0
+	case $3 in *[!0-9]* | "") return 0 ;; esac
+	echo "$1 $3"
 }
 
-# hundredths -> "1.5", "1.25", "2"
-scale_fmt() { awk -v s="$1" 'BEGIN { printf "%g\n", s / 100 }'; }
+# hundredths -> "1.5", "1.25", "2" (shell arithmetic, no fork)
+scale_fmt() {
+	_f=$(($1 % 100))
+	if [ "$_f" -eq 0 ]; then echo "$(($1 / 100))"
+	elif [ $((_f % 10)) -eq 0 ]; then echo "$(($1 / 100)).$((_f / 10))"
+	elif [ "$_f" -lt 10 ]; then echo "$(($1 / 100)).0$_f"
+	else echo "$(($1 / 100)).$_f"; fi
+}
 
 control=$1 dir=$2
 if [ "$control" = select ]; then
@@ -223,6 +255,7 @@ if [ "$control" = select ]; then
 		;;
 	esac
 	echo "$dir" >"$SELECTED.new" && mv -f "$SELECTED.new" "$SELECTED"
+	echo $$ >"$CHANGED"
 	exit 0
 fi
 if [ "$control" = selected ]; then
@@ -248,9 +281,18 @@ if [ "$control" = show ]; then
 		bri="$(percent "$d")%"
 		break
 	done
-	rot=$(rot_get | cut -d' ' -f2)
-	sc=$(scale_get | cut -d' ' -f2)
-	[ -n "$sc" ] && sc=$(scale_fmt "$sc")
+	# rotation and scale from one kscreen-doctor call on Wayland
+	rot= sc=
+	if kscreen; then
+		set -- $(kscreen_first)
+		if [ $# -eq 3 ]; then
+			rot=$(rot_name "$2")
+			case $3 in *[!0-9]* | "") ;; *) sc=$(scale_fmt "$3") ;; esac
+		fi
+	else
+		rot=$(rot_get | cut -d' ' -f2)
+	fi
+	RADIOS=$(rfkill -rn -o TYPE,SOFT,HARD list 2>/dev/null)
 	if [ -e "$AUTOROTATE" ]; then auto=on; else auto=off; fi
 	gps=off
 	if systemctl is-active -q qmi-gnss.socket 2>/dev/null; then
@@ -259,7 +301,7 @@ if [ "$control" = show ]; then
 	fi
 	echo "volume=${vol:--} brightness=${bri:--} rotation=${rot:--} scale=${sc:--} autorotate=$auto" \
 		"screenoff=$(delay_show screenoff) autolock=$(delay_show autolock) autosuspend=$(delay_show autosuspend)" \
-		"wifi=$(radio wlan) bluetooth=$(radio bluetooth) nfc=$(radio nfc) gps=$gps torch=$(torch_get) selected=$(selected_get)"
+		"wifi=$(radio_show wlan) bluetooth=$(radio_show bluetooth) nfc=$(radio_show nfc) gps=$gps torch=$(torch_get) selected=$(selected_get)"
 	exit 0
 fi
 case "$dir" in
@@ -361,3 +403,4 @@ torch)
 	exit 2
 	;;
 esac
+echo $$ >"$CHANGED"

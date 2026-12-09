@@ -1105,11 +1105,38 @@ PanelWindow {
     Process { id: volDown; command: ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"]; onExited: { if (!root.daemonMode) volProc.running = true } }
 
     // The controls layer's live values (ModeBarTheme.controlValues, shown
-    // by the controls panel below): polled while the layer is up, so a step
-    // shows within half a second.
+    // by the controls panel below). Every hwctl step rewrites
+    // $XDG_RUNTIME_DIR/hwctl-changed; while the layer is up the bar watches
+    // it (inotify) and runs `hwctl show` at once, so a step shows as soon as
+    // show returns (~0.25 s). A slow poll still catches what changes outside
+    // hwctl (a pactl call, the hardware wifi key). A change during a running
+    // show queues one more, so the last step is never missed.
+    readonly property string ctlChangedPath:
+        (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/hwctl-changed"
+    property bool ctlPending: false
+    function ctlRefresh() {
+        if (ctlProc.running) root.ctlPending = true
+        else ctlProc.running = true
+    }
+    // FileView watches an existing file only: make sure there is one
+    Process {
+        running: true
+        command: ["sh", "-c", ": >>\"$1\"", "sh", root.ctlChangedPath]
+        onExited: ctlChanged.reload()
+    }
+    FileView {
+        id: ctlChanged
+        path: root.ctlChangedPath
+        watchChanges: true
+        printErrors: false
+        // one `echo >file` fires twice (truncate, write): coalesce
+        onFileChanged: if (root.currentMode === "controls") ctlDebounce.restart()
+    }
+    Timer { id: ctlDebounce; interval: 50; onTriggered: root.ctlRefresh() }
     Process {
         id: ctlProc
         command: [Quickshell.env("HOME") + "/.local/bin/hwctl", "show"]
+        onExited: if (root.ctlPending) { root.ctlPending = false; ctlProc.running = true }
         stdout: SplitParser {
             // one line of KEY=VALUE pairs
             onRead: data => {
@@ -1123,7 +1150,7 @@ PanelWindow {
         }
     }
     Timer {
-        interval: 500; repeat: true; triggeredOnStart: true
+        interval: 2000; repeat: true; triggeredOnStart: true
         running: root.currentMode === "controls"
         onTriggered: if (!ctlProc.running) ctlProc.running = true
     }
