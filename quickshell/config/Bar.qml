@@ -843,7 +843,18 @@ PanelWindow {
             layerFeedRetry.restart()
         }
     }
-    Timer { id: layerFeedRetry; interval: 1000; onTriggered: layerFeed.running = true }
+    // Not while the screen is locked: kwi3-phone-session's lock-watch kills
+    // hotkeyd on lock, so a retry every second would only respawn a
+    // state-tail that exits at once, for as long as the lock is up. Unlock
+    // (ScreenLock, D-Bus signal) starts the retries again; they keep going
+    // each second until hotkeyd-loop has hotkeyd back.
+    Timer { id: layerFeedRetry; interval: 1000; onTriggered: if (!ScreenLock.locked) layerFeed.running = true }
+    Connections {
+        target: ScreenLock
+        function onLockedChanged() {
+            if (!ScreenLock.locked && !layerFeed.running) layerFeedRetry.restart()
+        }
+    }
 
     // The mode the bar PAINTS: a daemon layer wins when one is active, otherwise
     // whatever i3 mode is up. The two cannot both be meaningful — a chord
