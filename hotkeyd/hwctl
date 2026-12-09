@@ -62,6 +62,13 @@ SELECTED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-selected
 # Rewritten after every step and select: the bar's controls panel watches it
 # (inotify) and runs `hwctl show` at once instead of waiting for its poll.
 CHANGED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-changed
+# show's cache of the first output's rotation and scale: kscreen-doctor is
+# most of show's time, and show runs on every step and every 2 s while the
+# controls panel is up. hwctl's own rotation and scale steps drop it; a
+# change from elsewhere (spacewar-autorotate) shows within HWCTL_OUT_TTL
+# seconds (0: no cache).
+OUTCACHE=${XDG_RUNTIME_DIR:-/tmp}/hwctl-output
+OUT_TTL=${HWCTL_OUT_TTL:-10}
 CONTROLS="volume brightness rotation scale autorotate screenoff autolock autosuspend wifi bluetooth nfc gps torch"
 USAGE="usage: hwctl volume|brightness|rotation|scale|autorotate|screenoff|autolock|autosuspend|wifi|bluetooth|nfc|gps|torch|selected +|- | hwctl select CONTROL | hwctl show"
 
@@ -190,6 +197,22 @@ kscreen_first() {
 	kscreen-doctor -j 2>/dev/null | jq -r '[.outputs[] | select(.enabled)][0] | "\(.name) \(.rotation) \((.scale * 100) | round)"' 2>/dev/null
 }
 
+# kscreen_first through $OUTCACHE ("<uptime s> <output> <rotation> <scale>"),
+# for show only: a step reads the live state.
+kscreen_first_cached() {
+	read -r _now _ </proc/uptime
+	_now=${_now%.*}
+	if [ "$OUT_TTL" -gt 0 ] && read -r _t _n _r _s 2>/dev/null <"$OUTCACHE" &&
+		[ -n "$_s" ] && [ $((_now - _t)) -ge 0 ] && [ $((_now - _t)) -lt "$OUT_TTL" ]; then
+		echo "$_n $_r $_s"
+		return 0
+	fi
+	_o=$(kscreen_first)
+	set -- $_o
+	[ $# -eq 3 ] && [ "$OUT_TTL" -gt 0 ] && echo "$_now $_o" >"$OUTCACHE"
+	echo "$_o"
+}
+
 # kscreen-doctor's rotation code: 1 none, 2 left, 4 inverted, 8 right
 rot_name() {
 	case $1 in 2) echo left ;; 4) echo inverted ;; 8) echo right ;; *) echo normal ;; esac
@@ -284,7 +307,7 @@ if [ "$control" = show ]; then
 	# rotation and scale from one kscreen-doctor call on Wayland
 	rot= sc=
 	if kscreen; then
-		set -- $(kscreen_first)
+		set -- $(kscreen_first_cached)
 		if [ $# -eq 3 ]; then
 			rot=$(rot_name "$2")
 			case $3 in *[!0-9]* | "") ;; *) sc=$(scale_fmt "$3") ;; esac
@@ -348,6 +371,7 @@ rotation)
 		case "$rot" in normal) to=left ;; left) to=inverted ;; inverted) to=right ;; *) to=normal ;; esac
 	fi
 	rot_set "$out" "$to"
+	rm -f "$OUTCACHE"
 	;;
 scale)
 	set -- $(scale_get)
@@ -360,6 +384,7 @@ scale)
 	# elsewhere goes to the nearer one's other
 	if [ "$cur" -lt 175 ]; then new=200; else new=150; fi
 	kscreen-doctor "output.$out.scale.$(scale_fmt "$new")" >/dev/null
+	rm -f "$OUTCACHE"
 	;;
 autorotate)
 	if [ -e "$AUTOROTATE" ]; then

@@ -22,6 +22,9 @@ for c in pactl kscreen-doctor rfkill systemctl xrandr; do
     chmod +x "$T/bin/$c"
 done
 export PATH="$T/bin:$PATH" XDG_CONFIG_HOME="$T/cfg"
+# hwctl's runtime files (selected, changed, the output cache) stay in $T
+export XDG_RUNTIME_DIR="$T/run"
+mkdir -p "$XDG_RUNTIME_DIR"
 CONF="$T/cfg/spacewar/autosuspend"
 field() { sh "$H" show | tr ' ' '\n' | sed -n "s/^$1=//p"; }
 step() { sh "$H" autosuspend "$1"; field autosuspend; }
@@ -194,6 +197,18 @@ if command -v jq >/dev/null 2>&1; then
     check "off-grid 1.6 toggles to 2" "$(sstep +)" "2"
     echo 2.5 >"$KS/scale"
     check "off-grid 2.5 toggles to 1.5" "$(sstep -)" "1.5"
+    # show caches rotation and scale (HWCTL_OUT_TTL, default 10 s): a change
+    # made elsewhere waits for the cache, hwctl's own steps do not
+    field rotation >/dev/null
+    echo 8 >"$KS/rot"
+    check "cache: show keeps the cached rotation" "$(field rotation)" "normal"
+    check "cache: HWCTL_OUT_TTL=0 reads live" "$(HWCTL_OUT_TTL=0 field rotation)" "right"
+    echo 1 >"$KS/rot"
+    field rotation >/dev/null
+    check "cache: a rotation step drops it" "$(rstep +)" "right"
+    check "cache: a scale step drops it" "$(sstep +)" "2"
+    sh "$H" scale + >/dev/null
+    echo 1 >"$KS/rot"
     unset WAYLAND_DISPLAY
     sh "$H" scale + 2>/dev/null
     check "x11: scale fails" "$?" "1"
