@@ -8,14 +8,14 @@ linux:
   installs:
     cmd: |
       {{#if (eq whoami.distro "Manjaro Linux")}}
-      sudo pacman -Syu freecad
+      sudo pacman -Syu freecad python-requests python-pyjwt python-tzlocal
       gh release download --repo realthunder/FreeCAD --pattern '*.AppImage' --output freecad-linkstage3
       chmod +x freecad-linkstage3
       mv -f freecad-linkstage3 ~/.local/bin/
       {{/if}}
       # postmarketOS-family (os-release reads "Nura"): native apk build
       if command -v apk >/dev/null 2>&1; then
-        sudo apk add freecad
+        sudo apk add freecad py3-requests py3-jwt py3-tzlocal
       fi
       rotz link freecad --force
 
@@ -26,6 +26,36 @@ linux:
       else
         FreeCADCmd "$HOME/.dotfiles/freecad/apply-theme.py" 2>&1 | grep '^freecad theme:' \
           || echo "freecad: WARNING -- apply-theme.py printed no result." >&2
+      fi
+
+      # Addons go into FreeCAD's own user data dir (versioned since 1.1:
+      # ~/.local/share/FreeCAD/v1-1/), asked from FreeCAD, not guessed.
+      UAD=$(FreeCADCmd -c "import FreeCAD; print('UAD=' + FreeCAD.getUserAppDataDir())" 2>/dev/null | sed -n 's/^UAD=//p' | tail -n1)
+
+      # Ondsel Lens addon (github.com/Ondsel-Development/Ondsel-Lens): uploads
+      # models to a Lens server - ours is tdpr's lens-lite. Upstream never
+      # tagged and went quiet when Ondsel shut down, so it is pinned to its last
+      # commit. lens-server/ (Mod/OndselLensServer) points it at lens-lite.
+      # Failures warn and skip, so freecad-mcp below still runs.
+      LENS_REPO="https://github.com/Ondsel-Development/Ondsel-Lens.git"
+      LENS_REV="fdf4d34f56e26b0514da72769e1877e3d14ee58c"
+      LENS_SRC="$HOME/.local/src/ondsel-lens"
+      mkdir -p "$(dirname "$LENS_SRC")"
+      if [ -d "$LENS_SRC/.git" ] && [ -n "$(git -C "$LENS_SRC" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+        echo "freecad: $LENS_SRC has local changes -- Ondsel Lens addon skipped." >&2
+      elif { [ -d "$LENS_SRC/.git" ] || GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$LENS_REPO" "$LENS_SRC"; } \
+          && { git -C "$LENS_SRC" cat-file -e "$LENS_REV^{commit}" 2>/dev/null \
+               || GIT_TERMINAL_PROMPT=0 git -C "$LENS_SRC" fetch --quiet "$LENS_REPO" "$LENS_REV"; } \
+          && git -C "$LENS_SRC" -c advice.detachedHead=false checkout --quiet --detach "$LENS_REV"; then
+        if [ -n "$UAD" ]; then
+          mkdir -p "$UAD/Mod"
+          ln -sfn "$LENS_SRC" "$UAD/Mod/OndselLens"
+          ln -sfn "$HOME/.dotfiles/freecad/lens-server" "$UAD/Mod/OndselLensServer"
+        else
+          echo "freecad: FreeCADCmd gave no user data dir -- Ondsel Lens addon not linked." >&2
+        fi
+      else
+        echo "freecad: could not fetch $LENS_REPO at $LENS_REV -- Ondsel Lens addon skipped." >&2
       fi
 
       # freecad-mcp (github.com/neka-nat/freecad-mcp): the FreeCADMCP addon
@@ -55,9 +85,7 @@ linux:
       fi
       git -C "$MCP_SRC" -c advice.detachedHead=false checkout --quiet --detach "$MCP_TAG"
 
-      # Addon into FreeCAD's own user data dir (versioned since 1.1:
-      # ~/.local/share/FreeCAD/v1-1/), asked from FreeCAD, not guessed.
-      UAD=$(FreeCADCmd -c "import FreeCAD; print('UAD=' + FreeCAD.getUserAppDataDir())" 2>/dev/null | sed -n 's/^UAD=//p' | tail -n1)
+      # Addon into FreeCAD's user data dir ($UAD, set above).
       if [ -n "$UAD" ]; then
         mkdir -p "$UAD/Mod"
         ln -sfn "$MCP_SRC/addon/FreeCADMCP" "$UAD/Mod/FreeCADMCP"
