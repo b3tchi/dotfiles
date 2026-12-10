@@ -39,6 +39,7 @@ depends:
   - clicks
   - distro
   - nushell
+  - project
   - tmux
   - nvim
   - lazygit

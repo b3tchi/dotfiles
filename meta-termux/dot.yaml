@@ -3,6 +3,7 @@
 # Usage: rotz install meta-termux
 depends:
   - nushell
+  - project
   - tmux
   - nvim
   - lazygit

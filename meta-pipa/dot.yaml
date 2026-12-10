@@ -26,6 +26,7 @@ depends:
   - nothing-pmos
   - distro
   - nushell
+  - project
   - tmux
   - nvim
   - lazygit

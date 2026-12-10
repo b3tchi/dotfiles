@@ -4,6 +4,7 @@
 depends:
   - distro
   - nushell
+  - project
   - tmux
   - nvim
   - lazygit
