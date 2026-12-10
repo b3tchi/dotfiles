@@ -15,6 +15,8 @@
 #   D. the startup cd: the module's export-env against config.nu's
 #      `cd (project here --path)`, through the real wm-current-workspace and
 #      wm-ipc.nu with a stub kwi3 focused on a workspace.
+#   F. `project workspace` against wm-current-workspace, case by case, with
+#      a stub kwi3 socket (Go asks it directly, nushell through kwi3-msg).
 #   E. `project go`: config.nu's def + the binary against the module's
 #      `go` - messages, cd, and the tmux / tmux-start / tmux-to-workstation
 #      calls - plus the one intended change: inside tmux an existing session
@@ -338,6 +340,53 @@ esac
 o=$(gorun old alpha TMUX=/x,1,0 STUB_SESSIONS="alpha-1 alpha")
 case "$o" in *"tmux-start start 0 alpha"*) ok "E (the module's bug, for the record: it started another session)" ;;
     *) bad "E the module did not show the bug the fix is for: '$o'" ;; esac
+
+# --- F. project workspace ----------------------------------------------------
+# `project workspace` asks kwi3's socket itself; wm-current-workspace asks
+# through wm-ipc.nu and kwi3-msg. Both must name the same workspace. A stub
+# kwi3 socket answers workspace.list with the name in $T/ws (the stub
+# kwi3-msg prints the same name from $STUB_WS).
+python3 -u -c '
+import socket, sys, json, os
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1]); s.listen(8)
+print("ready", flush=True)
+while True:
+    c, _ = s.accept()
+    buf = b""
+    while b"\n" not in buf:
+        k = c.recv(4096)
+        if not k: break
+        buf += k
+    name = open(sys.argv[2]).read()
+    ws = [{"id": 1, "num": 1, "name": "other", "focused": False}]
+    if name != "-":
+        ws.append({"id": 2, "num": 2, "name": name, "focused": True})
+    c.sendall((json.dumps({"jsonrpc": "2.0", "id": 1, "result": ws}) + "\n").encode())
+    c.close()
+' "$T/kwi3.sock" "$T/ws" >"$T/kwi3.log" 2>&1 &
+KPID=$!
+trap 'kill $KPID 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 50); do grep -q ready "$T/kwi3.log" 2>/dev/null && break; sleep 0.1; done
+yaml "$HERE_YAML"
+wscase() {   # wscase LABEL NAME [VAR=VALUE...]: both answer the same
+    local label=$1 name=$2 o n; shift 2
+    printf '%s' "$name" >"$T/ws"
+    o=$(cd "$T" && env -i HOME="$H" PATH="$T/tb" KWI3SOCK="$T/kwi3.sock" STUB_WS="$name" "$@" wm-current-workspace 2>/dev/null)
+    n=$(cd "$T" && env -i HOME="$H" PATH="$T/tb" KWI3SOCK="$T/kwi3.sock" STUB_WS="$name" "$@" project workspace 2>/dev/null)
+    if [ "$o" = "$n" ]; then ok "F workspace, $label: $n"; else bad "F workspace, $label: wm-current-workspace '$o' / project '$n'"; fi
+}
+wscase "a registered workspace"   alpha
+wscase "project_N"                delta_7
+wscase "digits"                   42
+wscase "not registered"           other-thing
+wscase "nothing focused"          -
+wscase "inside tmux: the session group" alpha TMUX=/x,1,0 STUB_GROUP=grp
+n=$(cd "$T" && env -i HOME="$H" PATH="$T/tb" KWI3SOCK="$T/no-such.sock" project workspace)
+[ "$n" = local ] && ok "F workspace, a dead kwi3 socket: local, no fall back" || bad "F workspace, dead socket: '$n'"
+mv "$H/.local/bin/wm-ipc.nu" "$H/.local/bin/wm-ipc.nu.away"
+wscase "no wm-ipc.nu: local"      alpha
+mv "$H/.local/bin/wm-ipc.nu.away" "$H/.local/bin/wm-ipc.nu"
 
 echo
 echo "$pass passed, $fail failed"

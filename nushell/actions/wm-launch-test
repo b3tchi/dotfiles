@@ -27,7 +27,8 @@
 #   3d session-flag-no-resolve  3e workspace-session-exclusive
 #   3f class-per-terminal  3g class-unknown-term-2  3h gui-argv
 #   3i gui-empty-2  3j ssh-entry  3k tmux-start-fails  3l dry-run-real-detach
-#   3o project-lookup-decides  3p failing-or-missing-project-is-a-miss
+#   3o focused-remote-entry-decides  3p failing-or-missing-project
+#   3q terminal-before-target
 
 const here = (path self | path dirname)
 const DROPPED = [TMUX TMUX_PANE I3SOCK HOTKEYD_I3SOCK OLDPWD PWD SHLVL _ CURRENT_FILE FILE_PWD LAST_EXIT_CODE NU_VERSION CMD_DURATION_MS PROCESS_PATH]
@@ -84,7 +85,7 @@ exec sleep 30
 def toolbin [sb: string] {
     let d = $"($sb)/toolbin"
     ^mkdir -p $d
-    for t in [env setsid timeout sh bash sleep cat sed cut sort tr diff dirname readlink install mv] {
+    for t in [env setsid timeout sh bash sleep cat sed cut sort tr diff dirname readlink install mv date] {
         let w = (^sh -c $"command -v ($t)" | complete | get stdout | str trim)
         if $w != "" { ^ln -sf $w $"($d)/($t)" }
     }
@@ -170,23 +171,57 @@ def stub-home [] {
     let rec = {|name| r#'printf '%s\n' "$@" >> "@SB@/log-@N@"; echo @@END@@ >> "@SB@/log-@N@"'# | str replace --all "@SB@" $sb | str replace --all "@N@" $name }
     $"#!/bin/sh\necho \"${STUB_WS:-focusedws}\"\n" | save --raw $"($bin)/wm-current-workspace"
     # tmux-start: log argv, print a session name derived from the ws (arg 3)
-    $"#!/bin/sh\n(do $rec tmux-start)\nif [ -n \"$STUB_TS_FAIL\" ]; then echo 'tmux-start boom' >&2; exit 7; fi\necho \"sess-$3\"\n" | save --raw $"($bin)/tmux-start"
+    $"#!/bin/sh\n(do $rec tmux-start)\ndate +%s%N >> ($sb)/at-tmux-start\nif [ -n \"$STUB_TS_FAIL\" ]; then echo 'tmux-start boom' >&2; exit 7; fi\necho \"sess-$3\"\n" | save --raw $"($bin)/tmux-start"
     $"#!/bin/sh\n(do $rec tmux-to-workstation)\necho thin_remote\n" | save --raw $"($bin)/tmux-to-workstation"
-    $"#!/bin/sh\n(do $rec detach)\n" | save --raw $"($bin)/wm-launch-detach"
-    # the project registry: `project lookup` prints the entry as JSON
-    "#!/bin/sh\n[ \"$1 $2\" = 'lookup sshws' ] && echo '{\"ssh\":\"myhost\",\"path\":\"/srv/p\"}' || echo null\n" | save --raw $"($bin)/project"
+    # detach also notes WHEN it ran (3q: the terminal before the target)
+    $"#!/bin/sh\n(do $rec detach)\ndate +%s%N >> ($sb)/at-detach\n" | save --raw $"($bin)/wm-launch-detach"
+    # the real `project` (built once, below) over a sandbox registry: two
+    # remote entries; wm-ipc.nu only has to exist for it to ask
+    # wm-current-workspace (the stub above) for the focused workspace
+    ^mkdir -p $"($sb)/home/.config/project" $"($sb)/run"
+    "projects:\n  sshws:\n    path: /srv/p\n    ssh: myhost\n  gows:\n    path: /srv/g\n    ssh: gohost\n" | save --raw $"($sb)/home/.config/project/projects.yaml"
+    "" | save --raw $"($bin)/wm-ipc.nu"
+    let pb = ($env | get -o WLT_PROJECT_BIN | default "")
+    if $pb != "" and ($pb | path exists) { ^cp $pb $"($bin)/project" }
     for f in (glob $"($bin)/*") { ^chmod +x $f }
     $sb
 }
 
+# The project binary every stub-home gets: ~/.dotfiles/project built once
+# per run into the test's own tmp (none without go - then the launcher's
+# nushell fallback is what runs).
+const PROJECT_SRC = (path self | path dirname | path join ".." ".." "project")
+def build-project [] {
+    if (which go | is-empty) { return "" }
+    let out = $"((mktemp -d))/project"
+    let r = (do -i { ^go build -C $PROJECT_SRC -o $out . } | complete)
+    if $r.exit_code == 0 { $out } else { "" }
+}
+
 def t3-run [sb: string, script: string, args: list<string>, extra: list<string> = []] {
     let tb = (toolbin $sb)
-    ^env -i $"HOME=($sb)/home" $"PATH=($tb)" ...$extra $nu.current-exe $"($here)/($script)" ...$args | complete
+    ^env -i $"HOME=($sb)/home" $"PATH=($tb)" $"XDG_RUNTIME_DIR=($sb)/run" ...$extra $nu.current-exe $"($here)/($script)" ...$args | complete
 }
 
 def logw [sb: string, name: string] {
     let f = $"($sb)/log-($name)"
     if ($f | path exists) { open --raw $f | lines } else { [] }
+}
+
+# detach's calls with a TMUX_TARGET_FILE=<f> read back as TMUX_TARGET=<what
+# the launcher wrote to f> ("" for an empty file, "(none)" for no file):
+# since the terminal starts before its target is known, the target travels
+# in that file, and the assertions below compare what the terminal gets.
+def dcalls [sb: string] {
+    calls (logw $sb detach) | each {|c|
+        $c | each {|w|
+            if ($w | str starts-with "TMUX_TARGET_FILE=") {
+                let f = ($w | str substring 17..)
+                let t = if ($f | path exists) { open --raw $f | str trim } else { "(none)" }
+                $"TMUX_TARGET=($t)"
+            } else { $w }
+        }
+    }
 }
 
 # The argv a stub recorded for call number n (0-based), without the end marker.
@@ -437,16 +472,18 @@ def main [] {
 
     print "-- 3. wm-launch-terminal / wm-launch-gui"
     let T = "wm-launch-terminal"
+    $env.WLT_PROJECT_BIN = (build-project)
+    if $env.WLT_PROJECT_BIN == "" { print "  note: no go - Task 3 runs the launcher's nushell fallback, the registry cases are SKIPPED" }
 
     # 3a: no flags = focused workspace, launched via detach, exit 0
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st"] ["STUB_WS=focusedws"])
     let ts = (calls (logw $sb tmux-start))
-    let dt = (calls (logw $sb detach))
+    let dt = (dcalls $sb)
     $oks = ($oks | append (check ($r.exit_code == 0 and $ts == [["start" "0" "focusedws"]] and $dt == [["--set" "TMUX_TARGET=sess-focusedws" "--" "st"]]) $"3a no-flags-focused: tmux-start start 0 focusedws, detach --set TMUX_TARGET=sess-focusedws -- st \(tmux-start ($ts | to nuon), detach ($dt | to nuon), stderr '($r.stderr | str trim)'\)"))
     # multi-word term_cmd still split
     let r = (t3-run $sb $T ["wezterm-gui start"])
-    let dt = (calls (logw $sb detach))
+    let dt = (dcalls $sb)
     $oks = ($oks | append (check ($r.exit_code == 0 and ($dt | last) == ["--set" "TMUX_TARGET=sess-focusedws" "--" "wezterm-gui" "start"]) "3a multi-word term_cmd split into argv words"))
     # the stubs, not the real tools, were what ran
     let ws = (^env -i $"HOME=($sb)/home" "PATH=/usr/bin:/bin" /bin/sh -c 'command -v tmux-start' | complete)
@@ -464,14 +501,14 @@ def main [] {
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st" "--workspace" "other"] ["STUB_WS=focusedws"])
     let ts = (calls (logw $sb tmux-start))
-    let dt = (calls (logw $sb detach))
+    let dt = (dcalls $sb)
     $oks = ($oks | append (check ($r.exit_code == 0 and $ts == [["start" "0" "other"]] and $dt == [["--set" "TMUX_TARGET=sess-other" "--" "st"]]) $"3c workspace-flag: tmux-start called with 'other' only \(($ts | to nuon)\)"))
     ^rm -rf $sb
 
     # 3d: --session skips resolution
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st" "--session" "my sess"] ["STUB_WS=focusedws"])
-    let dt = (calls (logw $sb detach))
+    let dt = (dcalls $sb)
     $oks = ($oks | append (check ($r.exit_code == 0 and (logw $sb tmux-start) == [] and (logw $sb tmux-to-workstation) == [] and $dt == [["--set" "TMUX_TARGET=my sess" "--" "st"]]) $"3d session-flag-no-resolve: no tmux-start call, TMUX_TARGET=my sess \(detach ($dt | to nuon)\)"))
     ^rm -rf $sb
 
@@ -485,9 +522,9 @@ def main [] {
     let sb = (stub-home)
     let table = [[term want]; ["st" ["-c" "SLOT"]] ["foot" ["--app-id" "SLOT"]] ["kitty" ["--class" "SLOT"]] ["alacritty" ["--class" "SLOT"]] ["xterm" ["-class" "SLOT"]]]
     for row in $table {
-        let n = (calls (logw $sb detach) | length)
+        let n = (dcalls $sb | length)
         let r = (t3-run $sb $T [$row.term "--session" "s1" "--class" "SLOT"])
-        let dt = (calls (logw $sb detach))
+        let dt = (dcalls $sb)
         let got = if ($dt | length) > $n { $dt | last } else { [] }
         $oks = ($oks | append (check ($r.exit_code == 0 and $got == (["--set" "TMUX_TARGET=s1" "--" $row.term] | append $row.want)) $"3f class-per-terminal: ($row.term) -> ($row.want | str join ' ') \(got ($got | to nuon), stderr '($r.stderr | str trim)'\)"))
     }
@@ -502,19 +539,19 @@ def main [] {
     # 3h / 3i: gui
     let sb = (stub-home)
     let r = (t3-run $sb "wm-launch-gui" ["firefox" "--new-window" "a b"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb detach)) == [["--" "firefox" "--new-window" "a b"]]) $"3h gui-argv: detach -- firefox --new-window 'a b' \(got (calls (logw $sb detach) | to nuon), stderr '($r.stderr | str trim)'\)"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and (dcalls $sb) == [["--" "firefox" "--new-window" "a b"]]) $"3h gui-argv: detach -- firefox --new-window 'a b' \(got (dcalls $sb | to nuon), stderr '($r.stderr | str trim)'\)"))
     # literal words nu would otherwise type as bool/null/number/record/list must arrive verbatim
     let lit = ["true" "false" "null" "1.50" "{}" "[]" "-1" "--"]
     let r = (t3-run $sb "wm-launch-gui" ["--dry-run" "echo" ...$lit])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb detach) | last) == ["--dry-run" "--" "echo" ...$lit]) $"3h gui-literal-words: true false null 1.50 {} [] -1 -- arrive verbatim \(got (calls (logw $sb detach) | last | to nuon), stderr '($r.stderr | str trim)'\)"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and (dcalls $sb | last) == ["--dry-run" "--" "echo" ...$lit]) $"3h gui-literal-words: true false null 1.50 {} [] -1 -- arrive verbatim \(got (dcalls $sb | last | to nuon), stderr '($r.stderr | str trim)'\)"))
     # wm-launch-terminal's string-typed params with the same words
     let r = (t3-run $sb $T ["true" "--session" "null" "--class" "false"])
     $oks = ($oks | append (check ($r.exit_code == 2 and ($r.stderr | str contains "'true'")) $"3h terminal: term_cmd `true` stays a string \(exit 2 naming it; got ($r.exit_code), '($r.stderr | str trim)'\)"))
-    let n0 = (calls (logw $sb detach) | length)
+    let n0 = (dcalls $sb | length)
     let r = (t3-run $sb $T ["st" "--session" "1.50" "--class" "true"])
     let r2 = (t3-run $sb $T ["st" "--session" "null" "--class" "{}"])
     let r3 = (t3-run $sb $T ["st" "--workspace" "false"])
-    let d = (calls (logw $sb detach) | skip $n0)
+    let d = (dcalls $sb | skip $n0)
     $oks = ($oks | append (check ($r.exit_code == 0 and $r2.exit_code == 0 and $r3.exit_code == 0 and $d == [["--set" "TMUX_TARGET=1.50" "--" "st" "-c" "true"] ["--set" "TMUX_TARGET=null" "--" "st" "-c" "{}"] ["--set" "TMUX_TARGET=sess-false" "--" "st"]]) $"3h terminal: --session/--class/--workspace take true null 1.50 {} verbatim, no parse error \(got ($d | to nuon), '($r.stderr | str trim)($r2.stderr | str trim)($r3.stderr | str trim)'\)"))
     let n = (logw $sb detach | length)
     let r = (t3-run $sb "wm-launch-gui" [])
@@ -525,44 +562,58 @@ def main [] {
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st" "--workspace" "sshws"])
     let tw = (calls (logw $sb tmux-to-workstation))
-    $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "sshws" "--cwd" "/srv/p" "--" "myhost"]] and (logw $sb tmux-start) == [] and (calls (logw $sb detach)) == [["--set" "TMUX_TARGET=thin_remote" "--" "st"]]) $"3j ssh-entry: --workspace takes the remote branch \(($tw | to nuon)\)"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "sshws" "--cwd" "/srv/p" "--" "myhost"]] and (logw $sb tmux-start) == [] and (dcalls $sb) == [["--set" "TMUX_TARGET=thin_remote" "--" "st"]]) $"3j ssh-entry: --workspace takes the remote branch \(($tw | to nuon)\)"))
     let r = (t3-run $sb $T ["st" "--workspace" "sshws" "--session" "x"])
     let r2 = (t3-run $sb $T ["st" "--session" "x"] ["STUB_WS=sshws"])
-    $oks = ($oks | append (check ($r.exit_code == 2 and $r2.exit_code == 0 and (calls (logw $sb tmux-to-workstation) | length) == 1 and (calls (logw $sb detach) | last) == ["--set" "TMUX_TARGET=x" "--" "st"]) "3j ssh-entry: --session still wins over a focused ssh workspace (no second remote connect)"))
+    $oks = ($oks | append (check ($r.exit_code == 2 and $r2.exit_code == 0 and (calls (logw $sb tmux-to-workstation) | length) == 1 and (dcalls $sb | last) == ["--set" "TMUX_TARGET=x" "--" "st"]) "3j ssh-entry: --session still wins over a focused ssh workspace (no second remote connect)"))
     ^rm -rf $sb
 
-    # 3o: the remote branch comes from `project lookup`'s answer
+    # 3o: the FOCUSED workspace's registry entry decides too (project target
+    # asks wm-current-workspace, then the registry)
     let sb = (stub-home)
-    "#!/bin/sh\n[ \"$1 $2\" = 'lookup gows' ] && echo '{\"path\":\"/srv/g\",\"ssh\":\"gohost\"}' || echo null\n" | save --raw --force $"($sb)/home/.local/bin/project"
+    if ($env.WLT_PROJECT_BIN != "") {
+        let r = (t3-run $sb $T ["st"] ["STUB_WS=gows"])
+        let tw = (calls (logw $sb tmux-to-workstation))
+        $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "gows" "--cwd" "/srv/g" "--" "gohost"]] and (dcalls $sb) == [["--set" "TMUX_TARGET=thin_remote" "--" "st"]]) $"3o the focused workspace's remote entry decides \(($tw | to nuon)\)"))
+    }
+    ^rm -rf $sb
+
+    # 3p: a project that fails: the terminal is up already, so its target is
+    # EMPTY (bashrc then picks its own) and the failure is our exit code;
+    # no project at all: the launcher's own local pick (tmux-start)
+    let sb = (stub-home)
+    "#!/bin/sh\necho 'not json'\necho 'project broke' >&2\nexit 3\n" | save --raw --force $"($sb)/home/.local/bin/project"
     ^chmod +x $"($sb)/home/.local/bin/project"
     let r = (t3-run $sb $T ["st" "--workspace" "gows"])
-    let tw = (calls (logw $sb tmux-to-workstation))
-    $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "gows" "--cwd" "/srv/g" "--" "gohost"]]) $"3o project lookup decides the remote branch \(($tw | to nuon)\)"))
-    ^rm -rf $sb
-
-    # 3p: a project that fails (or prints garbage), or none at all, is a
-    # miss: the local tmux pick
-    let sb = (stub-home)
-    "#!/bin/sh\necho 'not json'\nexit 3\n" | save --raw --force $"($sb)/home/.local/bin/project"
-    let r = (t3-run $sb $T ["st" "--workspace" "gows"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-to-workstation)) == [] and (calls (logw $sb tmux-start)) == [["start" "0" "gows"]]) $"3p failing project: local tmux pick \(exit ($r.exit_code)\)"))
+    $oks = ($oks | append (check ($r.exit_code == 3 and ($r.stderr | str contains "project broke") and (dcalls $sb) == [["--set" "TMUX_TARGET=" "--" "st"]]) $"3p failing project: terminal launched, empty target, exit 3 \(got ($r.exit_code), (dcalls $sb | to nuon)\)"))
     ^rm $"($sb)/home/.local/bin/project"
     let r = (t3-run $sb $T ["st" "--workspace" "gows2"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-start) | last) == ["start" "0" "gows2"]) $"3p no project binary: local tmux pick \(exit ($r.exit_code)\)"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-start) | last) == ["start" "0" "gows2"] and (dcalls $sb | last) == ["--set" "TMUX_TARGET=sess-gows2" "--" "st"]) $"3p no project binary: the launcher's own local pick \(exit ($r.exit_code)\)"))
+    ^rm -rf $sb
+
+    # 3q: the terminal is started BEFORE the target is resolved (they
+    # overlap); with --session or --dry-run nothing is left to overlap
+    let sb = (stub-home)
+    let r = (t3-run $sb $T ["st"] ["STUB_WS=focusedws"])
+    let at_d = (open --raw $"($sb)/at-detach" | lines | first | into int)
+    let ts_ns = (open --raw $"($sb)/at-tmux-start" | lines | first | into int)
+    $oks = ($oks | append (check ($r.exit_code == 0 and $at_d <= $ts_ns) $"3q the terminal starts before tmux-start runs \(detach ($at_d), tmux-start ($ts_ns)\)"))
+    let files = (glob $"($sb)/run/wm-launch-target.*")
+    $oks = ($oks | append (check (($files | length) == 1 and (open --raw ($files | first) | str trim) == "sess-focusedws" and (glob $"($sb)/run/*.new" | is-empty)) $"3q the target file is complete and nothing half-written is left \(($files | to nuon)\)"))
     ^rm -rf $sb
 
     # 3k: tmux-start fails
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st"] ["STUB_TS_FAIL=1"])
-    $oks = ($oks | append (check ($r.exit_code == 7 and ($r.stderr | str contains "tmux-start boom") and (logw $sb detach) == []) "3k tmux-start-fails: its exit code and stderr surface, nothing launched"))
+    $oks = ($oks | append (check ($r.exit_code == 7 and ($r.stderr | str contains "tmux-start boom") and (dcalls $sb) == [["--set" "TMUX_TARGET=" "--" "st"]]) $"3k tmux-start-fails: exit code and stderr surface; the terminal is up already, with an empty target \(got ($r.exit_code), (dcalls $sb | to nuon)\)"))
     ^rm -rf $sb
 
     # 3l: --dry-run is forwarded to detach (and tested end to end with the REAL detach)
     let sb = (stub-home)
     let r = (t3-run $sb $T ["st" "--session" "s1" "--class" "C" "--dry-run"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb detach)) == [["--dry-run" "--set" "TMUX_TARGET=s1" "--" "st" "-c" "C"]]) "3l dry-run forwarded first to detach"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and (dcalls $sb) == [["--dry-run" "--set" "TMUX_TARGET=s1" "--" "st" "-c" "C"]]) "3l dry-run forwarded first to detach"))
     let r = (t3-run $sb "wm-launch-gui" ["--dry-run" "firefox"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb detach) | last) == ["--dry-run" "--" "firefox"]) "3l gui dry-run forwarded to detach"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and (dcalls $sb | last) == ["--dry-run" "--" "firefox"]) "3l gui dry-run forwarded to detach"))
     ^rm -rf $sb
     let rs = (session)
     try {

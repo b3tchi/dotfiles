@@ -35,6 +35,20 @@ if [[ -n "$ZELLIJ" ]]; then
 	command -v tmux-start &>/dev/null && tmux-start attach 0 "${ZELLIJ_SESSION_NAME}"
 # Auto-start tmux session (script symlinked to ~/.local/bin via rotz)
 elif command -v tmux-start &>/dev/null; then
+	# wm-launch-terminal starts the terminal BEFORE its tmux target is known
+	# and writes the target to $TMUX_TARGET_FILE once it is (2026-12-10), so
+	# the two overlap. Wait for the file - written atomically, so there means
+	# complete - up to 15 s (a remote target is an ssh round trip); empty or
+	# never written: the launcher failed, and the pick below runs as usual.
+	if [[ -z "$TMUX_TARGET" && -n "$TMUX_TARGET_FILE" ]]; then
+		for ((_tt = 0; _tt < 300; _tt++)); do
+			[[ -e "$TMUX_TARGET_FILE" ]] && break
+			sleep 0.05
+		done
+		TMUX_TARGET=$(cat "$TMUX_TARGET_FILE" 2>/dev/null)
+		rm -f "$TMUX_TARGET_FILE"
+		unset TMUX_TARGET_FILE _tt
+	fi
 	if [[ -n "$TMUX_TARGET" ]]; then
 		# Pre-created session:window — attach, drop to bash on detach
 		# ^thin_ prefix → attach via -L thin socket; otherwise default server

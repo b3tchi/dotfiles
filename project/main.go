@@ -17,6 +17,13 @@
 //	                                tmux, switch the client inside it (created
 //	                                if missing), tmux-to-workstation for a
 //	                                remote one
+//	project workspace               the workspace a new terminal belongs to:
+//	                                the tmux session group, else the focused
+//	                                workspace (wm-current-workspace's rules;
+//	                                on kwi3 asked over $KWI3SOCK directly)
+//	project target [--workspace W]  that workspace's tmux target, made if
+//	                                missing: tmux-start start, or
+//	                                tmux-to-workstation for a remote project
 //	project here [--path]           this shell's project: the tmux session
 //	                                group, else the focused workspace
 //	                                (wm-current-workspace); --path prints its
@@ -29,16 +36,20 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -736,10 +747,130 @@ func cmdGo(name string) {
 	run("", "tmux", "switch-client", "-t", strings.TrimSpace(string(out)))
 }
 
+// kwi3Focused: the focused workspace's name from kwi3's own JSON-RPC
+// socket (ft010 workspace.list) - what wm-current-workspace asks through
+// wm-ipc.nu and kwi3-msg, without starting either. "" when it does not
+// answer: never a fall back to i3 (wm-ipc.nu's rule).
+func kwi3Focused(sock string) string {
+	c, err := net.DialTimeout("unix", sock, 2*time.Second)
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err := c.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"workspace.list"}` + "\n")); err != nil {
+		return ""
+	}
+	line, err := bufio.NewReaderSize(c, 1<<16).ReadBytes('\n')
+	if err != nil {
+		return ""
+	}
+	var reply struct {
+		Result []struct {
+			Name    string `json:"name"`
+			Focused bool   `json:"focused"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(line, &reply) != nil {
+		return ""
+	}
+	for _, w := range reply.Result {
+		if w.Focused {
+			return strings.TrimSpace(w.Name)
+		}
+	}
+	return ""
+}
+
+var (
+	reNumbered = regexp.MustCompile(`^(.+)_\d+$`)
+	reDigits   = regexp.MustCompile(`^\d+$`)
+)
+
+// workspace: wm-current-workspace's answer. Inside tmux the session group;
+// with no ~/.local/bin/wm-ipc.nu "local"; on kwi3 ($KWI3SOCK) the focused
+// workspace asked here, through the same rules (<project>_<n> is the
+// project, a registered name itself, digits or anything else "local");
+// otherwise (i3, sway) wm-current-workspace itself.
+func workspace() string {
+	if os.Getenv("TMUX") != "" {
+		if out, err := exec.Command("tmux", "display-message", "-p", "#{session_group}").Output(); err == nil {
+			if g := strings.TrimSpace(string(out)); g != "" {
+				return g
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), ".local", "bin", "wm-ipc.nu")); err != nil {
+		return "local"
+	}
+	if sock := os.Getenv("KWI3SOCK"); sock != "" {
+		name := kwi3Focused(sock)
+		if name == "" || reDigits.MatchString(name) {
+			return "local"
+		}
+		if m := reNumbered.FindStringSubmatch(name); m != nil {
+			return m[1]
+		}
+		if p, err := data(); err == nil {
+			if _, ok := p.get(name); ok {
+				return name
+			}
+		}
+		return "local"
+	}
+	out, err := exec.Command(filepath.Join(os.Getenv("HOME"), ".local", "bin", "wm-current-workspace")).Output()
+	if name := strings.TrimSpace(string(out)); err == nil && name != "" {
+		return name
+	}
+	return "local"
+}
+
+// target: wm-launch-terminal's tmux pick for a workspace - the registry
+// entry's remote branch (tmux-to-workstation connect --no-attach) or the
+// local one (tmux-start start 0 WS) - printed. A registry that cannot be
+// read is a miss (local), as the launcher had it. The tool's stderr passes
+// through and its exit code is ours, so the launcher can say what failed.
+func cmdTarget(args []string) {
+	ws := ""
+	switch {
+	case len(args) == 0:
+		ws = workspace()
+	case len(args) == 2 && args[0] == "--workspace":
+		ws = args[1]
+	default:
+		fail(errors.New("usage: project target [--workspace W]"))
+	}
+	bin := filepath.Join(os.Getenv("HOME"), ".local", "bin")
+	var c *exec.Cmd
+	entry := (*val)(nil)
+	if p, err := data(); err == nil {
+		entry, _ = p.get(ws)
+	}
+	if ssh, remote := entry.get("ssh"); remote && ssh.k == kStr {
+		a := []string{"connect", "--no-attach", "-g", ws}
+		if path, ok := entry.get("path"); ok && path.k == kStr {
+			a = append(a, "--cwd", path.s)
+		}
+		c = exec.Command(filepath.Join(bin, "tmux-to-workstation"), append(a, "--", ssh.s)...)
+	} else {
+		c = exec.Command(filepath.Join(bin, "tmux-start"), "start", "0", ws)
+	}
+	c.Stderr = os.Stderr
+	out, err := c.Output()
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			os.Exit(ee.ExitCode())
+		}
+		fail(err)
+	}
+	fmt.Println(strings.TrimSpace(string(out)))
+}
+
 func main() {
 	a := os.Args[1:]
 	if len(a) == 0 {
-		fail(errors.New("usage: project list [--json] | lookup NAME | names | add NAME [PATH] [--ssh PROFILE] | remove NAME | config | go NAME | here [--path]"))
+		fail(errors.New("usage: project list [--json] | lookup NAME | names | add NAME [PATH] [--ssh PROFILE] | remove NAME | config | go NAME | workspace | target [--workspace W] | here [--path]"))
 	}
 	switch {
 	case a[0] == "lookup" && len(a) == 2:
@@ -750,6 +881,10 @@ func main() {
 		cmdList(true)
 	case a[0] == "go" && len(a) == 2:
 		cmdGo(a[1])
+	case a[0] == "workspace" && len(a) == 1:
+		fmt.Println(workspace())
+	case a[0] == "target":
+		cmdTarget(a[1:])
 	case a[0] == "here" && len(a) == 1:
 		cmdHere(false)
 	case a[0] == "here" && len(a) == 2 && a[1] == "--path":

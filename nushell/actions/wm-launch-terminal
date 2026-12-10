@@ -4,16 +4,18 @@
 #   wm-launch-terminal <term_cmd> [--workspace W] [--session S] [--class C] [--dry-run]
 #   wm-launch-terminal class-flag <term> <class>     (prints the class flag words)
 #
-# No flags: resolves the focused workspace via wm-current-workspace, looks up
-# the project registry entry, and branches:
+# No flags: starts the terminal at once,
+#   wm-launch-detach --set TMUX_TARGET_FILE=<file> -- <term argv + class flag>
+# then resolves its tmux target with `project target` - the focused
+# workspace, its registry entry, and
 #   local  (no entry or no ssh field):  tmux-start start 0 <ws>
 #   remote (ssh field present):         tmux-to-workstation connect --no-attach -g <ws> --cwd <path> -- <ssh>
-# and ends in
-#   wm-launch-detach [--dry-run] --set TMUX_TARGET=<target> -- <term argv + class flag>
-# so it exits 0 once the terminal is STARTED (it no longer blocks for the
-# terminal's life, and the terminal runs in the session's canonical env).
+# - and writes it to <file>, where bashrc picks it up (empty: it failed).
+# It exits once the target is written (it never blocks for the terminal's
+# life, and the terminal runs in the session's canonical env).
 #   --workspace W  resolve the target for W instead of the focused workspace
 #   --session S    TMUX_TARGET=S, no resolution (exclusive with --workspace; exit 2)
+#   (--session and --dry-run pass TMUX_TARGET itself, resolved first.)
 #   --class C      the terminal's class/app-id: st -c, foot --app-id,
 #                  kitty|alacritty --class, xterm -class. Any other terminal
 #                  -> exit 2 naming it (never a launch without the class).
@@ -110,50 +112,63 @@ def --wrapped main [...args] {
         $w
     } else { [] }
 
-    let tmux_target = if $session != null { $session } else {
-        # Resolve the workspace name (--workspace, else the focused one). Falls back to "local" when no WM is available.
-        let ws = if $workspace != null { null } else { do { ^~/.local/bin/wm-current-workspace } | complete }
-        let ws_name = if $workspace != null { $workspace } else if $ws.exit_code == 0 {
-            let trimmed = ($ws.stdout | str trim)
-            if ($trimmed | is-empty) { "local" } else { $trimmed }
-        } else {
-            "local"
-        }
+    let dry = if $dry_run { ["--dry-run"] } else { [] }
+    let term_argv = ([$bin] | append $args | append $cls_words)
 
-        # Look up the registry entry with `project lookup`. A missing binary, a failed lookup or garbage is a miss: the
-        # terminal still opens, on the workspace's local tmux session.
-        let bin = ($project_bin | path expand)
-        let entry = if ($bin | path exists) {
-            let r = (do -i { ^$bin lookup $ws_name } | complete)
-            if $r.exit_code == 0 and ($r.stdout | str trim | is-not-empty) { try { $r.stdout | from json } catch { null } } else { null }
-        } else {
-            null
-        }
-
-        let ssh_profile = if $entry != null { $entry | get -o ssh | default null } else { null }
-        let project_path = if $entry != null { $entry | get -o path | default null } else { null }
-
-        # Determine TMUX_TARGET via the appropriate primitive.
-        let target_result = if $ssh_profile != null {
-            # Remote branch: create thin session without attaching; print session name.
-            let cwd_args = if $project_path != null { [--cwd $project_path] } else { [] }
-            do { ^~/.local/bin/tmux-to-workstation connect --no-attach -g $ws_name ...$cwd_args -- $ssh_profile } | complete
-        } else {
-            # Local branch: start/join a local tmux session group.
-            do { ^~/.local/bin/tmux-start start 0 $ws_name } | complete
-        }
-
-        # Surface errors from tmux-start / tmux-to-workstation; do NOT launch terminal.
-        if $target_result.exit_code != 0 {
-            print -e $"wm-launch-terminal: failed to resolve TMUX_TARGET for workspace '($ws_name)'"
-            print -e ($target_result.stderr | str trim)
-            exit $target_result.exit_code
-        }
-
-        ($target_result.stdout | str trim)
+    # --session: the target is given, nothing to resolve.
+    if $session != null {
+        ^~/.local/bin/wm-launch-detach ...$dry --set $"TMUX_TARGET=($session)" -- ...$term_argv
+        exit $env.LAST_EXIT_CODE
     }
 
-    let dry = if $dry_run { ["--dry-run"] } else { [] }
-    ^~/.local/bin/wm-launch-detach ...$dry --set $"TMUX_TARGET=($tmux_target)" -- $bin ...$args ...$cls_words
-    exit $env.LAST_EXIT_CODE
+    # --dry-run keeps the plain order (resolve, then print the launch), so
+    # what it prints names the target.
+    if $dry_run {
+        let r = (resolve-target $workspace)
+        if $r.exit_code != 0 { resolve-failed $workspace $r }
+        ^~/.local/bin/wm-launch-detach ...$dry --set $"TMUX_TARGET=($r.stdout | str trim)" -- ...$term_argv
+        exit $env.LAST_EXIT_CODE
+    }
+
+    # The terminal first, its tmux target after (2026-12-10): the terminal
+    # takes ~0.25 s to start and the target ~0.1-0.3 s to resolve, so they
+    # overlap instead of adding up. The terminal gets TMUX_TARGET_FILE; the
+    # target is written there atomically once known, and bashrc waits for
+    # the file before it attaches. A target that cannot be resolved is an
+    # EMPTY file - bashrc then makes its own pick at once - and our exit code.
+    let rt = ($env | get -o XDG_RUNTIME_DIR | default "/tmp")
+    let file = ($rt | path join $"wm-launch-target.(random chars --length 12)")
+    ^~/.local/bin/wm-launch-detach --set $"TMUX_TARGET_FILE=($file)" -- ...$term_argv
+    let launched = $env.LAST_EXIT_CODE
+    if $launched != 0 { exit $launched }
+    let r = (resolve-target $workspace)
+    let target = if $r.exit_code == 0 { $r.stdout | str trim } else { "" }
+    $target | save --force $"($file).new"
+    ^mv -f $"($file).new" $file
+    if $r.exit_code != 0 { resolve-failed $workspace $r }
+    exit 0
+}
+
+# The tmux target for --workspace W, else the focused workspace: `project
+# target` (the registry's remote branch or tmux-start start), as a
+# `complete` record. With no project binary, the plain local pick.
+def resolve-target [workspace: any] {
+    let pbin = ($project_bin | path expand)
+    let ws_args = if $workspace != null { ["--workspace" $workspace] } else { [] }
+    if ($pbin | path exists) {
+        do -i { ^$pbin target ...$ws_args } | complete
+    } else {
+        let ws = if $workspace != null { $workspace } else {
+            let w = (do -i { ^~/.local/bin/wm-current-workspace } | complete)
+            if $w.exit_code == 0 and ($w.stdout | str trim | is-not-empty) { $w.stdout | str trim } else { "local" }
+        }
+        do -i { ^~/.local/bin/tmux-start start 0 $ws } | complete
+    }
+}
+
+def resolve-failed [workspace: any, r: record] {
+    let what = if $workspace != null { $"workspace '($workspace)'" } else { "the focused workspace" }
+    print -e $"wm-launch-terminal: failed to resolve TMUX_TARGET for ($what)"
+    print -e ($r.stderr | str trim)
+    exit $r.exit_code
 }
