@@ -237,7 +237,30 @@ linux:
       # kwi3-msg on PATH: nushell/actions/wm-ipc.nu (and through it
       # wm-current-workspace -> wm-launch-terminal's tmux session pick) does
       # nothing without it, so every terminal joined tmux session "local".
-      ln -sf "$SRC/i3kwin/bin/kwi3-msg" "$HOME/.local/bin/kwi3-msg"
+      #
+      # Two builds (kwi3 2026-12-10, install.sh's layout): kwi3-msg-py, the
+      # python script, always; kwi3-msg-go (i3kwin/kwi3msg, ~50 ms faster a
+      # call) built when go is here and the tag has its source; kwi3-msg a
+      # symlink to the Go one, else the python one. A failed Go build is a
+      # warning, never a stop: the python one works. tmp + mv, so a running
+      # kwi3-msg-go never blocks the rebuild; an old kwi3-msg-go is removed
+      # when this tag built none.
+      ln -sf "$SRC/i3kwin/bin/kwi3-msg" "$HOME/.local/bin/kwi3-msg-py"
+      KM_TO=kwi3-msg-py
+      if [ -f "$SRC/i3kwin/kwi3msg/main.go" ] && command -v go >/dev/null 2>&1; then
+        if GOTOOLCHAIN="${GOTOOLCHAIN:-local}" CGO_ENABLED=0 \
+            go -C "$SRC/i3kwin/kwi3msg" build -trimpath -o "$HOME/.local/bin/.kwi3-msg-go.new" . \
+            && mv -f "$HOME/.local/bin/.kwi3-msg-go.new" "$HOME/.local/bin/kwi3-msg-go"; then
+          KM_TO=kwi3-msg-go
+        else
+          rm -f "$HOME/.local/bin/.kwi3-msg-go.new"
+          echo "kwi3: WARNING -- kwi3-msg-go did not build; kwi3-msg is the python kwi3-msg-py." >&2
+        fi
+      fi
+      [ "$KM_TO" = kwi3-msg-go ] || rm -f "$HOME/.local/bin/kwi3-msg-go"
+      rm -f "$HOME/.local/bin/.kwi3-msg.new"
+      ln -s "$KM_TO" "$HOME/.local/bin/.kwi3-msg.new"
+      mv -f "$HOME/.local/bin/.kwi3-msg.new" "$HOME/.local/bin/kwi3-msg"
       # kwi3-recover (kwi3 sp006): what kwi3-x11-session points the panic
       # chord ($mod+Shift+r) at - hotkeyd-panic.sh recover, then this
       # display's bar restarted, like i3's hammer. Guarded: a tag older than

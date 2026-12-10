@@ -174,11 +174,57 @@ fi
 # kwi3-msg must be on PATH: nushell/actions/wm-ipc.nu does nothing without
 # it, so wm-current-workspace answered "local" and every terminal launched on
 # a project workspace joined tmux session @local instead of the project's.
-if [ -L "$FAKE_HOME/.local/bin/kwi3-msg" ] \
-   && [ "$(readlink "$FAKE_HOME/.local/bin/kwi3-msg")" = "$SRC/i3kwin/bin/kwi3-msg" ]; then
-  ok "kwi3-msg is linked from the clone (wm-ipc.nu needs it on PATH)"
+# Since kwi3 2026-12-10 it is two builds: kwi3-msg-py links the clone's
+# python script, kwi3-msg links kwi3-msg-py when no kwi3-msg-go was built -
+# as here, a tag without i3kwin/kwi3msg and no go on PATH.
+if [ -L "$FAKE_HOME/.local/bin/kwi3-msg-py" ] \
+   && [ "$(readlink "$FAKE_HOME/.local/bin/kwi3-msg-py")" = "$SRC/i3kwin/bin/kwi3-msg" ]; then
+  ok "kwi3-msg-py is linked from the clone"
 else
-  bad "kwi3-msg link is missing or wrong"
+  bad "kwi3-msg-py link is missing or wrong"
+fi
+if [ "$(readlink "$FAKE_HOME/.local/bin/kwi3-msg" 2>/dev/null)" = kwi3-msg-py ] \
+   && [ ! -e "$FAKE_HOME/.local/bin/kwi3-msg-go" ]; then
+  ok "no Go source: kwi3-msg -> kwi3-msg-py (wm-ipc.nu needs it on PATH)"
+else
+  bad "kwi3-msg should be a link to kwi3-msg-py: $(ls -l "$FAKE_HOME/.local/bin/" 2>&1 | grep kwi3-msg)"
+fi
+
+# kwi3-msg-go: a tag that has i3kwin/kwi3msg and go on PATH builds it and
+# points kwi3-msg at it; a build that fails leaves the python one, removes
+# the old Go binary and warns. A stand-in main.go: what is under test is the
+# step's wiring, not kwi3-msg (the kwi3 repo's kwi3-msg-go-test.sh is that).
+GO=$(command -v go 2>/dev/null)
+if [ -z "$GO" ]; then
+  echo "SKIP: no go - the kwi3-msg-go build cases"
+else
+  mkdir -p "$SRC/i3kwin/kwi3msg"
+  printf 'module kwi3msg\n\ngo 1.22\n' > "$SRC/i3kwin/kwi3msg/go.mod"
+  printf 'package main\n\nfunc main() {}\n' > "$SRC/i3kwin/kwi3msg/main.go"
+  run_step() {
+    env -i HOME="$FAKE_HOME" PATH="$BIN:$(dirname "$GO"):/usr/bin:/bin" TRACE="$TRACE" \
+        SRC="$SRC" FINAL_BIN="$FINAL_BIN" bash "$FRAGMENT" >"$STATE/run-go.out" 2>&1
+  }
+  run_step; rc=$?
+  check "$rc" "0" "with Go source: step 3 exits 0"
+  if [ "$(readlink "$FAKE_HOME/.local/bin/kwi3-msg")" = kwi3-msg-go ] \
+     && [ -f "$FAKE_HOME/.local/bin/kwi3-msg-go" ] && [ ! -L "$FAKE_HOME/.local/bin/kwi3-msg-go" ] \
+     && [ -x "$FAKE_HOME/.local/bin/kwi3-msg-go" ]; then
+    ok "with Go source: kwi3-msg-go is built and kwi3-msg -> kwi3-msg-go"
+  else
+    bad "with Go source: $(ls -l "$FAKE_HOME/.local/bin/" | grep kwi3-msg) / $(tail -3 "$STATE/run-go.out")"
+  fi
+  echo 'this is not go' > "$SRC/i3kwin/kwi3msg/main.go"
+  run_step; rc=$?
+  check "$rc" "0" "a failed Go build: step 3 still exits 0"
+  if [ "$(readlink "$FAKE_HOME/.local/bin/kwi3-msg")" = kwi3-msg-py ] \
+     && [ ! -e "$FAKE_HOME/.local/bin/kwi3-msg-go" ] \
+     && [ ! -e "$FAKE_HOME/.local/bin/.kwi3-msg-go.new" ] \
+     && grep -q 'kwi3-msg-go did not build' "$STATE/run-go.out"; then
+    ok "a failed Go build: kwi3-msg -> kwi3-msg-py, the old Go binary gone, a warning"
+  else
+    bad "a failed Go build: $(ls -la "$FAKE_HOME/.local/bin/" | grep kwi3-msg) / $(tail -3 "$STATE/run-go.out")"
+  fi
 fi
 has "$TRACE" "rotz link kwi3 --force" "and rotz link kwi3 --force still ran"
 
