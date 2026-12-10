@@ -84,7 +84,7 @@ main() {
 	list=$(build_list)
 
 	if [[ -z "$list" ]]; then
-		echo "No projects registered. Use 'project add <name>' in nushell."
+		echo "No projects registered. Use 'project add <name>'."
 		sleep 2
 		exit 0
 	fi

@@ -1,0 +1,38 @@
+# project — build ~/.local/bin/project, the project registry
+# (~/.config/project/projects.yaml) as one command for every shell. It
+# replaced the nushell module nushell/scripts/project (2026-12-10); nushell
+# keeps only `alias project = ^project` and the startup `cd (project here
+# --path)` in config.nu. wm-launch-terminal's tmux pick runs `project
+# lookup`, and a missing binary there is only a miss (local session).
+#
+# tmp + mv, never a cp over a binary that may be running. A failed build
+# keeps the previous binary and warns (a stale `project` beats none); no
+# binary at all is exit 1, named. Needs gopkg.in/yaml.v3 (go fetches it).
+# project/test-project.sh holds it to the nushell module it replaced.
+
+linux:
+  installs:
+    cmd: |
+      SRC="$HOME/.dotfiles/project"
+      BIN="$HOME/.local/bin/project"
+      if ! command -v go >/dev/null 2>&1; then
+        if [ -x "$BIN" ]; then
+          echo "project: WARNING -- no go toolchain; $BIN is the previous build." >&2
+          exit 0
+        fi
+        echo "project: no go toolchain and no $BIN -- there is no \`project\` command. Install go and re-run 'rotz install project'." >&2
+        exit 1
+      fi
+      mkdir -p "$HOME/.local/bin"
+      if GOTOOLCHAIN="${GOTOOLCHAIN:-local}" CGO_ENABLED=0 \
+          go build -C "$SRC" -trimpath -o "$BIN.new" . && mv -f "$BIN.new" "$BIN"; then
+        echo "project: built $BIN from $SRC"
+      else
+        rm -f "$BIN.new"
+        if [ -x "$BIN" ]; then
+          echo "project: WARNING -- go build FAILED in $SRC; $BIN is the PREVIOUS build and now stale." >&2
+          exit 0
+        fi
+        echo "project: go build FAILED in $SRC and there is no previous $BIN -- no \`project\` command. Fix the build and re-run 'rotz install project'." >&2
+        exit 1
+      fi

@@ -1,5 +1,15 @@
 # Project Workspace System
 
+> **2026-12-10:** `project` is now a Go binary (`~/.dotfiles/project`,
+> installed as `~/.local/bin/project` by this directory's `dot.yaml`), the same
+> command in every shell; the nushell module (`nushell/scripts/project/mod.nu`)
+> is gone and nushell keeps only `alias project = ^project` plus the startup
+> `cd (project here --path)` in `config.nu`. `project go` was dropped (nothing
+> called it). `project list` prints a table (`--json` for scripts), `project
+> names` one name per line, and `project here [--path]` is new. Where this page
+> still shows nushell syntax or `project go`, read it as history.
+
+
 A stateless project management system that spans two layers: the **WM layer** (i3 or sway workspaces) and the **tmux layer** (session groups). Projects are registered in a single YAML file (`~/.config/project/projects.yaml`) containing only name-to-path mappings. All workspace and session state is derived at runtime.
 
 ## Architecture

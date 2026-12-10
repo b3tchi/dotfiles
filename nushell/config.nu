@@ -701,8 +701,26 @@ source ~/.cache/carapace/init.nu
 # yazi
 source yazi.nu
 
-# project
-use project *
+# project: the registry is the Go binary ~/.local/bin/project (~/.dotfiles/
+# project, which replaced the nushell module 2026-12-10); `project list`,
+# `add`, `remove`, ... run it directly. Nushell keeps only what a program
+# cannot do for the shell that runs it - change its directory:
+#   `project go NAME` cds into a local project, then the binary attaches /
+#   switches its tmux session (or connects a remote one);
+#   a new shell starts in its project (the tmux session group, else the
+#   focused workspace).
+def project-names [] { ^project names | lines }
+def --env "project go" [name: string@project-names] {
+    let e = (^project lookup $name | from json)
+    if $e != null and ($e | get -o ssh) == null and (($e | get -o path | describe) == string) and ($e.path | path exists) {
+        cd $e.path
+    }
+    ^project go $name
+}
+if ('~/.local/bin/project' | path expand | path exists) {
+    let here = (do -i { ^project here --path } | complete | get stdout | str trim)
+    if ($here | is-not-empty) { cd $here }
+}
 
 # pueue
 alias pu = pueue

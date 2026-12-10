@@ -22,12 +22,9 @@
 # `class-flag` rather than keeping a second copy.
 # Symlinked to ~/.local/bin/wm-launch-terminal via rotz.
 
-const project_mod = '~/.config/nushell/scripts/project/mod.nu'
-# The registry alone: mod.nu's export-env asks the WM for the workspace again
-# (and may cd), ~40 ms of every $mod+Return for nothing (2026-12-10). Still
-# its own `nu` process, so a broken file or lookup is a miss, never a
-# launcher that will not parse; mod.nu where registry.nu is not there.
-const project_registry = '~/.config/nushell/scripts/project/registry.nu'
+# ~/.dotfiles/project: the project registry as a program (it replaced the
+# nushell module 2026-12-10); `project lookup` prints the entry as JSON
+const project_bin = '~/.local/bin/project'
 
 # The class flag as an argv fragment, or null for a terminal with no known one.
 def class-words [term: string, cls: string] {
@@ -123,17 +120,12 @@ def --wrapped main [...args] {
             "local"
         }
 
-        # Look up registry entry via project module.
-        # use is a parse-time directive so we guard with path exists to avoid
-        # hard-failing on machines where the module is not yet linked.
-        # `use` is resolved when the SCRIPT is parsed, so a missing module would
-        # break every invocation (even --session and class-flag); load it in a
-        # child nu instead, at run time, only when the file is there.
-        let reg_path = ($project_registry | path expand)
-        let mod_path = if ($reg_path | path exists) { $reg_path } else { $project_mod | path expand }
-        let entry = if ($mod_path | path exists) {
-            let r = (^$nu.current-exe -n -c $"use '($mod_path)' *; lookup ($ws_name | to nuon) | to json" | complete)
-            if $r.exit_code == 0 and ($r.stdout | str trim | is-not-empty) { $r.stdout | from json } else { null }
+        # Look up the registry entry with `project lookup`. A missing binary, a failed lookup or garbage is a miss: the
+        # terminal still opens, on the workspace's local tmux session.
+        let bin = ($project_bin | path expand)
+        let entry = if ($bin | path exists) {
+            let r = (do -i { ^$bin lookup $ws_name } | complete)
+            if $r.exit_code == 0 and ($r.stdout | str trim | is-not-empty) { try { $r.stdout | from json } catch { null } } else { null }
         } else {
             null
         }

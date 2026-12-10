@@ -27,7 +27,7 @@
 #   3d session-flag-no-resolve  3e workspace-session-exclusive
 #   3f class-per-terminal  3g class-unknown-term-2  3h gui-argv
 #   3i gui-empty-2  3j ssh-entry  3k tmux-start-fails  3l dry-run-real-detach
-#   3m registry-nu-wins  3n broken-registry-is-a-miss
+#   3o project-lookup-decides  3p failing-or-missing-project-is-a-miss
 
 const here = (path self | path dirname)
 const DROPPED = [TMUX TMUX_PANE I3SOCK HOTKEYD_I3SOCK OLDPWD PWD SHLVL _ CURRENT_FILE FILE_PWD LAST_EXIT_CODE NU_VERSION CMD_DURATION_MS PROCESS_PATH]
@@ -166,17 +166,15 @@ def kill-probes [sb: string] {
 def stub-home [] {
     let sb = (sandbox)
     let bin = $"($sb)/home/.local/bin"
-    ^mkdir -p $bin $"($sb)/home/.config/nushell/scripts/project"
+    ^mkdir -p $bin
     let rec = {|name| r#'printf '%s\n' "$@" >> "@SB@/log-@N@"; echo @@END@@ >> "@SB@/log-@N@"'# | str replace --all "@SB@" $sb | str replace --all "@N@" $name }
     $"#!/bin/sh\necho \"${STUB_WS:-focusedws}\"\n" | save --raw $"($bin)/wm-current-workspace"
     # tmux-start: log argv, print a session name derived from the ws (arg 3)
     $"#!/bin/sh\n(do $rec tmux-start)\nif [ -n \"$STUB_TS_FAIL\" ]; then echo 'tmux-start boom' >&2; exit 7; fi\necho \"sess-$3\"\n" | save --raw $"($bin)/tmux-start"
     $"#!/bin/sh\n(do $rec tmux-to-workstation)\necho thin_remote\n" | save --raw $"($bin)/tmux-to-workstation"
     $"#!/bin/sh\n(do $rec detach)\n" | save --raw $"($bin)/wm-launch-detach"
-    r#'export def lookup [name: string] {
-  if $name == "sshws" { {ssh: "myhost", path: "/srv/p"} } else { null }
-}
-'# | save --raw $"($sb)/home/.config/nushell/scripts/project/mod.nu"
+    # the project registry: `project lookup` prints the entry as JSON
+    "#!/bin/sh\n[ \"$1 $2\" = 'lookup sshws' ] && echo '{\"ssh\":\"myhost\",\"path\":\"/srv/p\"}' || echo null\n" | save --raw $"($bin)/project"
     for f in (glob $"($bin)/*") { ^chmod +x $f }
     $sb
 }
@@ -533,25 +531,24 @@ def main [] {
     $oks = ($oks | append (check ($r.exit_code == 2 and $r2.exit_code == 0 and (calls (logw $sb tmux-to-workstation) | length) == 1 and (calls (logw $sb detach) | last) == ["--set" "TMUX_TARGET=x" "--" "st"]) "3j ssh-entry: --session still wins over a focused ssh workspace (no second remote connect)"))
     ^rm -rf $sb
 
-    # 3m: registry.nu (the registry without mod.nu's export-env) is what the
-    # launcher loads when it is there; mod.nu answers nothing for this name
+    # 3o: the remote branch comes from `project lookup`'s answer
     let sb = (stub-home)
-    r#'export def lookup [name: string] {
-  if $name == "regws" { {ssh: "reghost", path: "/srv/q"} } else { null }
-}
-'# | save --raw $"($sb)/home/.config/nushell/scripts/project/registry.nu"
-    let r = (t3-run $sb $T ["st" "--workspace" "regws"])
+    "#!/bin/sh\n[ \"$1 $2\" = 'lookup gows' ] && echo '{\"path\":\"/srv/g\",\"ssh\":\"gohost\"}' || echo null\n" | save --raw --force $"($sb)/home/.local/bin/project"
+    ^chmod +x $"($sb)/home/.local/bin/project"
+    let r = (t3-run $sb $T ["st" "--workspace" "gows"])
     let tw = (calls (logw $sb tmux-to-workstation))
-    $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "regws" "--cwd" "/srv/q" "--" "reghost"]]) $"3m registry.nu wins over mod.nu \(($tw | to nuon)\)"))
+    $oks = ($oks | append (check ($r.exit_code == 0 and $tw == [["connect" "--no-attach" "-g" "gows" "--cwd" "/srv/g" "--" "gohost"]]) $"3o project lookup decides the remote branch \(($tw | to nuon)\)"))
     ^rm -rf $sb
 
-    # 3n: a registry.nu that does not parse is a miss, never a dead launcher:
-    # the lookup still runs in its own nu, so the terminal opens on the
-    # local tmux pick
+    # 3p: a project that fails (or prints garbage), or none at all, is a
+    # miss: the local tmux pick
     let sb = (stub-home)
-    "export def lookup [name: string] { this is not nu\n" | save --raw $"($sb)/home/.config/nushell/scripts/project/registry.nu"
-    let r = (t3-run $sb $T ["st" "--workspace" "regws"])
-    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-to-workstation)) == [] and (calls (logw $sb tmux-start)) == [["start" "0" "regws"]] and (calls (logw $sb detach)) == [["--set" "TMUX_TARGET=sess-regws" "--" "st"]]) $"3n broken registry.nu: local tmux pick, terminal launched \(exit ($r.exit_code), ($r.stderr | str trim | str substring 0..120)\)"))
+    "#!/bin/sh\necho 'not json'\nexit 3\n" | save --raw --force $"($sb)/home/.local/bin/project"
+    let r = (t3-run $sb $T ["st" "--workspace" "gows"])
+    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-to-workstation)) == [] and (calls (logw $sb tmux-start)) == [["start" "0" "gows"]]) $"3p failing project: local tmux pick \(exit ($r.exit_code)\)"))
+    ^rm $"($sb)/home/.local/bin/project"
+    let r = (t3-run $sb $T ["st" "--workspace" "gows2"])
+    $oks = ($oks | append (check ($r.exit_code == 0 and (calls (logw $sb tmux-start) | last) == ["start" "0" "gows2"]) $"3p no project binary: local tmux pick \(exit ($r.exit_code)\)"))
     ^rm -rf $sb
 
     # 3k: tmux-start fails
@@ -569,9 +566,7 @@ def main [] {
     ^rm -rf $sb
     let rs = (session)
     try {
-        ^mkdir -p $"($rs.sb)/home/.local/bin" $"($rs.sb)/home/.config/nushell/scripts/project"
-        # wm-launch-terminal `use`s the project module at PARSE time, so it must exist even to run --session
-        "export def lookup [name: string] { null }\n" | save --raw $"($rs.sb)/home/.config/nushell/scripts/project/mod.nu"
+        ^mkdir -p $"($rs.sb)/home/.local/bin"
         $"#!/bin/sh\nexec ($nu.current-exe) ($here)/wm-launch-detach \"$@\"\n" | save --raw $"($rs.sb)/home/.local/bin/wm-launch-detach"
         ^chmod +x $"($rs.sb)/home/.local/bin/wm-launch-detach"
         "#!/bin/sh\nexit 0\n" | save --raw $"($rs.tb)/st"
