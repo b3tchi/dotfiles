@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# wm-current-workspace-test - the kwi3 fast path (one direct kwi3-msg call,
+# 2026-12-10) answers exactly what the old path through a nested `nu -c` and
+# wm-ipc.nu answered, on every branch: kwi3 live / dead / missing / garbage,
+# each kind of focused name, i3 with $KWI3SOCK unset, and tmux's group.
+#
+# Each case runs BOTH scripts - the old one from git (HEAD, or the file named
+# by $WMCW_OLD) and the one in this tree - under `env -i` with a sandbox HOME
+# and stub kwi3-msg / i3-msg / tmux first on PATH, so no real WM, socket or
+# tmux server is reached. Both must print the case's expected name.
+#
+#   nushell/actions/wm-current-workspace-test
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+NEW="$here/wm-current-workspace"
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+OLD="$T/old-wm-current-workspace"
+if [ -n "${WMCW_OLD:-}" ]; then
+    cp "$WMCW_OLD" "$OLD"
+else
+    git -C "$here" show HEAD:nushell/actions/wm-current-workspace >"$OLD" || exit 2
+fi
+chmod +x "$OLD"
+NU=$(command -v nu) || { echo "SKIP: no nu"; exit 77; }
+
+H="$T/home"
+mkdir -p "$H/.local/bin" "$H/.config/project"
+ln -s "$here/wm-ipc.nu" "$H/.local/bin/wm-ipc.nu"
+printf 'projects:\n  kwi3:\n    path: /x\n  dotfiles:\n    path: /y\n' \
+    >"$H/.config/project/projects.yaml"
+
+# bin: every stub; bin-nokwi3: the same minus kwi3-msg
+B="$T/bin"; B2="$T/bin-nokwi3"
+mkdir -p "$B" "$B2"
+cat >"$B/kwi3-msg" <<'EOF'
+#!/bin/sh
+echo "kwi3-msg $*" >>"$STUB_LOG"
+[ "${STUB_KWI3_EXIT:-0}" = 0 ] || exit "$STUB_KWI3_EXIT"
+printf '%s\n' "$STUB_LIST"
+EOF
+cat >"$B/i3-msg" <<'EOF'
+#!/bin/sh
+echo "i3-msg $*" >>"$STUB_LOG"
+[ "${STUB_I3:-0}" = 1 ] || exit 1
+case "$*" in *get_workspaces*) printf '%s\n' "$STUB_LIST" ;; *) echo '{}' ;; esac
+EOF
+cat >"$B/tmux" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${STUB_GROUP:-}"
+EOF
+for c in swaymsg sway i3; do printf '#!/bin/sh\nexit 1\n' >"$B/$c"; done
+chmod +x "$B"/*
+for f in "$B"/*; do [ "${f##*/}" = kwi3-msg ] || ln -s "$f" "$B2/${f##*/}"; done
+SYS="$(dirname "$NU"):/usr/bin:/bin"
+: >"$T/log"
+# wm-ipc takes $I3SOCK only when the path exists (find-i3-sockets)
+: >"$T/i3.sock"
+I3=I3SOCK="$T/i3.sock"
+
+pass=0 fail=0
+ws() {   # ws NAME FOCUSED...: a workspace.list reply, FOCUSED the focused name
+    local f=$1 out="[" sep=""
+    shift
+    for n in "$@"; do
+        local foc=false; [ "$n" = "$f" ] && foc=true
+        out="$out$sep{\"id\":1,\"num\":1,\"name\":\"$n\",\"focused\":$foc,\"visible\":$foc,\"urgent\":false,\"output\":\"o\"}"
+        sep=,
+    done
+    printf '%s]' "$out"
+}
+# run SCRIPT BIN VAR=VALUE...
+run() {
+    local s=$1 bin=$2; shift 2
+    env -i HOME="$H" PATH="$bin:$SYS" STUB_LOG="$T/log" "$@" "$s" 2>/dev/null
+}
+case_() {   # case_ LABEL WANT BIN VAR=VALUE...
+    local label=$1 want=$2 bin=$3; shift 3
+    local o n
+    o=$(run "$OLD" "$bin" "$@"); n=$(run "$NEW" "$bin" "$@")
+    if [ "$o" = "$want" ] && [ "$n" = "$want" ]; then
+        pass=$((pass + 1)); echo "ok   - $label: $n"
+    else
+        fail=$((fail + 1)); echo "FAIL - $label: old '$o', new '$n', wanted '$want'"
+    fi
+}
+S=KWI3SOCK=/run/nowhere/kwi3.sock
+
+case_ "kwi3: a project workspace"        kwi3  "$B" $S STUB_LIST="$(ws kwi3 dotfiles kwi3)"
+case_ "kwi3: project_N names the project" proj "$B" $S STUB_LIST="$(ws proj_2 proj_2 x)"
+case_ "kwi3: a numbered workspace"        local "$B" $S STUB_LIST="$(ws 3 3 4)"
+case_ "kwi3: not a project"               local "$B" $S STUB_LIST="$(ws other other)"
+case_ "kwi3: nothing focused"             local "$B" $S STUB_LIST="$(ws none a b)"
+case_ "kwi3: empty list"                  local "$B" $S STUB_LIST="[]"
+case_ "kwi3: socket dead"                 local "$B" $S STUB_KWI3_EXIT=2 STUB_LIST="$(ws kwi3 kwi3)"
+case_ "kwi3: kwi3-msg not on PATH"        local "$B2" $S STUB_LIST="$(ws kwi3 kwi3)"
+case_ "kwi3: reply not JSON"              local "$B" $S STUB_LIST="garbage"
+case_ "kwi3: never falls back to i3"      local "$B" $S STUB_KWI3_EXIT=2 STUB_I3=1 \
+                                          "$I3" STUB_LIST="$(ws kwi3 kwi3)"
+case_ "i3 (no KWI3SOCK): unchanged path"  dotfiles "$B" STUB_I3=1 "$I3" \
+                                          STUB_LIST="$(ws dotfiles dotfiles kwi3)"
+case_ "tmux group wins over kwi3"         grp "$B" $S TMUX=/x,1,0 STUB_GROUP=grp \
+                                          STUB_LIST="$(ws kwi3 kwi3)"
+
+# the point of it: one kwi3-msg call, not wm-ipc's probe plus the call
+: >"$T/log"
+run "$NEW" "$B" $S STUB_LIST="$(ws kwi3 kwi3)" >/dev/null
+calls=$(grep -c '^kwi3-msg' "$T/log")
+if [ "$calls" = 1 ]; then
+    pass=$((pass + 1)); echo "ok   - kwi3: one kwi3-msg call"
+else
+    fail=$((fail + 1)); echo "FAIL - kwi3: $calls kwi3-msg calls, wanted 1"
+fi
+
+echo
+echo "$pass passed, $fail failed"
+[ "$fail" -eq 0 ]

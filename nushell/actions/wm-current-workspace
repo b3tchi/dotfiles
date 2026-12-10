@@ -2,6 +2,32 @@
 # Detect tmux session name from WM workspace or tmux session group
 # Outputs session name to stdout (default: "local")
 
+# The focused workspace's name, "" when there is none or the WM does not
+# answer.
+#
+# kwi3 ($KWI3SOCK set): one `kwi3-msg workspace.list`, here. Going through
+# wm-ipc.nu cost a nested `nu -c` (with its config) plus wm-ipc's liveness
+# probe - two python starts for one answer, ~250 ms of every $mod+Return on
+# the phone (2026-12-10). Same result as wm-ipc's kwi3 branch: kwi3-msg
+# missing or the socket dead is "" (wm-ipc logged it to a stderr nobody
+# read), never a fall back to i3. wm-current-workspace-test holds this to the
+# old path's output case by case.
+#
+# Anything else (i3, sway) still goes through wm-ipc.nu, unchanged.
+def focused-workspace [] {
+    let sock = ($env | get -o KWI3SOCK | default "")
+    if ($sock | is-not-empty) {
+        if (which kwi3-msg | is-empty) { return "" }
+        let r = (do -i { ^kwi3-msg -s $sock workspace.list } | complete)
+        if $r.exit_code != 0 { return "" }
+        return (try {
+            $r.stdout | from json | where focused == true | first | get name | into string | str trim
+        } catch { "" })
+    }
+    do { nu -c 'use ~/.local/bin/wm-ipc.nu *; ipc "-t get_workspaces" | from json | where focused == true | first | get name' } | complete
+        | if $in.exit_code == 0 { $in.stdout | str trim } else { "" }
+}
+
 def main [] {
     # If inside tmux, use session group name
     if ($env | get -o TMUX | is-not-empty) {
@@ -14,8 +40,7 @@ def main [] {
 
     # Try WM workspace detection
     if ("~/.local/bin/wm-ipc.nu" | path expand | path exists) {
-        let ws_name = (do { nu -c 'use ~/.local/bin/wm-ipc.nu *; ipc "-t get_workspaces" | from json | where focused == true | first | get name' } | complete
-            | if $in.exit_code == 0 { $in.stdout | str trim } else { "" })
+        let ws_name = (focused-workspace)
 
         if ($ws_name | is-not-empty) and not ($ws_name =~ '^\d+$') {
             if ($ws_name =~ '^(.+)_\d+$') {
