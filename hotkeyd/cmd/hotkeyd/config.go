@@ -540,6 +540,8 @@ func buildSharedBinds() []bind.Bind {
 		bind.Bind{Chord: "$mod+Return", Actions: runAction("~/.local/bin/wm-launch-terminal st")},
 		bind.Bind{Chord: "$mod+d", Actions: runAction(qsOverlay + " launcher")},
 		bind.Bind{Chord: "$mod+p", Actions: runAction(qsOverlay + " projects")},
+		// sp049 / ft011: carapace command dialog (quickshell Cmdline.qml).
+		bind.Bind{Chord: "$mod+x", Actions: runAction("~/.dotfiles/quickshell/qs-cmdline.sh toggle")},
 	)
 
 	// ---- THE WORKSPACE GROUP (dotfiles-hwds.34) ---------------------------
