@@ -21,6 +21,8 @@ sections when status flips.
 
 ## spec
 
+- [[sp050|cmdline-phone-polish]]
+
 ## ready
 
 - [[sp048|us031-photo-gallery]]
