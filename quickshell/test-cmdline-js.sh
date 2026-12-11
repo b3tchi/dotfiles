@@ -62,6 +62,7 @@ import Quickshell
 import QtQuick
 import "./Common"
 import "./Common/Sgr.js" as Sgr
+import "./Common/ShellLine.js" as ShellLine
 
 ShellRoot {
   function emit(name, payload) { console.log("CASE " + name + " " + payload) }
@@ -118,8 +119,37 @@ ShellRoot {
   }
   // ---------- END Sgr.js ----------
 
+  // ---------- BEGIN ShellLine.js (sp049 Task 3) ----------
+  function emit_shellline() {
+    // context(line, cursor)
+    emit("sl-nmcli-sub",         j(ShellLine.context("nmcli c", 7)))
+    emit("sl-trailing-space",    j(ShellLine.context("nmcli con ", 10)))
+    emit("sl-pipe-last-segment", j(ShellLine.context("ls | grep fo", 12)))
+    emit("sl-semicolon-segment", j(ShellLine.context("ls; gr", 6)))
+    emit("sl-quoted-pipe",       j(ShellLine.context("echo 'a|b' x", 12)))
+    emit("sl-dquote-group",      j(ShellLine.context('echo "a b" c', 12)))
+    emit("sl-unterminated-quote", j(ShellLine.context("echo 'a b", 9)))
+    emit("sl-backslash-space",   j(ShellLine.context("ls My\\ Wifi", 11)))
+    emit("sl-empty-line",        j(ShellLine.context("", 0)))
+    emit("sl-first-token",       j(ShellLine.context("nmc", 3)))
+    emit("sl-mid-token",         j(ShellLine.context("nmcli con", 8)))
+    emit("sl-sudo",              j(ShellLine.context("sudo nmcli c", 12)))
+    emit("sl-unicode",           j(ShellLine.context("echo žluť🎉", 11)))
+    emit("sl-after-pipe-space",  j(ShellLine.context("ls | ", 5)))
+    // apply(line, cursor, ctx, value, nospace)
+    emit("sl-apply-quotes-space", j(ShellLine.apply("nmcli c", 7, ShellLine.context("nmcli c", 7), "My Wifi", "")))
+    emit("sl-apply-nospace",      j(ShellLine.apply("ls co", 5, ShellLine.context("ls co", 5), "con/", "/")))
+    emit("sl-apply-plain",        j(ShellLine.apply("nmcli c", 7, ShellLine.context("nmcli c", 7), "connection", "")))
+    emit("sl-apply-nospace-miss", j(ShellLine.apply("ls co", 5, ShellLine.context("ls co", 5), "conf", "/")))
+    emit("sl-apply-apostrophe",   j(ShellLine.apply("echo i", 6, ShellLine.context("echo i", 6), "it's", "")))
+    emit("sl-apply-keeps-tail",   j(ShellLine.apply("ls co | wc", 5, ShellLine.context("ls co | wc", 5), "con/", "/")))
+    emit("sl-apply-empty-cur",    j(ShellLine.apply("nmcli ", 6, ShellLine.context("nmcli ", 6), "con", "")))
+  }
+  // ---------- END ShellLine.js ----------
+
   Component.onCompleted: {
     emit_sgr()
+    emit_shellline()
     emit("DONE", "1")
     quitTimer.start()
   }
@@ -224,7 +254,39 @@ check_sgr() {
 }
 # ---------- END Sgr.js ----------
 
+# ---------- BEGIN ShellLine.js (sp049 Task 3) ----------
+check_shellline() {
+  scenario "ShellLine.context — tokenizer"
+  local EXP_SUB='{"cmd":"nmcli","args":[],"cur":"c","curStart":6}'
+  [ "$SELFTEST" = "1" ] && EXP_SUB='{"cmd":"nmcli","args":[],"cur":"c","curStart":99}'  # self-test: wrong -> FAIL
+  assert_case "sl-nmcli-sub"          "$EXP_SUB"
+  assert_case "sl-trailing-space"     '{"cmd":"nmcli","args":["con"],"cur":"","curStart":10}'
+  assert_case "sl-pipe-last-segment"  '{"cmd":"grep","args":[],"cur":"fo","curStart":10}'
+  assert_case "sl-semicolon-segment"  '{"cmd":"","args":[],"cur":"gr","curStart":4}'
+  assert_case "sl-quoted-pipe"        '{"cmd":"echo","args":["a|b"],"cur":"x","curStart":11}'
+  assert_case "sl-dquote-group"       '{"cmd":"echo","args":["a b"],"cur":"c","curStart":11}'
+  assert_case "sl-unterminated-quote" '{"cmd":"echo","args":[],"cur":"a b","curStart":5}'
+  assert_case "sl-backslash-space"    '{"cmd":"ls","args":[],"cur":"My Wifi","curStart":3}'
+  assert_case "sl-empty-line"         '{"cmd":"","args":[],"cur":"","curStart":0}'
+  assert_case "sl-first-token"        '{"cmd":"","args":[],"cur":"nmc","curStart":0}'
+  assert_case "sl-mid-token"          '{"cmd":"nmcli","args":[],"cur":"co","curStart":6}'
+  assert_case "sl-sudo"               '{"cmd":"sudo","args":["nmcli"],"cur":"c","curStart":11}'
+  assert_case "sl-unicode"            '{"cmd":"echo","args":[],"cur":"žluť🎉","curStart":5}'
+  assert_case "sl-after-pipe-space"   '{"cmd":"","args":[],"cur":"","curStart":5}'
+
+  scenario "ShellLine.apply — quoting, trailing space, nospace"
+  assert_case "sl-apply-quotes-space" "{\"line\":\"nmcli 'My Wifi' \",\"cursor\":16}"
+  assert_case "sl-apply-nospace"      '{"line":"ls con/","cursor":7}'
+  assert_case "sl-apply-plain"        '{"line":"nmcli connection ","cursor":17}'
+  assert_case "sl-apply-nospace-miss" '{"line":"ls conf ","cursor":8}'
+  assert_case "sl-apply-apostrophe"   "{\"line\":\"echo 'it'\\\\''s' \",\"cursor\":15}"
+  assert_case "sl-apply-keeps-tail"   '{"line":"ls con/ | wc","cursor":7}'
+  assert_case "sl-apply-empty-cur"    '{"line":"nmcli con ","cursor":10}'
+}
+# ---------- END ShellLine.js ----------
+
 check_sgr
+check_shellline
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
