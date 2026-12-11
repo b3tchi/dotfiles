@@ -101,7 +101,166 @@ else
 fi
 
 # ===================================================== DIALOG (task 8) =====
-# (appended by dotfiles-nb9s.8)
+# Cmdline.qml hosted by a private quickshell under Xvfb, driven with xdotool;
+# private tmux socket (QS_CMDLINE_TMUX above) behind a call-counting tmux stub.
+# env: SELFTEST=1 (expected values deliberately wrong -> must FAIL)
+#      XVFB= QUICKSHELL= XDOTOOL= TEST_DISPLAY=
+XVFB="${XVFB:-Xvfb}"; QUICKSHELL="${QUICKSHELL:-quickshell}"; XDOTOOL="${XDOTOOL:-xdotool}"
+SELFTEST="${SELFTEST:-0}"
+XVFB_PID=; QS_PID=; DPY="${TEST_DISPLAY:-}"
+DT="$(mktemp -d /tmp/qs-cmdline-dlg.XXXXXX)"
+cleanup() {
+  [ -n "${QS_PID:-}" ] && kill "$QS_PID" >/dev/null 2>&1
+  [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" >/dev/null 2>&1
+  tmux -L "$SOCK" kill-server >/dev/null 2>&1
+  rm -rf "$DT"
+}
+
+if ! command -v "$XVFB" >/dev/null 2>&1 || ! command -v "$XDOTOOL" >/dev/null 2>&1 \
+   || ! command -v "$QUICKSHELL" >/dev/null 2>&1; then
+  printf 'skip dialog section (need Xvfb, xdotool, quickshell)\n'
+else
+DCFG="$DT/cfg"; DRUN="$DT/run"; DSTATE="$DT/state"; DBIN="$DT/bin"; STUB_DIR="$DT/stub"
+mkdir -p "$DCFG" "$DRUN" "$DSTATE/quickshell" "$DBIN" "$STUB_DIR" "$DT/cache"
+chmod 700 "$DRUN"
+ln -s "$HERE/config/Common" "$DCFG/Common"
+ln -s "${CMDLINE_QML:-$HERE/config/Cmdline.qml}" "$DCFG/Cmdline.qml"
+REAL_TMUX="$(command -v tmux)"
+cat > "$DBIN/tmux" <<SH
+#!/bin/sh
+echo "\$*" >> "$STUB_DIR/tmux.log"
+exec "$REAL_TMUX" "\$@"
+SH
+cat > "$DBIN/carapace" <<'SH'
+#!/bin/sh
+if [ "$1" = "--list" ]; then printf '{"nmcli":[{"name":"nmcli"}]}\n'; exit 0; fi
+printf '{"values":[{"value":"connection","description":"Manage connections"}],"nospace":""}\n'
+SH
+chmod +x "$DBIN/tmux" "$DBIN/carapace"
+: > "$STUB_DIR/tmux.log"
+# history seed: 520 lines, cap is 500
+i=1; while [ $i -le 520 ]; do echo "seed$i"; i=$((i+1)); done > "$DSTATE/quickshell/cmdline-history"
+
+cat > "$DCFG/shell.qml" <<'QML'
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+ShellRoot {
+  Cmdline { id: dlg }
+  IpcHandler {
+    target: "cmdlinetest"
+    function out(): string { return dlg.outputHtml }
+    function inp(): string { return dlg.inputText }
+    function shown(): string { return dlg.shown ? "1" : "0" }
+  }
+}
+QML
+
+tm kill-session -t cmdline >/dev/null 2>&1
+QS_CMDLINE_SHELL=sh; export QS_CMDLINE_SHELL
+
+if [ -z "$DPY" ]; then
+  "$XVFB" -displayfd 3 -screen 0 1600x900x24 3>"$DT/xvfb.dpy" >"$DT/xvfb.log" 2>&1 &
+  XVFB_PID=$!
+  _n=; _i=0
+  while [ $_i -lt 40 ]; do
+    _n="$(tr -dc '0-9' < "$DT/xvfb.dpy" 2>/dev/null)"; [ -n "$_n" ] && break
+    kill -0 "$XVFB_PID" 2>/dev/null || break
+    sleep 0.25; _i=$((_i+1))
+  done
+  [ -n "$_n" ] && DPY=":$_n"
+fi
+if [ -z "$DPY" ]; then fail dialog-xvfb "no display"; else
+env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY DISPLAY="$DPY" QT_QPA_PLATFORM=xcb \
+  PATH="$DBIN:$PATH" STUB_DIR="$STUB_DIR" QS_CMDLINE_SH="$CMD" \
+  XDG_CONFIG_HOME="$DCFG" XDG_RUNTIME_DIR="$DRUN" XDG_CACHE_HOME="$DT/cache" \
+  XDG_STATE_HOME="$DSTATE" \
+  "$QUICKSHELL" -p "$DCFG" >"$DT/qs.out" 2>&1 &
+QS_PID=$!
+
+qipc() { env XDG_CONFIG_HOME="$DCFG" XDG_RUNTIME_DIR="$DRUN" XDG_CACHE_HOME="$DT/cache" \
+           "$QUICKSHELL" ipc --pid "$QS_PID" "$@" 2>/dev/null; }
+dx()  { env DISPLAY="$DPY" "$XDOTOOL" "$@" 2>/dev/null; }
+key() { dx key "$@"; sleep 0.25; }
+typ() { dx type --delay 25 "$1"; sleep 0.3; }
+wait_out() { _t=0; while [ $_t -lt $(( ${2:-3} * 10 )) ]; do
+  qipc call cmdlinetest out | grep -qF -- "$1" && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
+wait_inp() { _t=0; while [ $_t -lt $(( ${2:-3} * 10 )) ]; do
+  [ "$(qipc call cmdlinetest inp)" = "$1" ] && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
+tmcalls() { wc -l < "$STUB_DIR/tmux.log" | tr -d ' '; }
+winid() { dx search --onlyvisible --name '^qs-cmdline$' | head -1; }
+
+_up=; _i=0
+while [ $_i -lt 60 ]; do
+  qipc show | grep -q cmdlinetest && { _up=1; break; }; sleep 0.5; _i=$((_i+1)); done
+if [ -z "$_up" ]; then fail dialog-boot "quickshell never exposed cmdlinetest"; tail -5 "$DT/qs.out"; else
+
+# toggle: open; owner file, window, focus
+qipc call cmdline toggle >/dev/null
+_w=; _i=0; while [ $_i -lt 30 ]; do _w="$(winid)"; [ -n "$_w" ] && break; sleep 0.2; _i=$((_i+1)); done
+[ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
+_own="$(cat "$DRUN/qs-cmdline/owner" 2>/dev/null)"
+_mode="$(stat -c %a "$DRUN/qs-cmdline" 2>/dev/null)"
+EXP_OWN="$QS_PID"; [ "$SELFTEST" = 1 ] && EXP_OWN=1
+if [ "$_own" = "$EXP_OWN" ] && [ "$_mode" = 700 ]; then ok owner-file-written
+else fail owner-file-written "owner=$_own mode=$_mode want $EXP_OWN/700"; fi
+
+# enter-runs: 40+2 expands only when the pane's shell runs it
+typ 'echo dlg-$((40+2))'
+key Return
+EXP_RUN="dlg-42"; [ "$SELFTEST" = 1 ] && EXP_RUN="dlg-43"
+if wait_out "$EXP_RUN" 2 && wait_inp ""; then ok enter-runs
+else fail enter-runs "output lacks $EXP_RUN or input not cleared"; fi
+
+# history-up: Up/Down walk history on an empty / unmatched line, Down restores draft
+typ 'zzqq'; key Return; sleep 0.3
+key Up;   a=$(wait_inp 'zzqq' 2 && echo y)
+key Up;   b=$(wait_inp 'echo dlg-$((40+2))' 2 && echo y)
+key Down; c=$(wait_inp 'zzqq' 2 && echo y)
+key Down; d=$(wait_inp '' 2 && echo y)
+if [ "$a$b$c$d" = yyyy ]; then ok history-up; else fail history-up "steps=$a$b$c$d"; fi
+
+# tab-completes: stub carapace -> `nmcli c` becomes `nmcli connection `
+typ 'nmcli c'
+sleep 1.0
+key Tab
+if wait_inp 'nmcli connection ' 2; then ok tab-completes
+else fail tab-completes "input=[$(qipc call cmdlinetest inp)]"; fi
+# clear the line
+for _k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do dx key BackSpace; done; sleep 0.3
+
+# ctrl-c-interrupts: a 30 s sleep must not block the next command
+typ 'sleep 30'; key Return; sleep 0.6
+key ctrl+c
+typ 'echo cc-$((20+1))'; key Return
+if wait_out 'cc-21' 4; then ok ctrl-c-interrupts; else fail ctrl-c-interrupts "echo stuck behind sleep"; fi
+
+# timer-runs-while-visible then timer-stops-on-hide (tmux stub call counter)
+_c0=$(tmcalls); sleep 1; _c1=$(tmcalls)
+key Escape
+sleep 0.6
+_s="$(qipc call cmdlinetest shown)"
+_h0=$(tmcalls); sleep 1.2; _h1=$(tmcalls)
+if [ $((_c1 - _c0)) -ge 3 ]; then ok timer-runs-while-visible; else fail timer-runs-while-visible "calls in 1s: $((_c1 - _c0))"; fi
+if [ "$_s" = 0 ] && [ "$_h0" = "$_h1" ]; then ok timer-stops-on-hide
+else fail timer-stops-on-hide "shown=$_s calls hidden $_h0 -> $_h1"; fi
+
+# toggle-twice-fast: back to hidden, exactly one cmdline session
+qipc call cmdline toggle >/dev/null; qipc call cmdline toggle >/dev/null; sleep 0.8
+if [ "$(qipc call cmdlinetest shown)" = 0 ] && [ "$(tm list-sessions 2>/dev/null | grep -c '^cmdline:')" = 1 ]; then
+  ok toggle-twice-fast
+else fail toggle-twice-fast "shown=$(qipc call cmdlinetest shown)"; fi
+
+# history-persisted + cap 500 (seeded 520; pushed 3 lines)
+_hf="$DSTATE/quickshell/cmdline-history"
+_n=$(wc -l < "$_hf" | tr -d ' ')
+if [ "$_n" = 500 ] && grep -qxF 'zzqq' "$_hf" && ! grep -qxF 'seed1' "$_hf" && grep -qxF 'sleep 30' "$_hf"; then
+  ok history-persisted-cap500
+else fail history-persisted-cap500 "lines=$_n"; fi
+fi # boot
+fi # display
+fi # tools
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
