@@ -9,6 +9,7 @@
     "defaultMode": "auto"
   },
   "model": "opus[1m]",
+  "teammateMode": "auto",
   "hooks": {
     "Stop": [
       {
