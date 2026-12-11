@@ -338,7 +338,10 @@ Scope {
                 id: combo
                 width: parent.width
                 height: combo.implicitHeight
-                comboWidth: DialogTheme.width * 2
+                // Clamp to the screen (dotfiles-sve8): the 960 px default
+                // overflows narrow logical screens (phone / tablet).
+                comboWidth: Math.min(DialogTheme.width * 2,
+                                     (win.screen ? win.screen.width : DialogTheme.width * 2) - 32)
                 submitMode: true
                 filterMode: "external"
                 // empty input offers nothing (else: every executable on PATH)
