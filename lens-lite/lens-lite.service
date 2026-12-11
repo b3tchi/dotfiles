@@ -1,0 +1,17 @@
+# lens-lite: the Lens API server the FreeCAD Ondsel-Lens addon talks to
+# (freecad dot, Mod/OndselLensServer points it at 127.0.0.1:3030).
+# Binary built by `rotz install lens-lite`; secrets.env holds
+# LENS_ADMIN_PASSWORD and is created there, never committed.
+[Unit]
+Description=lens-lite (Lens API for the FreeCAD Ondsel-Lens addon)
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/lens-lite
+Environment=LENS_DATA_DIR=%h/.local/share/lens-lite
+Environment=LENS_SECRETS_FILE=%h/.config/lens-lite/secrets.env
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

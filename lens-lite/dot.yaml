@@ -1,0 +1,76 @@
+# lens-lite: tdpr's Lens API server, the backend of the FreeCAD Ondsel-Lens
+# addon (the addon itself is in the freecad dot). Runs as a systemd user
+# service on 127.0.0.1:3030, data in ~/.local/share/lens-lite.
+# Built from the private b3tchi/tdpr repo's main in its own clone
+# (~/.local/src/tdpr), so a working checkout elsewhere is never touched.
+# git + git-lfs: lens-lite pushes each workspace's repository with LFS.
+linux:
+  links:
+    lens-lite.service: ~/.config/systemd/user/lens-lite.service
+  installs:
+    cmd: |
+      {{#if (eq whoami.distro "Manjaro Linux")}}
+      sudo pacman -Syu --needed --noconfirm go git git-lfs
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -Syu --needed --noconfirm go git git-lfs
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux ARM")}}
+      sudo pacman -Syu --needed --noconfirm go git git-lfs
+      {{/if}}
+      # Alpine-based (postmarketOS / Nura on the Nothing Phone)
+      if command -v apk >/dev/null 2>&1; then
+        apk info -e go git git-lfs >/dev/null 2>&1 ||
+          doas apk add go git git-lfs
+      fi
+
+      SRC="$HOME/.local/src/tdpr"
+      REPO="git@github.com:b3tchi/tdpr.git"
+      if [ -d "$SRC/.git" ]; then
+        if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+          echo "lens-lite: $SRC has local changes -- refusing to touch it." >&2
+          exit 1
+        fi
+      else
+        mkdir -p "$(dirname "$SRC")"
+        # models in the repo are LFS; the build needs none of them
+        if ! GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0 git clone --quiet --no-checkout "$REPO" "$SRC"; then
+          echo "lens-lite: git clone of $REPO failed -- needs GitHub access (github dot)." >&2
+          exit 1
+        fi
+      fi
+      GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet origin main \
+        || echo "lens-lite: WARNING -- could not reach $REPO; building the main already in $SRC." >&2
+      GIT_LFS_SKIP_SMUDGE=1 git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach origin/main || exit 1
+      mkdir -p "$HOME/.local/bin"
+      ( cd "$SRC/tdpr/server" && go build -trimpath -o "$HOME/.local/bin/lens-lite.new" ./cmd/lens-lite ) || {
+        echo "lens-lite: build failed -- the installed binary is unchanged." >&2
+        exit 1
+      }
+      mv -f "$HOME/.local/bin/lens-lite.new" "$HOME/.local/bin/lens-lite"
+      echo "lens-lite: built $(git -C "$SRC" rev-parse --short HEAD) into ~/.local/bin/lens-lite"
+
+      # first install only: an admin password, kept out of this repo
+      SECRETS="$HOME/.config/lens-lite/secrets.env"
+      if [ ! -f "$SECRETS" ]; then
+        mkdir -p "$(dirname "$SECRETS")"
+        ( umask 077 && printf 'LENS_ADMIN_PASSWORD=%s\n' "$(head -c 18 /dev/urandom | base64 | tr -d '/+=')" > "$SECRETS" )
+        echo "lens-lite: admin password for admin@local.test generated in $SECRETS"
+      fi
+
+      if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+        # no --force: a unit written by hand stays until you move it aside
+        if ! rotz link lens-lite; then
+          echo "lens-lite: ~/.config/systemd/user/lens-lite.service exists and is not this dot's -- move it aside, then reinstall." >&2
+          exit 1
+        fi
+        systemctl --user daemon-reload
+        if systemctl --user is-active --quiet lens-lite; then
+          systemctl --user restart lens-lite
+        else
+          systemctl --user enable --now lens-lite
+        fi
+        systemctl --user --no-pager --lines=0 status lens-lite | head -3
+      else
+        echo "lens-lite: no systemd user session -- start ~/.local/bin/lens-lite by hand." >&2
+      fi
