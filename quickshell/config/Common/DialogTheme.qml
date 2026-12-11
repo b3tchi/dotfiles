@@ -68,6 +68,16 @@ Singleton {
     readonly property string muted: "#707880"    // placeholder / ws / focused
     readonly property string urgent: "#CB4B16"   // urgent-window accent
 
+    // sp049 T4: 16 ANSI colors (0-7 normal, 8-15 bright) for Sgr.toHtml in the
+    // Cmdline output area. Solarized-leaning to sit on bodyBg/fg above; pass
+    // this array as Sgr.toHtml's `palette`.
+    readonly property var ansi: [
+        "#152024", "#dc322f", "#859900", "#b58900",
+        "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+        "#707880", "#e8604c", "#a2b830", "#d9a520",
+        "#4aa3e0", "#e0609e", "#3cc4b8", "#fdf6e3"
+    ]
+
     // kwi3-55l.19: row/input left inset. Every other whole-cell property
     // above (width/rowHeight/pad) was already re-derived from Kwi3Grid when
     // a kwi3 session is live (sp004 T14) — this was the one left as the
