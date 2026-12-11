@@ -20,8 +20,7 @@ Item {
     readonly property int maxRows: 200
 
     property var _rows: []
-    property var _nospace: ""
-    property var _ctx: ShellLine.context("", 0)
+    property string _nospace: ""
     property int _seq: 0
     property var _pathNames: []
     property var _pathBuf: []
@@ -114,7 +113,6 @@ Item {
     function _request() {
         if (!_pathReady || !_listReady) return
         var ctx = ShellLine.context(line, cursor)
-        _ctx = ctx
         var seq = ++_seq
         if (ctx.cmd === "") {
             var out = []
