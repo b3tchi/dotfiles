@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# test-cmdline-js.sh — headless table tests for the pure JS modules of the
+# carapace command dialog (sp049): Common/Sgr.js (Task 4) and
+# Common/ShellLine.js (Task 3). Same discipline as test-combo.sh: own Xvfb
+# display, isolated XDG_* dirs, a throwaway quickshell harness config that
+# imports the repo's Common/ and prints `CASE <name> <payload>` lines, and a
+# SELFTEST=1 mode that flips one expectation so the suite MUST fail.
+#
+# Layout: each module owns one QML emit function (emit_sgr, ...) and one bash
+# assertion function (check_sgr, ...) inside clearly delimited sections, so
+# the two tasks merge without touching each other's lines.
+#
+# usage: quickshell/test-cmdline-js.sh
+# env:   XVFB= QUICKSHELL=  TEST_DISPLAY=  SELFTEST=1
+#   TEST_DISPLAY unset (default): Xvfb picks a free display itself
+#   (-displayfd), so concurrent runs never share or kill each other's server.
+#   TEST_DISPLAY=:N: use :N, starting Xvfb there only if nothing listens yet.
+#   No Xvfb binary (or XVFB=/nonexistent): Qt offscreen platform instead.
+set -u
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+COMMON_DIR="$SCRIPT_DIR/config/Common"
+
+XVFB="${XVFB:-Xvfb}"
+QUICKSHELL="${QUICKSHELL:-quickshell}"
+DPY="${TEST_DISPLAY:-}"
+SELFTEST="${SELFTEST:-0}"
+
+TMP="/tmp/qs-cmdline-js-test.$$"
+CFG="$TMP/cfg"; RUN="$TMP/run"; CCH="$TMP/cache"; CASES="$TMP/cases.txt"
+PASS=0; FAIL=0
+
+pass() { PASS=$((PASS + 1)); printf '  PASS  %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n         expected: %s\n         actual:   %s\n' "$1" "$2" "$3"; }
+scenario() { printf '\n[%s]\n' "$1"; }
+case_of() { sed -n "s/^CASE $1 //p" "$CASES" | head -1; }
+assert_case() { # <name> <expected>
+  local got; got="$(case_of "$1")"
+  if [ "$2" = "$got" ]; then pass "$1"; else fail "$1" "$2" "$got"; fi
+}
+
+cleanup() {
+  [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" 2>/dev/null
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+command -v "$QUICKSHELL" >/dev/null 2>&1 \
+  || { echo "FATAL: $QUICKSHELL not found (QUICKSHELL= to override)" >&2; exit 1; }
+# Pure-JS tests open no window: with no Xvfb on the box fall back to Qt's
+# offscreen platform instead of failing.
+if command -v "$XVFB" >/dev/null 2>&1; then USE_XVFB=1; else USE_XVFB=0; fi
+[ -d "$COMMON_DIR" ] || { echo "FATAL: $COMMON_DIR not a directory" >&2; exit 1; }
+
+mkdir -p "$TMP" "$CFG" "$RUN" "$CCH"
+chmod 700 "$RUN"
+ln -s "$COMMON_DIR" "$CFG/Common"
+
+# ================== harness QML ============================================
+cat > "$CFG/shell.qml" <<'QMLEOF'
+import Quickshell
+import QtQuick
+import "./Common"
+import "./Common/Sgr.js" as Sgr
+
+ShellRoot {
+  function emit(name, payload) { console.log("CASE " + name + " " + payload) }
+  function j(v) { return JSON.stringify(v) }
+
+  // ---------- BEGIN Sgr.js (sp049 Task 4) ----------
+  function emit_sgr() {
+    var P = DialogTheme.ansi
+    var E = "\u001b"
+    emit("sgr-palette-size", P.length)
+    // all 16 entries: fallback copy == DialogTheme.ansi, and the fallback is
+    // what toHtml uses for every normal (30-37) and bright (90-97) fg code
+    var same = Sgr.DEFAULT_PALETTE.length === 16 && P.length === 16
+    for (var k = 0; k < 16; k++) {
+      if (Sgr.DEFAULT_PALETTE[k] !== P[k]) same = false
+      var code = k < 8 ? 30 + k : 90 + k - 8
+      if (Sgr.toHtml(E + "[" + code + "mx", undefined) !== Sgr.toHtml(E + "[" + code + "mx", P)) same = false
+    }
+    emit("sgr-default-palette-matches-theme", j(same))
+    // escape-first: markup in the output is escaped INSIDE the red span
+    emit("escape-before-color", j(Sgr.toHtml(E + "[31m<b>" + E + "[0m", P)))
+    emit("escape-script", j(Sgr.toHtml("<script>alert(1)</script> & co", P)))
+    emit("reset-closes-all", j(Sgr.toHtml(E + "[1m" + E + "[31ma" + E + "[0mb", P)))
+    emit("nested-bold-color", j(Sgr.toHtml(E + "[1;32mok" + E + "[22m!" + E + "[39m.", P)))
+    emit("reset-no-open-span", j(Sgr.toHtml("a" + E + "[0mb" + E + "[mc", P)))
+    emit("bright-and-bg", j(Sgr.toHtml(E + "[91;42mx", P)))
+    emit("color256", j(Sgr.toHtml(E + "[38;5;196mr" + E + "[48;5;21mb" + E + "[38;5;244mg" + E + "[38;5;9mp", P)))
+    emit("truecolor", j(Sgr.toHtml(E + "[38;2;1;2;255mt" + E + "[48;2;16;32;48mu", P)))
+    emit("truecolor-colon-colorspace", j(Sgr.toHtml(E + "[38:2::10:20:30mt" + E + "[48:2:0:16:32:48mu", P)))
+    emit("truecolor-colon-no-colorspace", j(Sgr.toHtml(E + "[38:2:10:20:30mt", P)))
+    emit("color256-colon", j(Sgr.toHtml(E + "[38:5:196mr" + E + "[1;48:5:21mb", P)))
+    emit("strip-osc-title-bel", j(Sgr.toHtml(E + "]0;evil <b>\u0007after", P)))
+    emit("strip-osc-title-st", j(Sgr.toHtml(E + "]2;t" + E + "\\after", P)))
+    emit("strip-cursor-move", j(Sgr.toHtml("a" + E + "[2J" + E + "[10;5Hb" + E + "[?25lc" + E + "(Bd", P)))
+    // CSI with private-parameter bytes < = > ? (modifyOtherKeys, kitty
+    // keyboard protocol, DA2): removed whole, never leaves residue
+    emit("strip-private-csi-gt-m", j(Sgr.toHtml(E + "[>4;2mX", P)))
+    emit("strip-private-csi-lt-u", j(Sgr.toHtml(E + "[<uY", P)))
+    emit("strip-private-csi-gt-c", j(Sgr.toHtml(E + "[>0cZ", P)))
+    emit("strip-private-csi-eq-u", j(Sgr.toHtml(E + "[=1;1uW", P)))
+    emit("strip-private-csi-keeps-color", j(Sgr.toHtml(E + "[31ma" + E + "[>4;2mb" + E + "[<1uc", P)))
+    // `&` (0x26) is a legal intermediate byte; escape() turns it into &amp;
+    emit("strip-amp-intermediate", j(Sgr.toHtml(E + "[1&xY" + E + "&zW", P)))
+    emit("truncated-amp-intermediate", j(Sgr.toHtml("a" + E + "[1&", P) + "|" + Sgr.toHtml("b" + E + "&", P)))
+    emit("truncated-private-csi", j(Sgr.toHtml("a" + E + "[>", P)))
+    emit("truncated-private-csi-params", j(Sgr.toHtml("a" + E + "[<1;2", P)))
+    emit("truncated-esc", j(Sgr.toHtml("line" + E, P)))
+    emit("truncated-csi", j(Sgr.toHtml("line" + E + "[38;5;", P)))
+    emit("truncated-osc", j(Sgr.toHtml("line" + E + "]0;tit", P)))
+    emit("newlines", j(Sgr.toHtml("a\nb\r\nc", P)))
+    emit("newline-in-span", j(Sgr.toHtml(E + "[31ma\nb" + E + "[0m", P)))
+    emit("unknown-sgr-ignored", j(Sgr.toHtml(E + "[4;3mu" + E + "[7mv", P)))
+    emit("empty", j(Sgr.toHtml("", P)))
+  }
+  // ---------- END Sgr.js ----------
+
+  Component.onCompleted: {
+    emit_sgr()
+    emit("DONE", "1")
+    quitTimer.start()
+  }
+  Timer { id: quitTimer; interval: 200; onTriggered: Qt.quit() }
+}
+QMLEOF
+
+# ================== run =====================================================
+dpy_up() { # <display>
+  [ -e "/tmp/.X11-unix/X${1#:}" ] && return 0
+  grep -q "@/tmp/\.X11-unix/X${1#:}\$" /proc/net/unix 2>/dev/null
+}
+# Only the Xvfb this run started (XVFB_PID) is ever killed, by cleanup().
+start_xvfb_free() { # sets DPY from the number Xvfb writes to -displayfd
+  local i n=""
+  "$XVFB" -displayfd 3 -screen 0 640x480x24 3>"$TMP/xvfb.dpy" >"$TMP/xvfb.log" 2>&1 &
+  XVFB_PID=$!
+  for i in $(seq 1 40); do
+    n="$(tr -dc '0-9' < "$TMP/xvfb.dpy" 2>/dev/null)"
+    [ -n "$n" ] && break
+    kill -0 "$XVFB_PID" 2>/dev/null || break
+    sleep 0.25
+  done
+  [ -n "$n" ] || { echo "FATAL: Xvfb -displayfd reported no display" >&2; cat "$TMP/xvfb.log" >&2; exit 1; }
+  DPY=":$n"
+}
+start_xvfb_fixed() { # TEST_DISPLAY given: reuse it if up, else start it
+  local i
+  dpy_up "$DPY" && return 0
+  "$XVFB" "$DPY" -screen 0 640x480x24 >"$TMP/xvfb.log" 2>&1 &
+  XVFB_PID=$!
+  for i in $(seq 1 20); do dpy_up "$DPY" && break; sleep 0.5; done
+  dpy_up "$DPY" || { echo "FATAL: Xvfb $DPY did not start" >&2; exit 1; }
+}
+if [ "$USE_XVFB" = 1 ]; then
+  if [ -n "$DPY" ]; then start_xvfb_fixed; else start_xvfb_free; fi
+  # Force xcb: the session's QT_QPA_PLATFORM (e.g. wayland) would otherwise
+  # be inherited and abort quickshell once WAYLAND_DISPLAY is unset.
+  PLAT=(env DISPLAY="$DPY" QT_QPA_PLATFORM=xcb)
+else
+  PLAT=(env QT_QPA_PLATFORM=offscreen)
+fi
+
+timeout 30 env -u SWAYSOCK -u WAYLAND_DISPLAY "${PLAT[@]}" \
+  XDG_CONFIG_HOME="$CFG" XDG_RUNTIME_DIR="$RUN" XDG_CACHE_HOME="$CCH" \
+  "$QUICKSHELL" -p "$CFG" >"$TMP/qs.out" 2>&1
+grep -a 'CASE ' "$TMP/qs.out" | sed 's/^.*CASE /CASE /' > "$CASES"
+if ! grep -q '^CASE DONE 1$' "$CASES"; then
+  echo "FATAL: harness did not run to completion (no DONE marker)" >&2
+  tail -30 "$TMP/qs.out" >&2
+  exit 1
+fi
+
+# ================== assertions =============================================
+# ---------- BEGIN Sgr.js (sp049 Task 4) ----------
+check_sgr() {
+  scenario "Sgr.toHtml — palette"
+  assert_case "sgr-palette-size" "16"
+  assert_case "sgr-default-palette-matches-theme" 'true'
+
+  scenario "Sgr.toHtml — escape first (markup injection guard)"
+  local EXP_ESC='"<span style=\"color:#dc322f\">&lt;b&gt;</span>"'
+  [ "$SELFTEST" = "1" ] && EXP_ESC='"<span style=\"color:#dc322f\"><b></span>"'   # self-test: wrong -> FAIL
+  assert_case "escape-before-color" "$EXP_ESC"
+  assert_case "escape-script" '"&lt;script&gt;alert(1)&lt;/script&gt; &amp; co"'
+
+  scenario "Sgr.toHtml — SGR mapping"
+  assert_case "reset-closes-all"      '"<span style=\"color:#dc322f;font-weight:bold\">a</span>b"'
+  assert_case "nested-bold-color"     '"<span style=\"color:#859900;font-weight:bold\">ok</span><span style=\"color:#859900\">!</span>."'
+  assert_case "reset-no-open-span"    '"abc"'
+  assert_case "bright-and-bg"         '"<span style=\"color:#e8604c;background-color:#859900\">x</span>"'
+  assert_case "color256"              '"<span style=\"color:#ff0000\">r</span><span style=\"color:#ff0000;background-color:#0000ff\">b</span><span style=\"color:#808080;background-color:#0000ff\">g</span><span style=\"color:#e8604c;background-color:#0000ff\">p</span>"'
+  assert_case "truecolor"             '"<span style=\"color:#0102ff\">t</span><span style=\"color:#0102ff;background-color:#102030\">u</span>"'
+  assert_case "truecolor-colon-colorspace"    '"<span style=\"color:#0a141e\">t</span><span style=\"color:#0a141e;background-color:#102030\">u</span>"'
+  assert_case "truecolor-colon-no-colorspace" '"<span style=\"color:#0a141e\">t</span>"'
+  assert_case "color256-colon"        '"<span style=\"color:#ff0000\">r</span><span style=\"color:#ff0000;background-color:#0000ff;font-weight:bold\">b</span>"'
+  assert_case "unknown-sgr-ignored"   '"uv"'
+
+  scenario "Sgr.toHtml — non-SGR sequences removed, never rendered"
+  assert_case "strip-osc-title-bel"   '"after"'
+  assert_case "strip-osc-title-st"    '"after"'
+  assert_case "strip-cursor-move"     '"abcd"'
+  assert_case "strip-private-csi-gt-m" '"X"'
+  assert_case "strip-private-csi-lt-u" '"Y"'
+  assert_case "strip-private-csi-gt-c" '"Z"'
+  assert_case "strip-private-csi-eq-u" '"W"'
+  assert_case "strip-amp-intermediate" '"YW"'
+  assert_case "strip-private-csi-keeps-color" '"<span style=\"color:#dc322f\">abc</span>"'
+
+  scenario "Sgr.toHtml — truncated sequence at capture boundary dropped"
+  assert_case "truncated-esc"         '"line"'
+  assert_case "truncated-csi"         '"line"'
+  assert_case "truncated-osc"         '"line"'
+  assert_case "truncated-amp-intermediate" '"a|b"'
+  assert_case "truncated-private-csi" '"a"'
+  assert_case "truncated-private-csi-params" '"a"'
+
+  scenario "Sgr.toHtml — newlines"
+  assert_case "newlines"              '"a<br>b<br>c"'
+  assert_case "newline-in-span"       '"<span style=\"color:#dc322f\">a<br>b</span>"'
+  assert_case "empty"                 '""'
+}
+# ---------- END Sgr.js ----------
+
+check_sgr
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
