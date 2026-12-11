@@ -203,7 +203,7 @@ done
 dpy_up "$DPY" || { echo "FATAL: Xvfb $DPY did not start" >&2; exit 1; }
 
 # SWAYSOCK unset so DialogTheme.fontSize is deterministically the i3 value (16).
-timeout 30 env -u SWAYSOCK DISPLAY="$DPY" \
+timeout 30 env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb DISPLAY="$DPY" \
   XDG_CONFIG_HOME="$CFG" XDG_RUNTIME_DIR="$RUN" XDG_CACHE_HOME="$CCH" \
   "$QUICKSHELL" -p "$CFG" >"$TMP/qs.out" 2>&1
 # console.log lands on stderr with a colored " DEBUG qml: " prefix; strip
@@ -441,6 +441,7 @@ ShellRoot {
       host.logLine("probe text=" + combo.search + " cursor=" + combo.cursorPosition
         + " index=" + combo.index + " dlen=" + combo.displayText.length
         + " dsame=" + (combo.displayText === combo.search)
+        + " dcp=" + (combo.displayText.length ? combo.displayText.codePointAt(0).toString(16) : "-")
         + " ph=" + combo.placeholderVisible)
     }
   }
@@ -496,7 +497,7 @@ ShellRoot {
 HOSTEOF
 
 # --- launch the persistent host on the PHASE-0 Xvfb (:95 still up) -----------
-env -u SWAYSOCK DISPLAY="$DPY" \
+env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY QT_QPA_PLATFORM=xcb DISPLAY="$DPY" \
     XDG_CONFIG_HOME="$CFG1" XDG_RUNTIME_DIR="$RUN" XDG_CACHE_HOME="$CCH" \
     COMBO_LOG="$LOG1" COMBO_CANCEL_LOG="$CLOG" \
     "$QUICKSHELL" -p "$CFG1" >"$TMP/qs1.out" 2>&1 &
@@ -774,7 +775,7 @@ if open_scen settext-cursor-end; then
   ipc call combo settext "hello" >/dev/null; sleep 0.3
   ipc call combo probe >/dev/null; sleep 0.3
   assert_eq "text=hello cursor=5 index=0" \
-    "probe text=hello cursor=5 index=0 dlen=5 dsame=true ph=false" "$(logtxt)"
+    "probe text=hello cursor=5 index=0 dlen=5 dsame=true dcp=68 ph=false" "$(logtxt)"
 fi
 
 scenario "masked-echo: Password echo, plain text value, placeholder while empty"
@@ -784,7 +785,7 @@ if open_scen masked-echo; then
   typ "abc"
   ipc call combo probe >/dev/null; sleep 0.3
   assert_eq "empty: placeholder visible; typed: text plain, display masked (same length, differs)" \
-    "probe text= cursor=0 index=0 dlen=0 dsame=true ph=true;probe text=abc cursor=3 index=0 dlen=3 dsame=false ph=false" \
+    "probe text= cursor=0 index=0 dlen=0 dsame=true dcp=- ph=true;probe text=abc cursor=3 index=0 dlen=3 dsame=false dcp=25cf ph=false" \
     "$(logtxt)"
 fi
 scenario "masked-toggle: switching to masked clears existing text"
@@ -794,7 +795,7 @@ if open_scen masked-toggle; then
   ipc call combo setmasked true >/dev/null; sleep 0.3
   ipc call combo probe >/dev/null; sleep 0.3
   assert_eq "text cleared on switch to masked" \
-    "probe text= cursor=0 index=0 dlen=0 dsame=true ph=true" "$(logtxt)"
+    "probe text= cursor=0 index=0 dlen=0 dsame=true dcp=- ph=true" "$(logtxt)"
 fi
 
 hidewin; gone_on
