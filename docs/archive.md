@@ -5,6 +5,7 @@ Shipped workstreams. Specs (`sp###`) at `status: done` after
 
 ## done
 
+- [[sp049|carapace-command-dialog]]
 - [[sp047|camera-long-exposure]]
 
 - [[sp045|us030-camera-keyboard-focus-exposure]]

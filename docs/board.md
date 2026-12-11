@@ -23,7 +23,6 @@ sections when status flips.
 
 ## ready
 
-- [[sp049|carapace-command-dialog]]
 - [[sp048|us031-photo-gallery]]
 - [[sp046|camera-switch-carry-over]]
 - [[sp044|us028-ultrawide-lens-focus-control]]
