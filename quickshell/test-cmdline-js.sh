@@ -167,6 +167,14 @@ ShellRoot {
     emit("ob-trim-trailing",  j(OutBlock.extract(b(10) + "x  \n\n\n" + e(0))))
     emit("ob-keeps-leading-blank", j(OutBlock.extract(b(11) + "\nx\n" + e(0))))
     emit("ob-qse-partial",    j(OutBlock.extract(b(12) + "x\n" + M + "QSE")))
+    function ei(id, code) { return M + "QSE " + id + " " + code + "\n" }
+    emit("ob-id-pairs",       j(OutBlock.extract(b(20) + "hi\n" + ei(20, 3) + "> ")))
+    emit("ob-spoof-no-id",    j(OutBlock.extract(ei(0, 0) + "> x\n" + b(21) + "spoof\n" + M + "QSE 0\nhidden\n" + ei(21, 0) + "> ")))
+    emit("ob-spoof-wrong-id", j(OutBlock.extract(ei(0, 0) + b(22) + "a\n" + M + "QSE 5 0\nb\n" + ei(22, 0) + "> ")))
+    emit("ob-legacy-no-id",   j(OutBlock.extract(b(23) + "old\n" + e(2) + "> ")))
+    emit("ob-running-after-spoof", j(OutBlock.extract(ei(0, 0) + b(24) + "a\n" + M + "QSE 0\nstill\n")))
+    emit("ob-running-wrong-id-only", j(OutBlock.extract(ei(0, 0) + b(25) + "a\n" + ei(9, 0) + "b\n")))
+    emit("ob-id-partial-exit", j(OutBlock.extract(ei(0, 0) + b(26) + "a\n" + M + "QSE 26 ")))
   }
   // ---------- END OutBlock.js ----------
 
@@ -328,6 +336,13 @@ check_outblock() {
   assert_case "ob-trim-trailing" '{"mode":"block","id":"10","body":"x","running":false,"exit":0}'
   assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"11","body":"\nx","running":false,"exit":0}'
   assert_case "ob-qse-partial"  '{"mode":"block","id":"12","body":"x","running":true,"exit":null}'
+  assert_case "ob-id-pairs"     '{"mode":"block","id":"20","body":"hi","running":false,"exit":3}'
+  assert_case "ob-spoof-no-id"  '{"mode":"block","id":"21","body":"spoof\nQSE 0\nhidden","running":false,"exit":0}'
+  assert_case "ob-spoof-wrong-id" '{"mode":"block","id":"22","body":"a\nQSE 5 0\nb","running":false,"exit":0}'
+  assert_case "ob-legacy-no-id" '{"mode":"block","id":"23","body":"old","running":false,"exit":2}'
+  assert_case "ob-running-after-spoof" '{"mode":"block","id":"24","body":"a\nQSE 0\nstill","running":true,"exit":null}'
+  assert_case "ob-running-wrong-id-only" '{"mode":"block","id":"25","body":"a\nQSE 9 0\nb","running":true,"exit":null}'
+  assert_case "ob-id-partial-exit" '{"mode":"block","id":"26","body":"a","running":true,"exit":null}'
 }
 # ---------- END OutBlock.js ----------
 

@@ -487,6 +487,27 @@ if command -v nu >/dev/null 2>&1; then
   typ 'print after-ggg'; key Return
   if [ "$_r1" = 1 ] && [ "$_r2" = 0 ] && wait_out after-ggg 4; then ok interrupt-ends-block
   else fail interrupt-ends-block "running before=$_r1 after=$_r2"; fi
+
+  # spoof-end-marker-ignored: a program printing its own QSE line must not
+  # end the block - the text after it stays visible (ids pair QSB/QSE)
+  typ 'print $"x\n(char -u f8ff)QSE 0\nhidden"'; key Return
+  _o=; wait_out hidden 4 && _o="$(qipc call cmdlinetest out)"
+  EXP_SP=hidden; [ "$SELFTEST" = 1 ] && EXP_SP=nothidden
+  _sp=; case "$_o" in *"$EXP_SP"*) _sp=1 ;; esac
+  if [ -n "$_sp" ] && case "$_o" in *"$MK"*) false ;; *) true ;; esac; then ok spoof-end-marker-ignored
+  else fail spoof-end-marker-ignored "out=[$_o]"; fi
+
+  # input-to-running-keeps-output: reply to a program reading stdin; its
+  # prompt text and the answer's output stay visible (submit != stale)
+  typ 'let n = (input "name-hhh? "); print $"got-($n)"'; key Return
+  wait_out name-hhh 4 || true
+  _before="$(qipc call cmdlinetest out)"
+  typ 'iii'; key Return
+  _o=; wait_out got-iii 4 && _o="$(qipc call cmdlinetest out)"
+  _pk=; case "$_before" in *name-hhh*) _pk=1 ;; esac
+  EXP_IN=name-hhh; [ "$SELFTEST" = 1 ] && EXP_IN=gone-zzz
+  if [ -n "$_pk" ] && case "$_o" in *"$EXP_IN"*got-iii*|*got-iii*"$EXP_IN"*) true ;; *) false ;; esac; then ok input-to-running-keeps-output
+  else fail input-to-running-keeps-output "before=[$_before] after=[$_o]"; fi
 else
   printf 'skip last-output cases (no nu)\n'
 fi
