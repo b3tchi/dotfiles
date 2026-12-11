@@ -381,131 +381,210 @@ Scope {
     }
 
     // ── window ──
+    // The window spans the whole screen (transparent); the visible panel is
+    // drawn inside it. The input row sits at the vertical centre of the screen
+    // (sp050: thumb reach + room for the keyboard-less layout), the output
+    // block grows UP from it, the completion dropdown hangs DOWN from it.
+    // A click outside the panel lands on a no-op MouseArea; Esc still hides.
     Window {
         id: win
         visible: false
         title: "qs-cmdline"
-        width: combo.implicitWidth
-        height: outputArea.height + combo.implicitHeight + (root.statusText === "" ? 0 : 26)
+        width: win.screen ? win.screen.width : combo.implicitWidth
+        height: win.screen ? win.screen.height : 800
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        color: DialogTheme.bodyBg
+        color: "transparent"
 
+        readonly property int topMargin: 16
+        readonly property int statusH: 26
+        readonly property real inputY: Math.round(win.height / 2 - DialogTheme.inputHeight / 2)
+
+        MouseArea { anchors.fill: parent }      // outside clicks: swallowed, harmless
+
+        // the visible panel: output + input + dropdown (+ status line)
         Rectangle {
-            anchors.fill: parent
+            x: combo.x
+            y: outputArea.y
+            width: combo.width
+            height: statusBox.y + statusBox.height - outputArea.y
             color: DialogTheme.bodyBg
-            z: -1
         }
 
-        Column {
-            anchors.fill: parent
+        Flickable {
+            id: outputArea
+            x: combo.x
+            width: combo.width
+            // bottom-aligned: ends at the input row, grows up to the top margin
+            height: Math.min(outText.height, Math.max(0, win.inputY - win.topMargin))
+            y: win.inputY - height
+            clip: true
+            contentWidth: width
+            contentHeight: outText.height
+            boundsBehavior: Flickable.StopAtBounds
+            onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
+            onHeightChanged: contentY = Math.max(0, contentHeight - height)
 
-            Flickable {
-                id: outputArea
-                width: parent.width
-                height: DialogTheme.maxRows * DialogTheme.rowHeight * 2
-                clip: true
-                contentWidth: width
-                contentHeight: outText.height
-                boundsBehavior: Flickable.StopAtBounds
-                onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
-
-                Text {
-                    id: outText
-                    x: DialogTheme.textLeftMargin
-                    width: outputArea.width - 2 * DialogTheme.textLeftMargin
-                    text: root._outputHtml
-                    textFormat: Text.RichText
-                    wrapMode: Text.WrapAnywhere
-                    color: DialogTheme.fg
-                    font.family: DialogTheme.font
-                    font.pixelSize: DialogTheme.fontSize
-                    renderType: Text.NativeRendering
-                }
+            Text {
+                id: outText
+                x: DialogTheme.textLeftMargin
+                width: outputArea.width - 2 * DialogTheme.textLeftMargin
+                text: root._outputHtml
+                textFormat: Text.RichText
+                wrapMode: Text.Wrap
+                color: DialogTheme.fg
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
             }
+        }
 
-            Rectangle {
-                width: parent.width
-                height: 26
-                color: "#3B1F1F"
-                visible: root.statusText !== ""
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: DialogTheme.textLeftMargin
-                    anchors.right: parent.right
-                    anchors.rightMargin: DialogTheme.textLeftMargin
-                    text: root.statusText
-                    elide: Text.ElideRight
-                    color: "#E8A0A0"
-                    font.family: DialogTheme.font
-                    font.pixelSize: DialogTheme.fontSize - 2
-                    renderType: Text.NativeRendering
-                }
-            }
+        Combo {
+            id: combo
+            x: Math.round((win.width - combo.width) / 2)
+            y: win.inputY
+            height: combo.implicitHeight
+            // Clamp to the screen (dotfiles-sve8): the 960 px default
+            // overflows narrow logical screens (phone / tablet).
+            comboWidth: Math.min(DialogTheme.width * 2, win.width - 32)
+            // the dropdown keeps >= 3 rows on a short screen; results shrink
+            maxVisibleRows: Math.max(3, Math.min(DialogTheme.maxRows,
+                Math.floor((win.height - win.inputY - DialogTheme.inputHeight
+                            - DialogTheme.pad - win.statusH) / DialogTheme.rowHeight)))
+            submitMode: true
+            filterMode: "external"
+            // empty input offers nothing (else: every executable on PATH)
+            model: (combo.masked || combo.search === "") ? [] : carapace.rows
+            placeholder: "command"
+            keyFilter: root._key
 
-            Combo {
-                id: combo
-                width: parent.width
-                height: combo.implicitHeight
-                // Clamp to the screen (dotfiles-sve8): the 960 px default
-                // overflows narrow logical screens (phone / tablet).
-                comboWidth: Math.min(DialogTheme.width * 2,
-                                     (win.screen ? win.screen.width : DialogTheme.width * 2) - 32)
-                submitMode: true
-                filterMode: "external"
-                // empty input offers nothing (else: every executable on PATH)
-                model: (combo.masked || combo.search === "") ? [] : carapace.rows
-                placeholder: "command"
-                keyFilter: root._key
+            delegate: Component {
+                Rectangle {
+                    anchors.fill: parent
+                    color: isSelected ? DialogTheme.inputBg : "transparent"
 
-                delegate: Component {
                     Rectangle {
+                        visible: isSelected
+                        width: 4; height: parent.height
+                        color: DialogTheme.accent
+                    }
+                    Text {
+                        id: dispLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: DialogTheme.textLeftMargin
+                        text: row.display
+                        textFormat: Text.PlainText      // a value like <b>x</b> shows literally
+                        color: DialogTheme.fg
+                        font.family: DialogTheme.font
+                        font.pixelSize: DialogTheme.fontSize
+                        font.bold: isSelected
+                        renderType: Text.NativeRendering
+                        function _reg() {
+                            root._rowInfo[index] = { text: dispLabel.text,
+                                fmt: dispLabel.textFormat === Text.PlainText ? "plain" : "other" }
+                        }
+                        onTextChanged: _reg()
+                        Component.onCompleted: _reg()
+                        Component.onDestruction: delete root._rowInfo[index]
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: dispLabel.right
+                        anchors.leftMargin: DialogTheme.pad * 2
+                        anchors.right: parent.right
+                        anchors.rightMargin: DialogTheme.textLeftMargin
+                        text: row.description
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: DialogTheme.muted
+                        font.family: DialogTheme.font
+                        font.pixelSize: DialogTheme.fontSize
+                        renderType: Text.NativeRendering
+                    }
+                    MouseArea {
                         anchors.fill: parent
-                        color: isSelected ? DialogTheme.inputBg : "transparent"
-
-                        Rectangle {
-                            visible: isSelected
-                            width: 4; height: parent.height
-                            color: DialogTheme.accent
-                        }
-                        Text {
-                            id: dispLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: DialogTheme.textLeftMargin
-                            text: row.display
-                            color: DialogTheme.fg
-                            font.family: DialogTheme.font
-                            font.pixelSize: DialogTheme.fontSize
-                            font.bold: isSelected
-                            renderType: Text.NativeRendering
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: dispLabel.right
-                            anchors.leftMargin: DialogTheme.pad * 2
-                            anchors.right: parent.right
-                            anchors.rightMargin: DialogTheme.textLeftMargin
-                            text: row.description
-                            elide: Text.ElideRight
-                            color: DialogTheme.muted
-                            font.family: DialogTheme.font
-                            font.pixelSize: DialogTheme.fontSize
-                            renderType: Text.NativeRendering
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: { combo.setIndex(index); root._complete(row) }
-                        }
+                        onClicked: { combo.setIndex(index); root._complete(row) }
                     }
                 }
+            }
 
-                onSubmit: text => root.submitLine(text)
-                onComplete: row => root._complete(row)
-                onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
+            onSubmit: text => root.submitLine(text)
+            onComplete: row => root._complete(row)
+            onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
+        }
+
+        // Tab button at the input row's right: the same _complete(row) path as
+        // the Tab key (phone: no Tab key). Hidden while masked.
+        Rectangle {
+            id: tabBtn
+            width: 56
+            height: DialogTheme.inputHeight - 8
+            x: combo.x + combo.width - width - 6
+            y: combo.y + 4
+            radius: 4
+            visible: !combo.masked
+            color: DialogTheme.bodyBg
+            border.color: DialogTheme.muted
+            Text {
+                anchors.centerIn: parent
+                text: "Tab"
+                color: DialogTheme.fg
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize - 2
+                renderType: Text.NativeRendering
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (combo.index >= 0 && combo.index < combo.filtered.length)
+                        root._complete(combo.filtered[combo.index].row)
+                }
+            }
+        }
+
+        Rectangle {
+            id: statusBox
+            x: combo.x
+            y: combo.y + combo.height
+            width: combo.width
+            height: root.statusText === "" ? 0 : win.statusH
+            color: "#3B1F1F"
+            visible: root.statusText !== ""
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: DialogTheme.textLeftMargin
+                anchors.right: parent.right
+                anchors.rightMargin: DialogTheme.textLeftMargin
+                text: root.statusText
+                elide: Text.ElideRight
+                color: "#E8A0A0"
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize - 2
+                renderType: Text.NativeRendering
             }
         }
     }
+
+    // ── layout probes for tests (window coords; never the typed line) ──
+    property var _rowInfo: ({})
+    readonly property int inputRowY: Math.round(combo.y)
+    readonly property int inputRowH: DialogTheme.inputHeight
+    readonly property int resultsTop: Math.round(outputArea.y)
+    readonly property int resultsBottom: Math.round(outputArea.y + outputArea.height)
+    readonly property int dropdownTop: Math.round(combo.y + DialogTheme.inputHeight)
+    readonly property int screenH: win.screen ? win.screen.height : win.height
+    readonly property int outTextBottom: Math.round(outputArea.y + outText.y + outText.height - outputArea.contentY)
+    readonly property bool outAtEnd: outputArea.contentY + outputArea.height >= outputArea.contentHeight - 1
+    readonly property string outWrapMode: outText.wrapMode === Text.Wrap ? "Wrap"
+        : outText.wrapMode === Text.WrapAnywhere ? "WrapAnywhere" : "other" + outText.wrapMode
+    readonly property int tabBtnX: Math.round(tabBtn.x)
+    readonly property int tabBtnY: Math.round(tabBtn.y)
+    readonly property int tabBtnW: tabBtn.width
+    readonly property int tabBtnH: tabBtn.height
+    readonly property bool tabBtnVisible: tabBtn.visible
+    function rowText(i) { var r = root._rowInfo[i]; return r ? r.text : "" }
+    function rowFormat(i) { var r = root._rowInfo[i]; return r ? r.fmt : "" }
 
     function _complete(row) {
         var r = carapace.apply(row)

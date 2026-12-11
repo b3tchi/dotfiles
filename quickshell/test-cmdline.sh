@@ -134,6 +134,9 @@ SH
 cat > "$DBIN/carapace" <<'SH'
 #!/bin/sh
 if [ "$1" = "--list" ]; then printf '{"nmcli":[{"name":"nmcli"}]}\n'; exit 0; fi
+if [ "$(cat "$STUB_DIR/carapace.mode" 2>/dev/null)" = html ]; then
+  printf '{"values":[{"value":"<b>x</b>","description":"d"}],"nospace":""}\n'; exit 0
+fi
 printf '{"values":[{"value":"connection","description":"Manage connections"}],"nospace":""}\n'
 SH
 chmod +x "$DBIN/tmux" "$DBIN/carapace"
@@ -155,6 +158,13 @@ ShellRoot {
     function shown(): string { return dlg.shown ? "1" : "0" }
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
+    // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
+    function geom(): string { return [dlg.inputRowY, dlg.inputRowH, dlg.resultsBottom, dlg.dropdownTop, dlg.screenH].join(" ") }
+    function res(): string { return [dlg.resultsTop, dlg.outTextBottom, dlg.outAtEnd ? 1 : 0].join(" ") }
+    function wrap(): string { return dlg.outWrapMode }
+    function row(i: int): string { return dlg.rowText(i) }
+    function rowfmt(i: int): string { return dlg.rowFormat(i) }
+    function tabbtn(): string { return [dlg.tabBtnX, dlg.tabBtnY, dlg.tabBtnW, dlg.tabBtnH, dlg.tabBtnVisible ? 1 : 0].join(" ") }
   }
 }
 QML
@@ -163,7 +173,7 @@ tm kill-session -t cmdline >/dev/null 2>&1
 QS_CMDLINE_SHELL=sh; export QS_CMDLINE_SHELL
 
 if [ -z "$DPY" ]; then
-  "$XVFB" -displayfd 3 -screen 0 1600x900x24 3>"$DT/xvfb.dpy" >"$DT/xvfb.log" 2>&1 &
+  "$XVFB" -displayfd 3 -screen 0 1080x2400x24 3>"$DT/xvfb.dpy" >"$DT/xvfb.log" 2>&1 &
   XVFB_PID=$!
   _n=; _i=0
   while [ $_i -lt 40 ]; do
@@ -260,6 +270,83 @@ _n=$(wc -l < "$_hf" | tr -d ' ')
 if [ "$_n" = 500 ] && grep -qxF 'zzqq' "$_hf" && ! grep -qxF 'seed1' "$_hf" && grep -qxF 'sleep 30' "$_hf"; then
   ok history-persisted-cap500
 else fail history-persisted-cap500 "lines=$_n"; fi
+
+# ---- sp050 task 2: centered layout, word wrap, Tab button, PlainText rows ----
+qipc call cmdline toggle >/dev/null
+_w=; _i=0; while [ $_i -lt 30 ]; do _w="$(winid)"; [ -n "$_w" ] && break; sleep 0.2; _i=$((_i+1)); done
+[ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.5
+# geometry helper: g <field 1-5> from geom()
+gf() { qipc call cmdlinetest geom | cut -d' ' -f"$1"; }
+absd() { _d=$(( $1 - $2 )); [ $_d -lt 0 ] && _d=$(( -_d )); echo $_d; }
+
+IY=$(gf 1); IH=$(gf 2); RB=$(gf 3); DT_=$(gf 4); SH_=$(gf 5)
+TOL=2; [ "$SELFTEST" = 1 ] && TOL=-1
+if [ -n "$IY" ] && [ "$(absd $(( IY + IH/2 )) $(( SH_/2 )))" -le $TOL ]; then ok layout-input-centered
+else fail layout-input-centered "geom=[$(qipc call cmdlinetest geom)]"; fi
+
+if [ -n "$IY" ] && [ "$(absd "$RB" "$IY")" -le 1 ]; then ok layout-results-above
+else fail layout-results-above "geom=[$(qipc call cmdlinetest geom)]"; fi
+
+# dropdown below the input; input stays centered with rows showing
+typ 'nmcli c'; sleep 1.0
+IY=$(gf 1); IH=$(gf 2); DT_=$(gf 4); SH_=$(gf 5)
+if [ -n "$IY" ] && [ "$(absd "$DT_" $(( IY + IH )))" -le 1 ] \
+   && [ "$(absd $(( IY + IH/2 )) $(( SH_/2 )))" -le 2 ] && [ "$(qipc call cmdlinetest row 0)" = connection ]; then
+  ok layout-dropdown-below
+else fail layout-dropdown-below "geom=[$(qipc call cmdlinetest geom)] row0=[$(qipc call cmdlinetest row 0)]"; fi
+
+# tab-button-inserts: click the button -> same result as the Tab key
+set -- $(qipc call cmdlinetest tabbtn)
+if [ "${5:-0}" = 1 ]; then
+  dx mousemove $(( $1 + $3/2 )) $(( $2 + $4/2 )); sleep 0.1; dx click 1; sleep 0.3
+fi
+if wait_inp 'nmcli connection ' 2; then ok tab-button-inserts
+else fail tab-button-inserts "btn=[$*] input=[$(qipc call cmdlinetest inp)]"; fi
+for _k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do dx key BackSpace; done; sleep 0.3
+
+# row-tap-inserts: click completion row 0
+typ 'nmcli c'; sleep 1.0
+IY=$(gf 1); IH=$(gf 2); RH=$(( $(gf 4) ))
+dx mousemove 300 $(( IY + IH + 16 )); sleep 0.1; dx click 1; sleep 0.3
+if wait_inp 'nmcli connection ' 2; then ok row-tap-inserts
+else fail row-tap-inserts "input=[$(qipc call cmdlinetest inp)]"; fi
+for _k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do dx key BackSpace; done; sleep 0.3
+
+# row-plaintext: a value <b>x</b> shows literally, as PlainText
+printf html > "$STUB_DIR/carapace.mode"
+typ 'nmcli c'; sleep 1.0
+EXP_FMT=plain; [ "$SELFTEST" = 1 ] && EXP_FMT=rich
+if [ "$(qipc call cmdlinetest row 0)" = '<b>x</b>' ] && [ "$(qipc call cmdlinetest rowfmt 0)" = "$EXP_FMT" ]; then ok row-plaintext
+else fail row-plaintext "row=[$(qipc call cmdlinetest row 0)] fmt=[$(qipc call cmdlinetest rowfmt 0)]"; fi
+rm -f "$STUB_DIR/carapace.mode"
+for _k in 1 2 3 4 5 6 7 8 9 10; do dx key BackSpace; done; sleep 0.3
+
+# wrap-word-boundary: Text.Wrap (breaks at word boundaries, anywhere only if a word is too long)
+EXP_WRAP=Wrap; [ "$SELFTEST" = 1 ] && EXP_WRAP=WrapAnywhere
+if [ "$(qipc call cmdlinetest wrap)" = "$EXP_WRAP" ]; then ok wrap-word-boundary
+else fail wrap-word-boundary "mode=[$(qipc call cmdlinetest wrap)]"; fi
+
+# results-bottom-aligned: 3 lines of output end at the input row
+typ 'printf "l1\nl2\nl3\n"'; key Return; wait_out l3 3; sleep 0.5
+set -- $(qipc call cmdlinetest res); IY=$(gf 1)
+if [ -n "${2:-}" ] && [ "$(absd "${2%.*}" "$IY")" -le 2 ]; then ok results-bottom-aligned
+else fail results-bottom-aligned "res=[$*] inputY=$IY"; fi
+
+# results-scroll-newest: 400 lines fill up to the top margin and show the newest
+typ 'seq 1 400'; key Return; wait_out 400 4; sleep 0.8
+set -- $(qipc call cmdlinetest res)
+if [ -n "${1:-}" ] && [ "${1%.*}" -le 24 ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
+else fail results-scroll-newest "res=[$*]"; fi
+
+# tab-button-hidden-masked: masked prompt hides the button
+if [ "$(qipc call cmdlinetest tabbtn | cut -d' ' -f5)" = 1 ]; then _before=1; else _before=0; fi
+qipc call cmdline askpass 'pw?' "$DT/ask-fifo" >/dev/null; sleep 0.5
+_masked_btn="$(qipc call cmdlinetest tabbtn | cut -d' ' -f5)"
+if [ "$_before" = 1 ] && [ "$_masked_btn" = 0 ]; then ok tab-button-hidden-masked
+else fail tab-button-hidden-masked "visible before=$_before while masked=[$_masked_btn]"; fi
+key Escape; sleep 0.4
+# leave the dialog hidden for the next sections
+if [ "$(qipc call cmdlinetest shown)" = 1 ]; then qipc call cmdline toggle >/dev/null; sleep 0.5; fi
 
 # ---- last-command output only (dotfiles-nb9s.11) ----
 # Real nushell (no user config) + init.nu markers; session created up front so
