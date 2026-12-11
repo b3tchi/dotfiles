@@ -165,6 +165,12 @@ ShellRoot {
     function row(i: int): string { return dlg.rowText(i) }
     function rowfmt(i: int): string { return dlg.rowFormat(i) }
     function tabbtn(): string { return [dlg.tabBtnX, dlg.tabBtnY, dlg.tabBtnW, dlg.tabBtnH, dlg.tabBtnVisible ? 1 : 0].join(" ") }
+    function inputright(): string { return String(dlg.inputRight) }
+    function panelright(): string { return String(dlg.panelRight) }
+    function statusbox(): string { return [dlg.statusTop, dlg.statusH].join(" ") }
+    function wrapsplits(): string { return dlg.outWordSplits() }
+    function maxrowsfor(h: int): string { return String(dlg.maxRowsFor(h)) }
+    function masked(): string { return dlg.masked ? "1" : "0" }
   }
 }
 QML
@@ -306,7 +312,7 @@ for _k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do dx key BackSpace; don
 
 # row-tap-inserts: click completion row 0
 typ 'nmcli c'; sleep 1.0
-IY=$(gf 1); IH=$(gf 2); RH=$(( $(gf 4) ))
+IY=$(gf 1); IH=$(gf 2)
 dx mousemove 300 $(( IY + IH + 16 )); sleep 0.1; dx click 1; sleep 0.3
 if wait_inp 'nmcli connection ' 2; then ok row-tap-inserts
 else fail row-tap-inserts "input=[$(qipc call cmdlinetest inp)]"; fi
@@ -321,10 +327,19 @@ else fail row-plaintext "row=[$(qipc call cmdlinetest row 0)] fmt=[$(qipc call c
 rm -f "$STUB_DIR/carapace.mode"
 for _k in 1 2 3 4 5 6 7 8 9 10; do dx key BackSpace; done; sleep 0.3
 
-# wrap-word-boundary: Text.Wrap (breaks at word boundaries, anywhere only if a word is too long)
+# wrap-word-boundary: a ~300-char line of short words (lengths 2..8, so a
+# wrap column lands mid-word unless the wrap is at word boundaries) is laid
+# out; wrapsplits() reads the REAL layout (outText.positionToRectangle of
+# each word's first and last char) and answers "<lines> <splits>":
+# splits = words broken across lines although they fit on one line.
 EXP_WRAP=Wrap; [ "$SELFTEST" = 1 ] && EXP_WRAP=WrapAnywhere
-if [ "$(qipc call cmdlinetest wrap)" = "$EXP_WRAP" ]; then ok wrap-word-boundary
-else fail wrap-word-boundary "mode=[$(qipc call cmdlinetest wrap)]"; fi
+typ 'for w in $(seq 100 150); do printf "%.$((w%7+2))d " $w; done; echo'; key Return
+wait_out '00150' 3; sleep 0.6
+set -- $(qipc call cmdlinetest wrapsplits)
+EXP_SPLITS=0; [ "$SELFTEST" = 1 ] && EXP_SPLITS=1
+if [ "$(qipc call cmdlinetest wrap)" = "$EXP_WRAP" ] && [ "${1:-0}" -ge 3 ] && [ "${2:-x}" = "$EXP_SPLITS" ]; then
+  ok wrap-word-boundary
+else fail wrap-word-boundary "mode=[$(qipc call cmdlinetest wrap)] lines/splits=[$*]"; fi
 
 # results-bottom-aligned: 3 lines of output end at the input row
 typ 'printf "l1\nl2\nl3\n"'; key Return; wait_out l3 3; sleep 0.5
@@ -338,6 +353,23 @@ set -- $(qipc call cmdlinetest res)
 if [ -n "${1:-}" ] && [ "${1%.*}" -le 24 ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
 else fail results-scroll-newest "res=[$*]"; fi
 
+# tab-button-no-overlap: the button sits right of the input (never over the
+# TextInput), is one input row square and ends at the panel's right edge
+set -- $(qipc call cmdlinetest tabbtn); _ir="$(qipc call cmdlinetest inputright)"; IH=$(gf 2)
+_pr="$(qipc call cmdlinetest panelright)"
+EXP_BW="$IH"; [ "$SELFTEST" = 1 ] && EXP_BW=56
+if [ -n "$_ir" ] && [ "${1:-0}" -ge "$_ir" ] && [ "${3:-}" = "$EXP_BW" ] && [ "${4:-}" = "$IH" ] \
+   && [ "$(absd $(( ${1:-0} + ${3:-0} )) "${_pr:-0}")" -le 1 ]; then
+  ok tab-button-no-overlap
+else fail tab-button-no-overlap "btn=[$*] inputRight=[$_ir] panelRight=[$_pr] inputRowH=$IH"; fi
+
+# dropdown-min-rows-short-screen: the dropdown row budget never drops under 3
+# (a 200 px screen leaves room for ~1 row below the centered input)
+EXP_MIN=3; [ "$SELFTEST" = 1 ] && EXP_MIN=99
+_m1="$(qipc call cmdlinetest maxrowsfor 200)"; _m2="$(qipc call cmdlinetest maxrowsfor 2400)"
+if [ -n "$_m1" ] && [ "$_m1" -ge "$EXP_MIN" ] && [ "$_m2" -ge "$_m1" ]; then ok dropdown-min-rows-short-screen
+else fail dropdown-min-rows-short-screen "rows(200)=[$_m1] rows(2400)=[$_m2]"; fi
+
 # tab-button-hidden-masked: masked prompt hides the button
 if [ "$(qipc call cmdlinetest tabbtn | cut -d' ' -f5)" = 1 ]; then _before=1; else _before=0; fi
 qipc call cmdline askpass 'pw?' "$DT/ask-fifo" >/dev/null; sleep 0.5
@@ -345,6 +377,50 @@ _masked_btn="$(qipc call cmdlinetest tabbtn | cut -d' ' -f5)"
 if [ "$_before" = 1 ] && [ "$_masked_btn" = 0 ]; then ok tab-button-hidden-masked
 else fail tab-button-hidden-masked "visible before=$_before while masked=[$_masked_btn]"; fi
 key Escape; sleep 0.4
+
+# tap-status-stays: the empty answer above fails ("prompt expired" status
+# line, part of the panel); a tap on that status line keeps the dialog shown
+_t=0; while [ $_t -lt 40 ]; do [ -n "$(qipc call cmdlinetest status)" ] && break; sleep 0.1; _t=$((_t+1)); done
+set -- $(qipc call cmdlinetest statusbox)
+if [ "${2:-0}" -gt 0 ]; then dx mousemove 300 $(( $1 + $2/2 )); sleep 0.1; dx click 1; sleep 0.3; fi
+EXP_SS=1; [ "$SELFTEST" = 1 ] && EXP_SS=0
+if [ "${2:-0}" -gt 0 ] && [ "$(qipc call cmdlinetest shown)" = "$EXP_SS" ]; then ok tap-status-stays
+else fail tap-status-stays "statusbox=[$*] shown=$(qipc call cmdlinetest shown)"; fi
+
+# tap-outside-masked-cancels: a tap outside the panel while masked answers
+# the pending askpass with "" (like Esc): the FIFO reader gets EOF + nothing,
+# masked mode ends, the dialog stays shown
+mkfifo "$DT/ask-fifo2"
+cat "$DT/ask-fifo2" > "$DT/ask-ans" 2>/dev/null & CAT_PID=$!
+qipc call cmdline askpass 'pw?' "$DT/ask-fifo2" >/dev/null; sleep 0.5
+_m0="$(qipc call cmdlinetest masked)"
+dx mousemove 5 5; sleep 0.1; dx click 1; sleep 0.2
+_t=0; while [ $_t -lt 30 ] && kill -0 "$CAT_PID" 2>/dev/null; do sleep 0.1; _t=$((_t+1)); done
+if kill -0 "$CAT_PID" 2>/dev/null; then _cat=alive; kill "$CAT_PID" 2>/dev/null; else _cat=done; fi
+wait "$CAT_PID" 2>/dev/null
+_ans="$(wc -c < "$DT/ask-ans" | tr -d ' ')"
+EXP_SHOWN=1; [ "$SELFTEST" = 1 ] && EXP_SHOWN=0
+if [ "$_m0" = 1 ] && [ "$_cat" = done ] && [ "$_ans" = 0 ] && [ "$(qipc call cmdlinetest masked)" = 0 ] \
+   && [ "$(qipc call cmdlinetest shown)" = "$EXP_SHOWN" ]; then ok tap-outside-masked-cancels
+else fail tap-outside-masked-cancels "masked before=$_m0 reader=$_cat ans=${_ans}B masked=$(qipc call cmdlinetest masked) shown=$(qipc call cmdlinetest shown)"; fi
+
+# tap-inside-stays: a tap on the panel (input row, output area) keeps it shown
+IY=$(gf 1); IH=$(gf 2)
+dx mousemove 300 $(( IY + IH/2 )); sleep 0.1; dx click 1; sleep 0.3
+_s1="$(qipc call cmdlinetest shown)"
+set -- $(qipc call cmdlinetest res)
+dx mousemove 300 $(( (${1%.*} + IY) / 2 )); sleep 0.1; dx click 1; sleep 0.3
+_s2="$(qipc call cmdlinetest shown)"
+typ 'zq'; _k="$(qipc call cmdlinetest inp)"     # the output tap took no keyboard focus
+dx key BackSpace; dx key BackSpace; sleep 0.3
+if [ "$_s1$_s2" = 11 ] && [ "$_k" = zq ]; then ok tap-inside-stays
+else fail tap-inside-stays "shown after input tap=$_s1 output tap=$_s2 typed=[$_k]"; fi
+
+# tap-outside-hides: a tap outside the panel hides the dialog (like Esc)
+dx mousemove 5 5; sleep 0.1; dx click 1; sleep 0.4
+EXP_HID=0; [ "$SELFTEST" = 1 ] && EXP_HID=1
+if [ "$(qipc call cmdlinetest shown)" = "$EXP_HID" ]; then ok tap-outside-hides
+else fail tap-outside-hides "shown=$(qipc call cmdlinetest shown)"; fi
 # leave the dialog hidden for the next sections
 if [ "$(qipc call cmdlinetest shown)" = 1 ]; then qipc call cmdline toggle >/dev/null; sleep 0.5; fi
 
