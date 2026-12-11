@@ -29,9 +29,11 @@
 # builds qs-stats-daemon (and rebuilds it when its source changes) and starts
 # its user unit. The phone session's bar-loop starts quickshell without
 # qs-start.sh, so nothing else builds it here.
-# `lens-lite` is the Lens API server (systemd user service on
-# 127.0.0.1:3030) for FreeCAD's Ondsel-Lens addon; it builds the private
-# b3tchi/tdpr repo, so it comes after `github`.
+# `freecad` is FreeCAD (apk) with its theme, the freecad-mcp addon + MCP
+# server for Claude Code, and the Ondsel-Lens addon pointed at
+# `lens-lite`: the Lens API server (systemd user service on
+# 127.0.0.1:3030); it builds the private b3tchi/tdpr repo, so it comes
+# after `github`.
 # The desktop session is the `kwi3` dot, installed on its own.
 #
 # FLAT, like every meta: lists dots only, never another meta.
@@ -54,6 +56,7 @@ depends:
   - annotate
   - nextcloud-client
   - quickshell
+  - freecad
   - lens-lite
 
 installs:
