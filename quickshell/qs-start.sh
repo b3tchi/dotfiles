@@ -128,3 +128,9 @@ setsid quickshell &
 if [ "$QS_RDP" != "1" ]; then
     setsid quickshell -p "$HOME/.dotfiles/quickshell/overlay" &
 fi
+
+# Carapace command dialog backend (sp049 task 6, [[ft021]], [[adr0043]]): make
+# sure the pinned `cmdline` tmux session exists. Idempotent, user-level (not
+# per display). A missing tmux or a failed create costs the dialog only: log one
+# line, never abort the bar restart.
+sh "$HOME/.dotfiles/quickshell/qs-cmdline.sh" session 2>&1 | head -1 >&2
