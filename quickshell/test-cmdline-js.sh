@@ -11,7 +11,11 @@
 # the two tasks merge without touching each other's lines.
 #
 # usage: quickshell/test-cmdline-js.sh
-# env:   XVFB= QUICKSHELL=  TEST_DISPLAY=:96  SELFTEST=1
+# env:   XVFB= QUICKSHELL=  TEST_DISPLAY=  SELFTEST=1
+#   TEST_DISPLAY unset (default): Xvfb picks a free display itself
+#   (-displayfd), so concurrent runs never share or kill each other's server.
+#   TEST_DISPLAY=:N: use :N, starting Xvfb there only if nothing listens yet.
+#   No Xvfb binary (or XVFB=/nonexistent): Qt offscreen platform instead.
 set -u
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +23,7 @@ COMMON_DIR="$SCRIPT_DIR/config/Common"
 
 XVFB="${XVFB:-Xvfb}"
 QUICKSHELL="${QUICKSHELL:-quickshell}"
-DPY="${TEST_DISPLAY:-:96}"
+DPY="${TEST_DISPLAY:-}"
 SELFTEST="${SELFTEST:-0}"
 
 TMP="/tmp/qs-cmdline-js-test.$$"
@@ -128,12 +132,33 @@ dpy_up() { # <display>
   [ -e "/tmp/.X11-unix/X${1#:}" ] && return 0
   grep -q "@/tmp/\.X11-unix/X${1#:}\$" /proc/net/unix 2>/dev/null
 }
-if [ "$USE_XVFB" = 1 ]; then
+# Only the Xvfb this run started (XVFB_PID) is ever killed, by cleanup().
+start_xvfb_free() { # sets DPY from the number Xvfb writes to -displayfd
+  local i n=""
+  "$XVFB" -displayfd 3 -screen 0 640x480x24 3>"$TMP/xvfb.dpy" >"$TMP/xvfb.log" 2>&1 &
+  XVFB_PID=$!
+  for i in $(seq 1 40); do
+    n="$(tr -dc '0-9' < "$TMP/xvfb.dpy" 2>/dev/null)"
+    [ -n "$n" ] && break
+    kill -0 "$XVFB_PID" 2>/dev/null || break
+    sleep 0.25
+  done
+  [ -n "$n" ] || { echo "FATAL: Xvfb -displayfd reported no display" >&2; cat "$TMP/xvfb.log" >&2; exit 1; }
+  DPY=":$n"
+}
+start_xvfb_fixed() { # TEST_DISPLAY given: reuse it if up, else start it
+  local i
+  dpy_up "$DPY" && return 0
   "$XVFB" "$DPY" -screen 0 640x480x24 >"$TMP/xvfb.log" 2>&1 &
   XVFB_PID=$!
   for i in $(seq 1 20); do dpy_up "$DPY" && break; sleep 0.5; done
   dpy_up "$DPY" || { echo "FATAL: Xvfb $DPY did not start" >&2; exit 1; }
-  PLAT=(env DISPLAY="$DPY")
+}
+if [ "$USE_XVFB" = 1 ]; then
+  if [ -n "$DPY" ]; then start_xvfb_fixed; else start_xvfb_free; fi
+  # Force xcb: the session's QT_QPA_PLATFORM (e.g. wayland) would otherwise
+  # be inherited and abort quickshell once WAYLAND_DISPLAY is unset.
+  PLAT=(env DISPLAY="$DPY" QT_QPA_PLATFORM=xcb)
 else
   PLAT=(env QT_QPA_PLATFORM=offscreen)
 fi
