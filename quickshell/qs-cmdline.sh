@@ -6,6 +6,8 @@
 #        qs-cmdline.sh send        read ONE line on stdin, run it in the pane
 #        qs-cmdline.sh interrupt   send C-c to the pane
 #        qs-cmdline.sh capture     print the pane (with SGR) + 500 lines of history
+#                                  (the dialog cuts out the last command's block
+#                                  by the init.nu marker lines: Common/OutBlock.js)
 #        qs-cmdline.sh toggle      open/close the dialog in the live quickshell
 #
 # TMUX CARVE-OUT — [[adr0043]]. [[adr0028]] bans `send-keys` for agent workers.

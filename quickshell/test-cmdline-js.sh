@@ -63,6 +63,7 @@ import QtQuick
 import "./Common"
 import "./Common/Sgr.js" as Sgr
 import "./Common/ShellLine.js" as ShellLine
+import "./Common/OutBlock.js" as OutBlock
 
 ShellRoot {
   function emit(name, payload) { console.log("CASE " + name + " " + payload) }
@@ -147,9 +148,32 @@ ShellRoot {
   }
   // ---------- END ShellLine.js ----------
 
+  // ---------- BEGIN OutBlock.js (dotfiles-nb9s.11) ----------
+  function emit_outblock() {
+    var M = "\uf8ff", E = "\u001b"
+    function b(id) { return M + "QSB " + id + "\n" }
+    function e(code) { return M + "QSE " + code + "\n" }
+    emit("ob-no-markers",     j(OutBlock.extract("a\nb")))
+    emit("ob-empty-raw",      j(OutBlock.extract("")))
+    emit("ob-finished",       j(OutBlock.extract("> echo hi\n" + b(111) + "hi\n" + e(0) + "> ")))
+    emit("ob-running",        j(OutBlock.extract("> seq\n" + b(112) + "1\n2\n")))
+    emit("ob-last-block-wins", j(OutBlock.extract("> a\n" + b(1) + "one\n" + e(0) + "> b\n" + b(2) + "two\n" + e(0) + "> ")))
+    emit("ob-running-after-old", j(OutBlock.extract(b(1) + "old\n" + e(0) + "> x\n" + b(2) + "live\n")))
+    emit("ob-exit-nonzero",   j(OutBlock.extract(b(3) + "boom\n" + e(127) + "> ")))
+    emit("ob-empty-body",     j(OutBlock.extract(b(4) + e(1) + "> ")))
+    emit("ob-marker-partial", j(OutBlock.extract("> x\n" + M + "QSB 7")))
+    emit("ob-no-newline-output", j(OutBlock.extract(b(8) + "abc" + M + "QSE 0\n> ")))
+    emit("ob-sgr-prefix",     j(OutBlock.extract(E + "[0m" + b(9) + E + "[31mred" + E + "[0m\n" + E + "[0m" + e(0))))
+    emit("ob-trim-trailing",  j(OutBlock.extract(b(10) + "x  \n\n\n" + e(0))))
+    emit("ob-keeps-leading-blank", j(OutBlock.extract(b(11) + "\nx\n" + e(0))))
+    emit("ob-qse-partial",    j(OutBlock.extract(b(12) + "x\n" + M + "QSE")))
+  }
+  // ---------- END OutBlock.js ----------
+
   Component.onCompleted: {
     emit_sgr()
     emit_shellline()
+    emit_outblock()
     emit("DONE", "1")
     quitTimer.start()
   }
@@ -285,8 +309,31 @@ check_shellline() {
 }
 # ---------- END ShellLine.js ----------
 
+# ---------- BEGIN OutBlock.js (dotfiles-nb9s.11) ----------
+check_outblock() {
+  scenario "OutBlock.extract — last command's output only"
+  assert_case "ob-no-markers"   '{"mode":"raw","id":"","body":"a\nb","running":false,"exit":null}'
+  assert_case "ob-empty-raw"    '{"mode":"raw","id":"","body":"","running":false,"exit":null}'
+  local EXP_FIN='{"mode":"block","id":"111","body":"hi","running":false,"exit":0}'
+  [ "$SELFTEST" = "1" ] && EXP_FIN='{"mode":"block","id":"111","body":"> echo hi\nhi","running":false,"exit":0}'  # self-test: wrong -> FAIL
+  assert_case "ob-finished"     "$EXP_FIN"
+  assert_case "ob-running"      '{"mode":"block","id":"112","body":"1\n2","running":true,"exit":null}'
+  assert_case "ob-last-block-wins" '{"mode":"block","id":"2","body":"two","running":false,"exit":0}'
+  assert_case "ob-running-after-old" '{"mode":"block","id":"2","body":"live","running":true,"exit":null}'
+  assert_case "ob-exit-nonzero" '{"mode":"block","id":"3","body":"boom","running":false,"exit":127}'
+  assert_case "ob-empty-body"   '{"mode":"block","id":"4","body":"","running":false,"exit":1}'
+  assert_case "ob-marker-partial" '{"mode":"block","id":"7","body":"","running":true,"exit":null}'
+  assert_case "ob-no-newline-output" '{"mode":"block","id":"8","body":"abc","running":false,"exit":0}'
+  assert_case "ob-sgr-prefix"   '{"mode":"block","id":"9","body":"\u001b[31mred","running":false,"exit":0}'
+  assert_case "ob-trim-trailing" '{"mode":"block","id":"10","body":"x","running":false,"exit":0}'
+  assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"11","body":"\nx","running":false,"exit":0}'
+  assert_case "ob-qse-partial"  '{"mode":"block","id":"12","body":"x","running":true,"exit":null}'
+}
+# ---------- END OutBlock.js ----------
+
 check_sgr
 check_shellline
+check_outblock
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

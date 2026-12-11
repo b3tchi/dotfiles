@@ -153,6 +153,8 @@ ShellRoot {
     function out(): string { return dlg.outputHtml }
     function inp(): string { return dlg.inputText }
     function shown(): string { return dlg.shown ? "1" : "0" }
+    function status(): string { return dlg.statusText }
+    function running(): string { return dlg.blockRunning ? "1" : "0" }
   }
 }
 QML
@@ -258,6 +260,73 @@ _n=$(wc -l < "$_hf" | tr -d ' ')
 if [ "$_n" = 500 ] && grep -qxF 'zzqq' "$_hf" && ! grep -qxF 'seed1' "$_hf" && grep -qxF 'sleep 30' "$_hf"; then
   ok history-persisted-cap500
 else fail history-persisted-cap500 "lines=$_n"; fi
+
+# ---- last-command output only (dotfiles-nb9s.11) ----
+# Real nushell (no user config) + init.nu markers; session created up front so
+# the dialog finds it. Dialog is reopened to run the capture timer again.
+if command -v nu >/dev/null 2>&1; then
+  tm kill-session -t cmdline >/dev/null 2>&1
+  QS_CMDLINE_SHELL="nu --no-config-file -e 'source $HERE/cmdline/init.nu'" sh "$CMD" session
+  qipc call cmdline toggle >/dev/null
+  _w=; _i=0; while [ $_i -lt 30 ]; do _w="$(winid)"; [ -n "$_w" ] && break; sleep 0.2; _i=$((_i+1)); done
+  [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
+  _t=0; while [ $_t -lt 150 ]; do sh "$CMD" capture 2>/dev/null | grep -qF "❯" && break; sleep 0.1; _t=$((_t+1)); done
+  sleep 0.5
+  MK="$(printf '\357\243\277')"   # U+F8FF marker char
+
+  # only-last-output: two commands, the area shows the second command's output only
+  typ 'print first-aaa'; key Return; wait_out first-aaa 4
+  typ 'print second-bbb'; key Return
+  _o=; wait_out second-bbb 4 && _o="$(qipc call cmdlinetest out)"
+  EXP_FIRST=absent; [ "$SELFTEST" = 1 ] && EXP_FIRST=present
+  _f=absent; case "$_o" in *first-aaa*) _f=present ;; esac
+  if [ -n "$_o" ] && [ "$_f" = "$EXP_FIRST" ]; then ok only-last-output
+  else fail only-last-output "out=[$_o]"; fi
+
+  # no-prompt-lines: no prompt indicator, no echoed command, no marker text
+  _bad=
+  case "$_o" in *"❯"*|*"&gt; "*|*print*|*QSB*|*QSE*|*"$MK"*) _bad=1 ;; esac
+  if [ -n "$_o" ] && [ -z "$_bad" ]; then ok no-prompt-lines; else fail no-prompt-lines "out=[$_o]"; fi
+
+  # streaming-live: partial output visible while the command runs
+  typ 'for i in 1..4 { print $"tick-($i)"; sleep 1sec }'; key Return
+  _live=; wait_out tick-1 3 && { _o="$(qipc call cmdlinetest out)"; case "$_o" in *tick-4*) ;; *) [ "$(qipc call cmdlinetest running)" = 1 ] && _live=1 ;; esac; }
+  if [ -n "$_live" ] && wait_out tick-4 6; then ok streaming-live
+  else fail streaming-live "live=$_live out=[$(qipc call cmdlinetest out)]"; fi
+  sleep 0.5
+
+  # empty-output-exit-code: `false` -> status "exit 1", area empty
+  typ '^false'; key Return
+  _t=0; _st=; while [ $_t -lt 40 ]; do _st="$(qipc call cmdlinetest status)"; case "$_st" in *"exit 1"*) break ;; esac; sleep 0.1; _t=$((_t+1)); done
+  _o="$(qipc call cmdlinetest out)"
+  if [ "$_o" = "" ] && case "$_st" in *"exit 1"*) true ;; *) false ;; esac; then ok empty-output-exit-code
+  else fail empty-output-exit-code "status=[$_st] out=[$_o]"; fi
+
+  # zero-exit-clears-status: next successful command drops the exit text
+  typ 'print fine-ccc'; key Return
+  wait_out fine-ccc 4; sleep 0.3
+  if [ "$(qipc call cmdlinetest status)" = "" ]; then ok exit-status-cleared
+  else fail exit-status-cleared "status=[$(qipc call cmdlinetest status)]"; fi
+
+  # stale-cleared-on-submit: old output gone <300 ms after Enter, new not there yet
+  typ 'print old-eee'; key Return; wait_out old-eee 4
+  typ 'sleep 3sec; print new-fff'; dx key Return; sleep 0.3
+  _o="$(qipc call cmdlinetest out)"
+  _st=ok; case "$_o" in *old-eee*) _st=stale ;; esac
+  if [ "$_st" = ok ]; then ok stale-cleared-on-submit; else fail stale-cleared-on-submit "out=[$_o]"; fi
+  wait_out new-fff 6 && ok result-after-delay || fail result-after-delay "new-fff never appeared"
+
+  # interrupt-ends-block: Ctrl+C mid-command, block no longer running, next command works
+  typ 'sleep 30sec'; key Return; sleep 0.8
+  _r1="$(qipc call cmdlinetest running)"
+  key ctrl+c; sleep 0.8
+  _r2="$(qipc call cmdlinetest running)"
+  typ 'print after-ggg'; key Return
+  if [ "$_r1" = 1 ] && [ "$_r2" = 0 ] && wait_out after-ggg 4; then ok interrupt-ends-block
+  else fail interrupt-ends-block "running before=$_r1 after=$_r2"; fi
+else
+  printf 'skip last-output cases (no nu)\n'
+fi
 fi # boot
 fi # display
 fi # tools

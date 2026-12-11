@@ -16,6 +16,12 @@
 // reaches qs-cmdline.sh on STDIN only, never a shell string. The input line
 // is never logged.
 //
+// Output area: ONLY the last command's output. init.nu makes the pane's
+// nushell print begin/end marker lines; Common/OutBlock.js cuts the capture
+// between them (live tail while the command runs). No markers at all (init.nu
+// not loaded, a TUI program) = the raw pane. On submit the old output is
+// cleared at once and stays blank until the new block's begin marker shows.
+//
 // Polling: `qs-cmdline.sh capture` every 150 ms ONLY while the window is
 // visible; the Timer is stopped on hide (no polling while hidden).
 //
@@ -37,6 +43,7 @@ import QtQuick
 import QtQuick.Window
 import "Common"
 import "Common/Sgr.js" as Sgr
+import "Common/OutBlock.js" as OutBlock
 
 Scope {
     id: root
@@ -57,11 +64,16 @@ Scope {
     // task .9 read-outs (never the secret): masked mode, prompt, error line
     readonly property bool masked: combo.masked
     readonly property string placeholderText: combo.placeholder
-    readonly property string statusText: root.status !== "" ? root.status : root._askErr
+    readonly property string statusText:
+        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : root._exitText)
+    property string _exitText: ""      // "exit N" of the last finished command, N != 0
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
     property string _lastSent: ""      // last line sent (shown in the prompt)
 
+    property bool blockRunning: false  // the shown block has no end marker yet
+    property string _blockId: ""       // id of the block shown ("" = raw pane / none)
+    property string _staleId: ""       // block id that was current at submit; hidden
     property string _outputHtml: ""
     property string _lastRaw: ""
 
@@ -189,7 +201,20 @@ Scope {
         var raw = text.replace(/\s+$/, "")      // drop the blank pane tail
         if (raw === root._lastRaw) return
         root._lastRaw = raw
-        root._outputHtml = Sgr.toHtml(raw, DialogTheme.ansi)
+        var r = OutBlock.extract(raw)
+        if (r.mode === "block") {
+            if (r.id === root._staleId) return      // still the pre-submit command
+            root._staleId = ""
+            root._blockId = r.id
+            root.blockRunning = r.running
+            root._exitText = (!r.running && r.exit !== null && r.exit !== 0) ? "exit " + r.exit : ""
+            root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
+        } else {
+            root._blockId = ""
+            root.blockRunning = false
+            root._exitText = ""
+            root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
+        }
     }
 
     Timer {
@@ -253,6 +278,13 @@ Scope {
         root._askErr = ""
         root._pushHistory(text)
         root._lastSent = text
+        if (text !== "") {          // an empty line runs nothing: keep the output
+            root._staleId = root._blockId
+            root._lastRaw = ""
+            root._outputHtml = ""
+            root._exitText = ""
+            root.blockRunning = false
+        }
         sendComp.createObject(root, { line: text })
         root._histPos = -1
         combo.setText("")
