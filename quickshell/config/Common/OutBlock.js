@@ -6,7 +6,10 @@
 // cmdline/init.nu makes the pane's nushell print two marker lines around every
 // command (pre_execution / pre_prompt hooks):
 //     <MARK>QSB <id>        before the command's output   (id: unix ns)
-//     <MARK>QSE <exit>      after it, before the next prompt
+//     <MARK>QSE <id> <exit> after it, before the next prompt (same id as QSB)
+// A block closes only at the QSE with its own id; other QSE lines in the
+// output (spoofs) are text. A capture with no id-bearing QSE (old session)
+// accepts the legacy id-less "QSE <exit>".
 // MARK is U+F8FF (private use): tmux capture-pane strips control characters
 // such as \u001e, but keeps this one. extract() cuts the capture down to the
 // text between the LAST QSB line and the QSE that follows it (or the end of
@@ -24,6 +27,7 @@
 var MARK = ""
 var BEGIN = MARK + "QSB "
 var END = MARK + "QSE "
+var HAS_ID = new RegExp(END + "\\d+ -?\\d")
 
 // trailing whitespace and bare SGR sequences carry no content
 var TAIL = /(?:\s|\u001b\[[0-9;:]*m)+$/
@@ -42,20 +46,31 @@ function extract(text) {
         return { mode: "block", id: text.slice(idStart).trim(), body: "", running: true, exit: null }
     var id = text.slice(idStart, nl).trim()
     var start = nl + 1
-    var e = text.indexOf(END, start)
-    var body, running, exit = null
-    if (e >= 0) {
-        body = text.slice(start, e)
-        running = false
-        var m = /^-?\d+/.exec(text.slice(e + END.length))
-        exit = m ? parseInt(m[0], 10) : null
-        if (exit === null) running = true     // "QSE " cut off mid-write
-    } else {
-        body = text.slice(start)
-        running = true
+    // A block ends only at the QSE carrying its own id (QSE <id> <exit>).
+    // Any other QSE inside the output (forged by the program, or another
+    // id) is plain text. Legacy session (init.nu without ids): no
+    // id-bearing QSE anywhere in the capture -> id-less "QSE <exit>" ends it.
+    var legacy = !HAS_ID.test(text)
+    var body, running = true, exit = null
+    var from = start
+    var endAt = -1
+    for (;;) {
+        var e = text.indexOf(END, from)
+        if (e < 0) break
+        var tail = text.slice(e + END.length)
+        var m = /^(\d+) (-?\d+)/.exec(tail)
+        if (m) {
+            if (m[1] === id) { endAt = e; running = false; exit = parseInt(m[2], 10); break }
+        } else if (legacy) {
+            var l = /^-?\d+/.exec(tail)
+            if (l) { endAt = e; running = false; exit = parseInt(l[0], 10); break }
+        }
+        from = e + END.length
     }
+    body = endAt >= 0 ? text.slice(start, endAt) : text.slice(start)
     // a half-written marker at the very end is not output
     var p = body.lastIndexOf(MARK)
     if (p >= 0 && body.indexOf("\n", p) < 0) body = body.slice(0, p)
+    body = body.split(MARK).join("")      // forged / foreign markers: plain text
     return { mode: "block", id: id, body: body.replace(TAIL, ""), running: running, exit: exit }
 }

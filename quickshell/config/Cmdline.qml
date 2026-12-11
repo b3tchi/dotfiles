@@ -279,11 +279,14 @@ Scope {
         root._pushHistory(text)
         root._lastSent = text
         if (text !== "") {          // an empty line runs nothing: keep the output
-            root._staleId = root._blockId
-            root._lastRaw = ""
-            root._outputHtml = ""
-            root._exitText = ""
-            root.blockRunning = false
+            // Only a FINISHED block goes stale. A reply to a running command
+            // (nu `input`, rm -i) must keep that command's output visible.
+            if (!root.blockRunning) {
+                root._staleId = root._blockId
+                root._lastRaw = ""
+                root._outputHtml = ""
+                root._exitText = ""
+            }
         }
         sendComp.createObject(root, { line: text })
         root._histPos = -1

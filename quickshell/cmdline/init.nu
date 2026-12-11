@@ -14,19 +14,23 @@ alias sudo = ^sudo -A
 # line before a command's output and one after it; Common/OutBlock.js cuts the
 # tmux capture between them. U+F8FF (private use) is the marker prefix: tmux
 # capture-pane strips control chars (\u{1e} does not survive), but keeps this.
-#   <U+F8FF>QSB <unix-ns>   pre_execution: after the typed line is echoed, before output
-#   <U+F8FF>QSE <exit>      pre_prompt: command finished (also after Ctrl+C)
+#   <U+F8FF>QSB <id>        pre_execution: after the typed line is echoed, before output
+#                           (id = unix ns; also kept in $env.QS_BLOCK)
+#   <U+F8FF>QSE <id> <exit> pre_prompt: command finished (also after Ctrl+C); id is the
+#                           last QSB's, so a program printing a fake QSE line cannot
+#                           end the block (OutBlock.js pairs by id). "0" before any command.
 # `tmux attach -t cmdline` shows the marker lines as a stray glyph + text;
 # that is accepted.
 let qs_mark = (char -u f8ff)
 $env.QS_MARK = $qs_mark
+$env.QS_BLOCK = "0"
 $env.config.hooks.pre_execution = (
     ($env.config.hooks.pre_execution? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
-    | append {|| print $"($env.QS_MARK)QSB (date now | into int)" }
+    | append {|| $env.QS_BLOCK = (date now | into int | into string); print $"($env.QS_MARK)QSB ($env.QS_BLOCK)" }
 )
 $env.config.hooks.pre_prompt = (
     ($env.config.hooks.pre_prompt? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
-    | append {|| print $"($env.QS_MARK)QSE ($env.LAST_EXIT_CODE)" }
+    | append {|| print $"($env.QS_MARK)QSE ($env.QS_BLOCK) ($env.LAST_EXIT_CODE)" }
 )
 
 # Minimal one-line prompt: the dialog never shows it, `tmux attach` stays tidy
