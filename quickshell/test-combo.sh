@@ -315,6 +315,10 @@ ShellRoot {
   property int comboMin: 0
   property bool comboAlt: false
   property string comboFilterMode: "fuzzy"
+  // sp049 T2 widening knobs (defaults = today's behaviour)
+  property bool comboSubmit: false
+  property var comboKeyFilter: null
+  property bool comboMasked: false
 
   // Fixture A — every name is "<prefix>-item" where the prefix contains NONE of
   // the pattern letters i/t/e/m, so a "item" filter matches all four with an
@@ -371,6 +375,9 @@ ShellRoot {
       host.comboMin = 0
       host.comboAlt = false
       host.comboFilterMode = "fuzzy"
+      host.comboSubmit = false
+      host.comboKeyFilter = null
+      host.comboMasked = false
 
       if (name === "not-a-position" || name === "esc-no-write"
           || name === "reopen") {
@@ -385,6 +392,30 @@ ShellRoot {
         host.comboModel = host.rowsFruit(); host.comboAlt = true
       } else if (name === "alt-gate-off") {
         host.comboModel = host.rowsFruit(); host.comboAlt = false
+      } else if (name === "submit-empty-list") {
+        host.comboModel = []; host.comboSubmit = true
+      } else if (name === "submit-not-confirm") {
+        host.comboModel = host.rowsFruit(); host.comboSubmit = true
+      } else if (name === "tab-complete-selected") {
+        host.comboModel = host.rowsFruit(); host.comboSubmit = true
+        host.comboAlt = true
+      } else if (name === "tab-empty-noop") {
+        host.comboModel = []; host.comboSubmit = true
+      } else if (name === "tab-default-mode") {
+        host.comboModel = host.rowsFruit()
+      } else if (name === "keyfilter-swallows-up") {
+        host.comboModel = host.rowsFruit()
+        host.comboKeyFilter = function(ev) { return ev.key === Qt.Key_Up }
+      } else if (name === "keyfilter-throws-falls-through") {
+        host.comboModel = host.rowsFruit()
+        host.comboKeyFilter = function(ev) { throw new Error("boom") }
+      } else if (name === "settext-cursor-end") {
+        host.comboModel = host.rowsFruit(); host.comboSubmit = true
+        host.comboFilterMode = "external"
+      } else if (name === "masked-echo") {
+        host.comboModel = []; host.comboSubmit = true; host.comboMasked = true
+      } else if (name === "masked-toggle") {
+        host.comboModel = []; host.comboSubmit = true
       } else if (name === "height-launcher") {         // input + cap 8, n=10
         host.comboModel = host.rowsN(10)
         host.comboInput = true; host.comboMax = 8; host.comboMin = 0
@@ -404,6 +435,14 @@ ShellRoot {
       Qt.callLater(function(){ combo.forceFocus() })
     }
     function hide(): void { host.winVisible = false }
+    function settext(t: string): void { combo.setText(t) }
+    function setmasked(b: bool): void { host.comboMasked = b }
+    function probe(): void {
+      host.logLine("probe text=" + combo.search + " cursor=" + combo.cursorPosition
+        + " index=" + combo.index + " dlen=" + combo.displayText.length
+        + " dsame=" + (combo.displayText === combo.search)
+        + " ph=" + combo.placeholderVisible)
+    }
   }
 
   Window {
@@ -424,6 +463,9 @@ ShellRoot {
       maxVisibleRows: host.comboMax
       minVisibleRows: host.comboMin
       altConfirmEnabled: host.comboAlt
+      submitMode: host.comboSubmit
+      keyFilter: host.comboKeyFilter
+      masked: host.comboMasked
       placeholder: "type"
       emptyText: "no matches"
       delegate: Component {
@@ -445,6 +487,8 @@ ShellRoot {
       }
       onConfirm: (row) => host.logLine("confirm " + row.row)
       onConfirmAlt: (row) => host.logLine("alt " + row.row)
+      onSubmit: (text) => host.logLine("submit " + text)
+      onComplete: (row) => host.logLine("complete " + row.row)
       onCancel: () => host.cancelLine("cancel")
     }
   }
@@ -661,6 +705,96 @@ fi
 if open_scen height-unbounded; then    # input + unbounded, n=10 -> 32 + 10*32 + 8 = 360
   assert_eq "unbounded (input, maxVisibleRows -1, n=10): no cap -> 360x480" \
     "360 480" "$(geom_hw "$WID")"
+fi
+
+# ============================================================================
+# PHASE 2 — sp049 Task 2: submitMode / keyFilter / setText / masked widening
+# ============================================================================
+
+# Enter must emit submit(text) even with NO rows; a mutant gating Enter on
+# rows (today's confirmCurrent) logs nothing.
+scenario "submit-empty-list: submitMode + empty list + Enter -> submit <raw text>"
+clearlog
+if open_scen submit-empty-list; then
+  typ "zzz"; key Return; sleep 0.3
+  assert_eq "submit carries the raw typed text with no rows" "submit zzz" "$(logtxt)"
+fi
+scenario "submit-empty-text: Enter on empty text emits submit with empty text"
+clearlog
+if open_scen submit-empty-list; then
+  key Return; sleep 0.3
+  assert_eq "empty text still submits (caller ignores)" "submit " "$(logtxt)"
+fi
+
+scenario "submit-not-confirm: rows present, Enter -> submit, never confirm"
+clearlog
+if open_scen submit-not-confirm; then
+  typ "ap"; key Return; sleep 0.3
+  assert_eq "only a submit line; no confirm line" "submit ap" "$(logtxt)"
+fi
+
+scenario "tab-complete-selected: Tab emits complete(selected row), Enter-alt gate unaffected"
+clearlog
+if open_scen tab-complete-selected; then
+  key Down; key Tab; sleep 0.3
+  assert_eq "Tab completes row index 1 (apricot 000020.clip)" "complete 000020.clip" "$(logtxt)"
+fi
+scenario "tab-empty-noop: Tab with no rows emits nothing"
+clearlog
+if open_scen tab-empty-noop; then
+  key Tab; sleep 0.3
+  assert_eq "no complete on an empty list" "" "$(logtxt)"
+fi
+scenario "tab-default-mode: without submitMode Tab emits nothing (default unchanged)"
+clearlog
+if open_scen tab-default-mode; then
+  key Tab; sleep 0.3
+  assert_eq "no complete outside submitMode" "" "$(logtxt)"
+fi
+
+scenario "keyfilter-swallows-up: keyFilter true stops Combo's own handling"
+clearlog
+if open_scen keyfilter-swallows-up; then
+  key Down; key Up; key Return; sleep 0.3
+  assert_eq "Up swallowed: index stays 1 -> apricot 000020.clip (unfiltered Up would give 000010)" \
+    "confirm 000020.clip" "$(logtxt)"
+fi
+scenario "keyfilter-throws-falls-through: a throwing keyFilter is contained, default handling runs"
+clearlog
+if open_scen keyfilter-throws-falls-through; then
+  key Down; key Up; key Return; sleep 0.3
+  assert_eq "throwing filter -> Up handled by default -> apple 000010.clip" \
+    "confirm 000010.clip" "$(logtxt)"
+fi
+
+scenario "settext-cursor-end: setText sets text, cursor to end, index to 0"
+clearlog
+if open_scen settext-cursor-end; then
+  key Down; key Down                      # external mode: 4 rows, index 2
+  ipc call combo settext "hello" >/dev/null; sleep 0.3
+  ipc call combo probe >/dev/null; sleep 0.3
+  assert_eq "text=hello cursor=5 index=0" \
+    "probe text=hello cursor=5 index=0 dlen=5 dsame=true ph=false" "$(logtxt)"
+fi
+
+scenario "masked-echo: Password echo, plain text value, placeholder while empty"
+clearlog
+if open_scen masked-echo; then
+  ipc call combo probe >/dev/null; sleep 0.3
+  typ "abc"
+  ipc call combo probe >/dev/null; sleep 0.3
+  assert_eq "empty: placeholder visible; typed: text plain, display masked (same length, differs)" \
+    "probe text= cursor=0 index=0 dlen=0 dsame=true ph=true;probe text=abc cursor=3 index=0 dlen=3 dsame=false ph=false" \
+    "$(logtxt)"
+fi
+scenario "masked-toggle: switching to masked clears existing text"
+clearlog
+if open_scen masked-toggle; then
+  typ "abc"
+  ipc call combo setmasked true >/dev/null; sleep 0.3
+  ipc call combo probe >/dev/null; sleep 0.3
+  assert_eq "text cleared on switch to masked" \
+    "probe text= cursor=0 index=0 dlen=0 dsame=true ph=true" "$(logtxt)"
 fi
 
 hidewin; gone_on

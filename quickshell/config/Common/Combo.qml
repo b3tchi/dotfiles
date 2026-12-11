@@ -26,6 +26,10 @@ Item {
     signal confirm(var row)
     signal confirmAlt(var row)
     signal cancel()
+    // sp049 submitMode signals: submit(text) is the raw input text, complete(row)
+    // the selected row object. Never emitted unless submitMode is true.
+    signal submit(string text)
+    signal complete(var row)
 
     // ── knobs (defaults reproduce the four existing dialogs) ────────────────
     // textOf: row -> display string used for fuzzy scoring (default row.name).
@@ -45,10 +49,26 @@ Item {
     // altConfirmEnabled true: Shift+Enter fires confirmAlt(row). false:
     // Shift+Enter behaves as a plain Enter (fires confirm(row)).
     property bool altConfirmEnabled: false
+    // submitMode (sp049 / ft021): Enter emits submit(text) with the raw input
+    // even when `filtered` is empty, Tab emits complete(row) for the selected
+    // row (no-op when empty); confirm/confirmAlt are never emitted.
+    property bool submitMode: false
+    // keyFilter: function(event) -> bool, called first in _onKey. true = the
+    // event is accepted and Combo's own handling is skipped. A throwing filter
+    // is contained and falls through to the default handling.
+    property var keyFilter: null
+    // masked: TextInput.Password echo. Switching it on clears existing text so
+    // already-typed plain text is never left behind a mask change.
+    property bool masked: false
+    onMaskedChanged: if (masked) input.text = ""
 
     // ── selection state ─────────────────────────────────────────────────────
     property int index: 0
     readonly property alias search: input.text
+    readonly property alias cursorPosition: input.cursorPosition
+    // what the TextInput renders (bullets when masked); `search` stays plain
+    readonly property alias displayText: input.displayText
+    readonly property bool placeholderVisible: placeholderLabel.visible
 
     // filtered: readonly, internal shape [{ row, matchIndices }] in display
     // order. fuzzy mode scores + sorts via Fuzzy; external mode wraps the
@@ -146,6 +166,12 @@ Item {
         if (index >= 0 && index < filtered.length)
             root.confirmAlt(filtered[index].row)
     }
+    // Replace the input text, cursor to the end, selection back to the top row.
+    function setText(t) {
+        input.text = t
+        input.cursorPosition = input.text.length
+        index = 0
+    }
     // Reset transient state (search text + selection) and focus the control.
     // Doubles as the reopen reset so a rapid close/reopen shows no stale filter
     // or index (sp017 T2 edge). Callers wanting a preselect (switcher MRU) call
@@ -162,11 +188,25 @@ Item {
     // (so keys still work when inputVisible is false). Printable chars are left
     // unaccepted so they fall through to the TextInput as typed text.
     function _onKey(event) {
+        if (root.keyFilter) {
+            var handled = false
+            try { handled = root.keyFilter(event) } catch (err) {
+                console.warn("Combo.keyFilter threw: " + err)
+            }
+            if (handled) { event.accepted = true; return }
+        }
+        if (root.submitMode && event.key === Qt.Key_Tab) {
+            if (index >= 0 && index < filtered.length)
+                root.complete(filtered[index].row)
+            event.accepted = true; return
+        }
         if (event.key === Qt.Key_Escape) {
             root.cancel(); event.accepted = true; return
         }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if ((event.modifiers & Qt.ShiftModifier) && root.altConfirmEnabled)
+            if (root.submitMode)
+                root.submit(input.text)
+            else if ((event.modifiers & Qt.ShiftModifier) && root.altConfirmEnabled)
                 root._confirmAltCurrent()
             else
                 root.confirmCurrent()
@@ -209,11 +249,13 @@ Item {
                     font.pixelSize: DialogTheme.fontSize
                     clip: true
                     renderType: Text.NativeRendering
+                    echoMode: root.masked ? TextInput.Password : TextInput.Normal
 
                     Keys.onPressed: event => root._onKey(event)
                 }
 
                 Text {
+                    id: placeholderLabel
                     anchors.fill: input
                     verticalAlignment: Text.AlignVCenter
                     text: root.placeholder
