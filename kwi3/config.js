@@ -166,7 +166,7 @@ if (kwi3.host === 'win32') {
 // sample).
 // =====================================================================
 
-kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif)$/ }, w => {
+kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif|cmdline)$/ }, w => {
     w.float();
     w.noFrame();
     w.moveTo(kwi3.grid.center(w));

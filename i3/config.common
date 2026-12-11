@@ -304,6 +304,7 @@ for_window [all] title_format "%title"
 for_window [all] border normal 4
 
 for_window [title="qs-launcher"] floating enable, border none, move position center
+for_window [title="^qs-cmdline$"] floating enable, border none, move position center
 for_window [title="qs-switcher"] floating enable, border none, move position center
 for_window [title="qs-projects"] floating enable, border none, move position center
 for_window [title="qs-clip"] floating enable, border none, move position center

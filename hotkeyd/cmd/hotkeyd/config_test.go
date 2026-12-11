@@ -346,6 +346,8 @@ var postPythonBinds = map[string]string{
 	// a tablet/phone reaches the layer from its side buttons.
 	"XF86AudioRaiseVolume": "controls layer entry (hwctl select volume first)",
 	"XF86AudioLowerVolume": "controls layer entry (hwctl select volume first)",
+	// sp049 / ft011: the carapace command dialog (quickshell Cmdline.qml).
+	"$mod+x": "command dialog toggle (qs-cmdline.sh)",
 }
 
 // postPythonLayerBinds: the same record for chords added to a LAYER's table
@@ -810,12 +812,14 @@ func TestRealTable_NoChordEntersAnExternalLayer(t *testing.T) {
 // 71 -> 73: XF86AudioRaiseVolume / XF86AudioLowerVolume enter the controls
 // layer (a second way in, from a tablet's side buttons).
 //
+// 73 -> 74: $mod+x toggles the carapace command dialog (sp049 T10).
+//
 // The count is the SHARED table's. A host build (`-tags phone`) may add
 // chords of its own through hostOverrides (the phone's $mod+f camera), so the
 // test adds hostAddedChords() to it rather than freezing one count per host.
 var daemonOwnedChordCount = map[string]int{
-	"Mod4": 73,
-	"Mod1": 73,
+	"Mod4": 74,
+	"Mod1": 74,
 }
 
 // hostAddedChords: how many chords this build's hostOverrides adds to the
@@ -1084,5 +1088,24 @@ func TestTrapLayerTable_MirrorsShellStage8(t *testing.T) {
 
 	if _, _, err := bind.Load(trapBinds, trapLayers, bind.DefaultMod); err == nil {
 		t.Error("Load() accepted a trap layer instead of refusing it")
+	}
+}
+
+// TestRealTable_CmdlineToggleBind: $mod+x toggles the carapace command dialog
+// (sp049 T10, adr0022 chords are compile-time declared) and nothing else
+// owns the chord.
+func TestRealTable_CmdlineToggleBind(t *testing.T) {
+	var n int
+	for _, b := range goldenDumpFromGoTable().Binds {
+		if b.Chord != "$mod+x" {
+			continue
+		}
+		n++
+		if len(b.Actions) != 1 || b.Actions[0] != "run:~/.dotfiles/quickshell/qs-cmdline.sh toggle" {
+			t.Errorf("$mod+x actions = %v, want run of qs-cmdline.sh toggle", b.Actions)
+		}
+	}
+	if n != 1 {
+		t.Errorf("$mod+x declared %d times, want exactly 1", n)
 	}
 }
