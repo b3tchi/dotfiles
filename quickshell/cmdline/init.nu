@@ -8,3 +8,32 @@
 $env.QS_CMDLINE = "1"
 $env.SUDO_ASKPASS = ($env.HOME | path join ".dotfiles" "quickshell" "cmdline" "qs-askpass.nu")
 alias sudo = ^sudo -A
+
+# ── output boundary markers (dotfiles-nb9s.11, sp049) ──
+# The dialog shows ONLY the last command's output. The hooks print one marker
+# line before a command's output and one after it; Common/OutBlock.js cuts the
+# tmux capture between them. U+F8FF (private use) is the marker prefix: tmux
+# capture-pane strips control chars (\u{1e} does not survive), but keeps this.
+#   <U+F8FF>QSB <unix-ns>   pre_execution: after the typed line is echoed, before output
+#   <U+F8FF>QSE <exit>      pre_prompt: command finished (also after Ctrl+C)
+# `tmux attach -t cmdline` shows the marker lines as a stray glyph + text;
+# that is accepted.
+let qs_mark = (char -u f8ff)
+$env.QS_MARK = $qs_mark
+$env.config.hooks.pre_execution = (
+    ($env.config.hooks.pre_execution? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
+    | append {|| print $"($env.QS_MARK)QSB (date now | into int)" }
+)
+$env.config.hooks.pre_prompt = (
+    ($env.config.hooks.pre_prompt? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
+    | append {|| print $"($env.QS_MARK)QSE ($env.LAST_EXIT_CODE)" }
+)
+
+# Minimal one-line prompt: the dialog never shows it, `tmux attach` stays tidy
+# (no starship, no right prompt).
+$env.PROMPT_COMMAND = {|| "" }
+$env.PROMPT_COMMAND_RIGHT = {|| "" }
+$env.PROMPT_INDICATOR = "❯ "
+$env.PROMPT_INDICATOR_VI_INSERT = "❯ "
+$env.PROMPT_INDICATOR_VI_NORMAL = "❮ "
+$env.PROMPT_MULTILINE_INDICATOR = "… "
