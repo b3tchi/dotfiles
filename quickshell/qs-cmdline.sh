@@ -1,0 +1,162 @@
+#!/bin/sh
+# qs-cmdline.sh — tmux backend of the carapace command dialog (sp049 task 6,
+# dotfiles-nb9s.6; [[ft021]] cmdline-dialog).
+#
+# usage: qs-cmdline.sh session     create the `cmdline` tmux session if absent
+#        qs-cmdline.sh send        read ONE line on stdin, run it in the pane
+#        qs-cmdline.sh interrupt   send C-c to the pane
+#        qs-cmdline.sh capture     print the pane (with SGR) + 500 lines of history
+#        qs-cmdline.sh toggle      open/close the dialog in the live quickshell
+#
+# TMUX CARVE-OUT — [[adr0043]]. [[adr0028]] bans `send-keys` for agent workers.
+# This script is the ONE place the carve-out applies: `send-keys -l`,
+# `send-keys C-c`, `capture-pane`, against the target `cmdline:0.0` on the
+# server named by QS_CMDLINE_TMUX, and nothing else. Never a %pane/@window id.
+#
+# QS_CMDLINE_TMUX  tmux socket args prepended to every tmux call (e.g.
+#                  `-Lqs-test-123`); unset = the user's default server. The
+#                  suites set it to a private socket. Word-split on purpose.
+#
+# sh, not nu: sources the sh library qs-session.sh and is a short shim on the
+# hot toggle path ([[adr0002]] rule 4). The pane itself runs nushell, which
+# sources cmdline/init.nu ([[adr0001]]).
+#
+# Test: quickshell/test-cmdline.sh (backend section; private tmux socket).
+set -u
+
+PROG="${0##*/}"
+SELF_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+SESSION=cmdline
+TARGET="$SESSION:0.0"
+IPC_TARGET=cmdline               # the IpcHandler target in Cmdline.qml
+INIT_NU="${QS_CMDLINE_INIT:-$SELF_DIR/cmdline/init.nu}"
+SHELL_CMD="${QS_CMDLINE_SHELL:-nu -e 'source $INIT_NU'}"
+
+die() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
+
+# shellcheck disable=SC2086  # QS_CMDLINE_TMUX is socket args, split on purpose
+tm() { tmux ${QS_CMDLINE_TMUX:-} "$@"; }
+
+need_tmux() { command -v tmux >/dev/null 2>&1 || die "tmux not found in PATH"; }
+
+# ---------------------------------------------------------------- session ---
+# Idempotent. Detached, fixed size so wrapping is stable whatever client
+# attaches. window-size manual keeps the size when `tmux attach` comes and goes.
+cmd_session() {
+  need_tmux
+  tm has-session -t "=$SESSION" 2>/dev/null && return 0
+  if ! tm new-session -d -s "$SESSION" -x 160 -y 48 "$SHELL_CMD" 2>/dev/null; then
+    # Lost a race with a concurrent creator? Then it exists and we are done.
+    tm has-session -t "=$SESSION" 2>/dev/null && return 0
+    die "cannot create tmux session '$SESSION'"
+  fi
+  tm set-option -t "$SESSION" history-limit 10000 >/dev/null 2>&1
+  tm set-option -w -t "$SESSION" window-size manual >/dev/null 2>&1
+  return 0
+}
+
+# ------------------------------------------------------------------- send ---
+# ONE line from stdin. -l = literal (no key-name parsing), `--` = a line that
+# starts with `-` is text, not a flag. An empty line sends Enter only.
+# Always (re)creates the session first: a killed session is recreated here.
+cmd_send() {
+  IFS= read -r _line || _line=""
+  cmd_session || exit 1
+  if [ -n "$_line" ]; then
+    tm send-keys -t "$TARGET" -l -- "$_line" || die "send-keys failed"
+  fi
+  tm send-keys -t "$TARGET" Enter || die "send-keys failed"
+}
+
+cmd_interrupt() {
+  need_tmux
+  tm send-keys -t "$TARGET" C-c 2>/dev/null || die "no '$SESSION' session"
+}
+
+cmd_capture() {
+  need_tmux
+  tm capture-pane -p -e -J -S -500 -t "$TARGET" 2>/dev/null || die "no '$SESSION' session"
+}
+
+# ----------------------------------------------------------------- toggle ---
+# Session resolution modelled on qs-clip.sh (dotfiles-03ym, dotfiles-sxg1):
+# derive the session from live quickshell instances that answer the `cmdline`
+# IPC target; the inherited DISPLAY only picks among them. Probes are bounded
+# and `quickshell ipc` clients are skipped.
+IPC_T="${QS_CMDLINE_IPC_TIMEOUT:-3}"
+case "$IPC_T" in '' | *[!0-9]*) die "QS_CMDLINE_IPC_TIMEOUT must be a number, got '$IPC_T'" ;; esac
+
+session_key_of() { # <pid> -> "VAR=value"
+  if _e="$({ tr '\0' '\n' < "/proc/$1/environ"; } 2>/dev/null)"; then
+    _v="$(printf '%s\n' "$_e" | sed -n 's/^DISPLAY=//p' | head -1)"
+    [ -n "$_v" ] && { printf 'DISPLAY=%s\n' "$_v"; return 0; }
+    _v="$(printf '%s\n' "$_e" | sed -n 's/^WAYLAND_DISPLAY=//p' | head -1)"
+    [ -n "$_v" ] && { printf 'WAYLAND_DISPLAY=%s\n' "$_v"; return 0; }
+    return 1
+  fi
+  # Non-dumpable instance (phone kwin_wayland): ask quickshell itself.
+  _v="$(quickshell list --all 2>/dev/null | awk -v pid="$1" '
+    /^Instance /                  { m = 0 }
+    $1 == "Process" && $3 == pid  { m = 1 }
+    m && /Display connection:/    { sub(/.*Display connection: /, ""); print; exit }
+  ')"
+  case "$_v" in
+    wayland/?*) printf 'WAYLAND_DISPLAY=%s\n' "${_v#wayland/}" ;;
+    ?*/?*)      printf 'DISPLAY=%s\n' "${_v#*/}" ;;
+    *)          return 1 ;;
+  esac
+}
+
+candidates() {
+  for _pid in $(pgrep -x quickshell 2>/dev/null); do
+    [ -r "/proc/$_pid/cmdline" ] || continue
+    _cmd="$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null)" || continue
+    case " $_cmd " in *' ipc '*) continue ;; esac
+    _key="$(session_key_of "$_pid")" || continue
+    timeout "$IPC_T" quickshell ipc --pid "$_pid" show 2>/dev/null \
+      | grep -qx "target $IPC_TARGET" || continue
+    printf '%s %s\n' "$_pid" "$_key"
+  done
+}
+
+cmd_toggle() {
+  command -v quickshell >/dev/null 2>&1 || die "quickshell not found in PATH"
+  _want="${QS_CMDLINE_DISPLAY:-}"
+  if [ -z "$_want" ]; then
+    if [ -n "${DISPLAY:-}" ]; then _want="DISPLAY=$DISPLAY"
+    elif [ -n "${WAYLAND_DISPLAY:-}" ]; then _want="WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
+    fi
+  fi
+  _found="$(candidates)"
+  [ -n "$_found" ] && _n="$(printf '%s\n' "$_found" | wc -l)" || _n=0
+  [ "$_n" -gt 0 ] || die "no quickshell instance exposing '$IPC_TARGET' — is the shell running?"
+  _pid=""
+  if [ -n "$_want" ]; then
+    # Canonical key: strip only a trailing .<digits> of an X display.
+    _pid="$(printf '%s\n' "$_found" | awk -v w="$_want" '
+      function skey(k) { if (k ~ /^DISPLAY=/) sub(/\.[0-9]+$/, "", k); return k }
+      BEGIN { w = skey(w) }
+      skey($2) == w { print $1; exit }
+    ')"
+  fi
+  if [ -z "$_pid" ]; then
+    if [ "$_n" -eq 1 ]; then
+      _pid="${_found%% *}"
+    else
+      die "'$_want' matches no running instance, and $_n sessions are live \
+($(printf '%s\n' "$_found" | awk '{print $2}' | tr '\n' ' ')) \
+— set QS_CMDLINE_DISPLAY to choose"
+    fi
+  fi
+  exec quickshell ipc --pid "$_pid" call "$IPC_TARGET" toggle
+}
+
+# ------------------------------------------------------------------- main ---
+case "${1:-toggle}" in
+  session)   cmd_session ;;
+  send)      cmd_send ;;
+  interrupt) cmd_interrupt ;;
+  capture)   cmd_capture ;;
+  toggle)    cmd_toggle ;;
+  *)         die "usage: $PROG [session|send|interrupt|capture|toggle]" ;;
+esac
