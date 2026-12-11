@@ -54,6 +54,13 @@ Scope {
     readonly property string outputHtml: _outputHtml
     readonly property string inputText: combo.search
     property string status: ""
+    // task .9 read-outs (never the secret): masked mode, prompt, error line
+    readonly property bool masked: combo.masked
+    readonly property string placeholderText: combo.placeholder
+    readonly property string statusText: root.status !== "" ? root.status : root._askErr
+    property string _askErr: ""        // survives capture ticks (they reset `status`)
+    property string _askFifo: ""       // FIFO of the pending askpass; "" = none
+    property string _lastSent: ""      // last line sent (shown in the prompt)
 
     property string _outputHtml: ""
     property string _lastRaw: ""
@@ -104,7 +111,7 @@ Scope {
 
     function _walkHistory(dir) {
         var n = root.history.length
-        if (n === 0) return
+        if (n === 0 || combo.masked) return
         if (dir < 0) {                       // Up: older
             if (_histPos === -1) _draft = combo.search
             _histPos = Math.min(n - 1, _histPos + 1)
@@ -228,27 +235,96 @@ Scope {
         if (!sessionProc.running) sessionProc.running = true
     }
 
-    function hide() { win.visible = false }
+    // hide while masked counts as Esc: sudo gets an empty answer (= failure).
+    function hide() {
+        win.visible = false
+        root._answer("")
+    }
 
     function toggle() { if (win.visible) hide(); else show() }
 
     function submitLine(text) {
-        // Seam for task .9 (masked askpass): a masked line is a secret and
-        // never goes to history or `send`.
-        if (!combo.masked) {
-            root._pushHistory(text)
-            sendComp.createObject(root, { line: text })
+        // A masked line is a secret: it goes to the askpass FIFO only, never
+        // to history, `send`, a log or a status line.
+        if (combo.masked) {
+            root._answer(text)
+            return
         }
+        root._askErr = ""
+        root._pushHistory(text)
+        root._lastSent = text
+        sendComp.createObject(root, { line: text })
         root._histPos = -1
         combo.setText("")
+    }
+
+    // ── askpass (sp049 task 9, [[ft022]]) ──
+    // The secret leaves this process only on the STDIN of a `cat` child:
+    // never an argv, env var, log line or file. The writer OPENS first, then
+    // checks that the open fd is a FIFO, then writes. A check-then-open
+    // (`[ -p "$1" ] && cat > "$1"`) races askpass's timeout `rm -f`: the path
+    // vanishes between check and open and `cat >` creates a regular file
+    // holding the secret. Opening first closes that window: a vanished path
+    // leaves at most an EMPTY regular file (askpass `rm -f`s its ask-<pid>
+    // before mkfifo; the writer does not delete it, since that rm could race
+    // a new FIFO of the same name), a regular file is refused untouched
+    // (O_APPEND, no truncation), and an IPC caller cannot aim the secret at
+    // any regular file. `timeout` bounds the open (no reader = it blocks).
+    Component {
+        id: secretComp
+        Process {
+            id: wp
+            property string secret: ""
+            property string fifo: ""
+            running: true
+            stdinEnabled: true
+            command: ["timeout", "3", "sh", "-c",
+                'exec 3>>"$1" || exit 1; [ -p /dev/fd/3 ] || exit 1; exec cat >&3',
+                "sh", wp.fifo]
+            onStarted: {
+                wp.write(wp.secret)
+                wp.secret = ""
+                wp.stdinEnabled = false        // close stdin = EOF to cat
+            }
+            onExited: (code, st) => {
+                wp.secret = ""
+                if (code !== 0) root._askErr = "password prompt expired (answer not delivered)"
+                wp.destroy()
+            }
+        }
+    }
+
+    // Deliver `text` to the pending askpass (if any), leave masked mode.
+    function _answer(text) {
+        if (root._askFifo === "") return
+        var fifo = root._askFifo
+        root._askFifo = ""
+        combo.masked = false
+        combo.placeholder = "command"
+        combo.setText("")
+        root._histPos = -1
+        secretComp.createObject(root, { fifo: fifo, secret: text })
+    }
+
+    function _askpass(prompt, fifo) {
+        root._askErr = ""
+        root._answer("")                 // a still-pending older request fails
+        if (!win.visible) root.show()
+        root._askFifo = fifo
+        combo.placeholder = prompt + " (" + root._lastSent + ")"
+        combo.masked = true              // clears any typed text
+        combo.forceFocus()
     }
 
     function _key(event) {
         var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         if (ctrl && event.key === Qt.Key_C) {
-            intProc.running = true
+            if (combo.masked) root._answer("")      // cancel the prompt only
+            else intProc.running = true
             return true
         }
+        // masked: no history, no completion keys; Combo types the secret.
+        if (combo.masked && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) return true
         // History walks when there is nothing to complete: empty input, no
         // rows, or a walk already in progress (a recalled line may itself
         // match completion rows; Up/Down must keep walking, not switch).
@@ -262,13 +338,14 @@ Scope {
     IpcHandler {
         target: "cmdline"
         function toggle(): void { root.toggle() }
-        // task .9 adds: function askpass(prompt: string, fifo: string): void
+        function askpass(prompt: string, fifo: string): void { root._askpass(prompt, fifo) }
     }
 
     CarapaceSource {
         id: carapace
-        line: combo.search
-        cursor: combo.cursorPosition
+        // masked text is a secret: completion sees nothing, spawns nothing
+        line: combo.masked ? "" : combo.search
+        cursor: combo.masked ? 0 : combo.cursorPosition
     }
 
     // ── window ──
@@ -277,7 +354,7 @@ Scope {
         visible: false
         title: "qs-cmdline"
         width: combo.implicitWidth
-        height: outputArea.height + combo.implicitHeight + (root.status === "" ? 0 : 26)
+        height: outputArea.height + combo.implicitHeight + (root.statusText === "" ? 0 : 26)
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: DialogTheme.bodyBg
 
@@ -318,14 +395,14 @@ Scope {
                 width: parent.width
                 height: 26
                 color: "#3B1F1F"
-                visible: root.status !== ""
+                visible: root.statusText !== ""
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: DialogTheme.textLeftMargin
                     anchors.right: parent.right
                     anchors.rightMargin: DialogTheme.textLeftMargin
-                    text: root.status
+                    text: root.statusText
                     elide: Text.ElideRight
                     color: "#E8A0A0"
                     font.family: DialogTheme.font
@@ -345,7 +422,7 @@ Scope {
                 submitMode: true
                 filterMode: "external"
                 // empty input offers nothing (else: every executable on PATH)
-                model: combo.search === "" ? [] : carapace.rows
+                model: (combo.masked || combo.search === "") ? [] : carapace.rows
                 placeholder: "command"
                 keyFilter: root._key
 
@@ -393,7 +470,7 @@ Scope {
 
                 onSubmit: text => root.submitLine(text)
                 onComplete: row => root._complete(row)
-                onCancel: () => root.hide()
+                onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
             }
         }
     }
