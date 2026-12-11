@@ -7,7 +7,8 @@
 # (newspaper/newspaper: sets NEWSPAPER_GOPASS, default "nextcloud", then runs
 # the checkout's launcher) on PATH, a .desktop entry in the app menu with
 # its icon (newspaper.svg, hicolor scalable) and
-# keys.json (key rebinds: action -> key, see the app's README) and
+# keys.json (key rebinds: action -> key, see the app's README),
+# config.json (settings, e.g. imageOpen: doubleClick | click | none) and
 # order.json (folder order, {"folders": [names]}) in ~/.config/newspaper.
 # The app rewrites order.json when folders are moved (zk / zj), through the
 # link into this repo: commit it to share the order between machines.
@@ -22,6 +23,7 @@ linux:
     newspaper.desktop: ~/.local/share/applications/newspaper.desktop
     newspaper.svg: ~/.local/share/icons/hicolor/scalable/apps/newspaper.svg
     keys.json: ~/.config/newspaper/keys.json
+    config.json: ~/.config/newspaper/config.json
     order.json: ~/.config/newspaper/order.json
   installs:
     depends:
