@@ -129,7 +129,7 @@ else
   PLAT=(env QT_QPA_PLATFORM=offscreen)
 fi
 
-timeout 40 env -u SWAYSOCK -u WAYLAND_DISPLAY "${PLAT[@]}" \
+timeout 40 env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY "${PLAT[@]}" \
   PATH="$BIN:$FAKE:$PATH" STUB_DIR="$STUB_DIR" \
   XDG_CONFIG_HOME="$CFG" XDG_RUNTIME_DIR="$RUN" XDG_CACHE_HOME="$CCH" \
   "$QUICKSHELL" -p "$CFG" >"$TMP/qs.out" 2>&1
