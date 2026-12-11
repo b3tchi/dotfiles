@@ -1,7 +1,6 @@
 # Git: global config (~/.gitconfig, difftastic diffs) and the global
 # ignore. gitconfig sets diff.external = difft, so `git diff` fails
-# without difftastic, and its [filter "lfs"] needs git-lfs:
-# installs.depends pulls both dots.
+# without difftastic: installs.depends pulls the difftastic dot.
 windows:
   links:
     gitconfig: ~/.gitconfig
@@ -10,7 +9,6 @@ windows:
   installs:
     depends:
       - difftastic
-      - git-lfs
     cmd: |
       echo "git: difftastic installed"
 
@@ -21,6 +19,5 @@ linux:
   installs:
     depends:
       - difftastic
-      - git-lfs
     cmd: |
       rotz link git --force
