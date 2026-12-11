@@ -68,7 +68,15 @@ ShellRoot {
     var P = DialogTheme.ansi
     var E = "\u001b"
     emit("sgr-palette-size", P.length)
-    emit("sgr-default-palette-matches-theme", j(Sgr.toHtml(E + "[31mx", undefined) === Sgr.toHtml(E + "[31mx", P)))
+    // all 16 entries: fallback copy == DialogTheme.ansi, and the fallback is
+    // what toHtml uses for every normal (30-37) and bright (90-97) fg code
+    var same = Sgr.DEFAULT_PALETTE.length === 16 && P.length === 16
+    for (var k = 0; k < 16; k++) {
+      if (Sgr.DEFAULT_PALETTE[k] !== P[k]) same = false
+      var code = k < 8 ? 30 + k : 90 + k - 8
+      if (Sgr.toHtml(E + "[" + code + "mx", undefined) !== Sgr.toHtml(E + "[" + code + "mx", P)) same = false
+    }
+    emit("sgr-default-palette-matches-theme", j(same))
     // escape-first: markup in the output is escaped INSIDE the red span
     emit("escape-before-color", j(Sgr.toHtml(E + "[31m<b>" + E + "[0m", P)))
     emit("escape-script", j(Sgr.toHtml("<script>alert(1)</script> & co", P)))
@@ -78,9 +86,24 @@ ShellRoot {
     emit("bright-and-bg", j(Sgr.toHtml(E + "[91;42mx", P)))
     emit("color256", j(Sgr.toHtml(E + "[38;5;196mr" + E + "[48;5;21mb" + E + "[38;5;244mg" + E + "[38;5;9mp", P)))
     emit("truecolor", j(Sgr.toHtml(E + "[38;2;1;2;255mt" + E + "[48;2;16;32;48mu", P)))
+    emit("truecolor-colon-colorspace", j(Sgr.toHtml(E + "[38:2::10:20:30mt" + E + "[48:2:0:16:32:48mu", P)))
+    emit("truecolor-colon-no-colorspace", j(Sgr.toHtml(E + "[38:2:10:20:30mt", P)))
+    emit("color256-colon", j(Sgr.toHtml(E + "[38:5:196mr" + E + "[1;48:5:21mb", P)))
     emit("strip-osc-title-bel", j(Sgr.toHtml(E + "]0;evil <b>\u0007after", P)))
     emit("strip-osc-title-st", j(Sgr.toHtml(E + "]2;t" + E + "\\after", P)))
     emit("strip-cursor-move", j(Sgr.toHtml("a" + E + "[2J" + E + "[10;5Hb" + E + "[?25lc" + E + "(Bd", P)))
+    // CSI with private-parameter bytes < = > ? (modifyOtherKeys, kitty
+    // keyboard protocol, DA2): removed whole, never leaves residue
+    emit("strip-private-csi-gt-m", j(Sgr.toHtml(E + "[>4;2mX", P)))
+    emit("strip-private-csi-lt-u", j(Sgr.toHtml(E + "[<uY", P)))
+    emit("strip-private-csi-gt-c", j(Sgr.toHtml(E + "[>0cZ", P)))
+    emit("strip-private-csi-eq-u", j(Sgr.toHtml(E + "[=1;1uW", P)))
+    emit("strip-private-csi-keeps-color", j(Sgr.toHtml(E + "[31ma" + E + "[>4;2mb" + E + "[<1uc", P)))
+    // `&` (0x26) is a legal intermediate byte; escape() turns it into &amp;
+    emit("strip-amp-intermediate", j(Sgr.toHtml(E + "[1&xY" + E + "&zW", P)))
+    emit("truncated-amp-intermediate", j(Sgr.toHtml("a" + E + "[1&", P) + "|" + Sgr.toHtml("b" + E + "&", P)))
+    emit("truncated-private-csi", j(Sgr.toHtml("a" + E + "[>", P)))
+    emit("truncated-private-csi-params", j(Sgr.toHtml("a" + E + "[<1;2", P)))
     emit("truncated-esc", j(Sgr.toHtml("line" + E, P)))
     emit("truncated-csi", j(Sgr.toHtml("line" + E + "[38;5;", P)))
     emit("truncated-osc", j(Sgr.toHtml("line" + E + "]0;tit", P)))
@@ -145,17 +168,29 @@ check_sgr() {
   assert_case "bright-and-bg"         '"<span style=\"color:#e8604c;background-color:#859900\">x</span>"'
   assert_case "color256"              '"<span style=\"color:#ff0000\">r</span><span style=\"color:#ff0000;background-color:#0000ff\">b</span><span style=\"color:#808080;background-color:#0000ff\">g</span><span style=\"color:#e8604c;background-color:#0000ff\">p</span>"'
   assert_case "truecolor"             '"<span style=\"color:#0102ff\">t</span><span style=\"color:#0102ff;background-color:#102030\">u</span>"'
+  assert_case "truecolor-colon-colorspace"    '"<span style=\"color:#0a141e\">t</span><span style=\"color:#0a141e;background-color:#102030\">u</span>"'
+  assert_case "truecolor-colon-no-colorspace" '"<span style=\"color:#0a141e\">t</span>"'
+  assert_case "color256-colon"        '"<span style=\"color:#ff0000\">r</span><span style=\"color:#ff0000;background-color:#0000ff;font-weight:bold\">b</span>"'
   assert_case "unknown-sgr-ignored"   '"uv"'
 
   scenario "Sgr.toHtml — non-SGR sequences removed, never rendered"
   assert_case "strip-osc-title-bel"   '"after"'
   assert_case "strip-osc-title-st"    '"after"'
   assert_case "strip-cursor-move"     '"abcd"'
+  assert_case "strip-private-csi-gt-m" '"X"'
+  assert_case "strip-private-csi-lt-u" '"Y"'
+  assert_case "strip-private-csi-gt-c" '"Z"'
+  assert_case "strip-private-csi-eq-u" '"W"'
+  assert_case "strip-amp-intermediate" '"YW"'
+  assert_case "strip-private-csi-keeps-color" '"<span style=\"color:#dc322f\">abc</span>"'
 
   scenario "Sgr.toHtml — truncated sequence at capture boundary dropped"
   assert_case "truncated-esc"         '"line"'
   assert_case "truncated-csi"         '"line"'
   assert_case "truncated-osc"         '"line"'
+  assert_case "truncated-amp-intermediate" '"a|b"'
+  assert_case "truncated-private-csi" '"a"'
+  assert_case "truncated-private-csi-params" '"a"'
 
   scenario "Sgr.toHtml — newlines"
   assert_case "newlines"              '"a<br>b<br>c"'
