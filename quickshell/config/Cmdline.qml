@@ -259,11 +259,17 @@ Scope {
     }
 
     // ── askpass (sp049 task 9, [[ft022]]) ──
-    // The secret leaves this process only on the STDIN of a `cat > fifo`
-    // child: never an argv, env var, log line or file. The FIFO must still be
-    // a FIFO: if askpass timed out and removed it, a bare `cat >` would
-    // create a regular file holding the secret, so `[ -p ]` gates the write
-    // and `timeout` bounds the open (a FIFO with no reader blocks).
+    // The secret leaves this process only on the STDIN of a `cat` child:
+    // never an argv, env var, log line or file. The writer OPENS first, then
+    // checks that the open fd is a FIFO, then writes. A check-then-open
+    // (`[ -p "$1" ] && cat > "$1"`) races askpass's timeout `rm -f`: the path
+    // vanishes between check and open and `cat >` creates a regular file
+    // holding the secret. Opening first closes that window: a vanished path
+    // leaves at most an EMPTY regular file (askpass `rm -f`s its ask-<pid>
+    // before mkfifo; the writer does not delete it, since that rm could race
+    // a new FIFO of the same name), a regular file is refused untouched
+    // (O_APPEND, no truncation), and an IPC caller cannot aim the secret at
+    // any regular file. `timeout` bounds the open (no reader = it blocks).
     Component {
         id: secretComp
         Process {
@@ -273,7 +279,8 @@ Scope {
             running: true
             stdinEnabled: true
             command: ["timeout", "3", "sh", "-c",
-                '[ -p "$1" ] || exit 1; cat > "$1"', "sh", wp.fifo]
+                'exec 3>>"$1" || exit 1; [ -p /dev/fd/3 ] || exit 1; exec cat >&3',
+                "sh", wp.fifo]
             onStarted: {
                 wp.write(wp.secret)
                 wp.secret = ""

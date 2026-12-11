@@ -167,13 +167,74 @@ ms=$(( ($(date +%s%N) - s) / 1000000 ))
 [ "$rc" = 1 ] && [ "$ms" -lt 5000 ] && nofifo && ok ipc-hang-bounded || fail ipc-hang-bounded "rc=$rc t=${ms}ms"
 
 
+# ===================================== Cmdline.qml secret WRITER (task 9) ===
+# The dialog hands the secret to `sh -c <W> sh <fifo>` on stdin. <W> is read
+# out of Cmdline.qml (the line after `"timeout", "3", "sh", "-c",`), so these
+# cases test the shipped writer, not a copy. It must never put the secret into
+# a regular file.
+QML_FILE="${CMDLINE_QML:-$HERE/config/Cmdline.qml}"
+W=$(sed -n "/\"timeout\", \"3\", \"sh\", \"-c\",\$/{n;s/^ *'\\(.*\\)',.*/\\1/p;}" "$QML_FILE")
+[ "$(printf '%s\n' "$W" | wc -l)" = 1 ] || W=""   # exactly one writer
+WD="$T/writer"; mkdir -p "$WD"
+if [ -z "$W" ]; then fail writer-extract "no writer script found in $QML_FILE"; else
+WSEC="writer-secret-$$-${RANDOM:-0}"
+# delivers to a FIFO
+mkfifo "$WD/f"; ( cat "$WD/f" > "$WD/got" ) & RP=$!; PIDS="$PIDS $RP"
+printf '%s' "$WSEC" | timeout 3 sh -c "$W" sh "$WD/f"; rc=$?; wait "$RP"
+[ "$rc" = 0 ] && [ "$(cat "$WD/got")" = "$WSEC" ] && ok writer-delivers-to-fifo || fail writer-delivers-to-fifo "rc=$rc"
+rm -f "$WD/f" "$WD/got"
+# a regular file at the fifo path is refused untouched
+echo keep > "$WD/reg"
+printf '%s' "$WSEC" | timeout 3 sh -c "$W" sh "$WD/reg" 2>/dev/null; rc=$?
+[ "$rc" != 0 ] && [ "$(cat "$WD/reg")" = keep ] && ok writer-refuses-regular-file || fail writer-refuses-regular-file "rc=$rc content=[$(cat "$WD/reg")]"
+# a vanished fifo path: non-zero exit, secret in no file
+printf '%s' "$WSEC" | timeout 3 sh -c "$W" sh "$WD/gone" 2>/dev/null; rc=$?
+[ "$rc" != 0 ] && ! grep -qF "$WSEC" "$WD/gone" 2>/dev/null && ok writer-vanished-path-no-secret || fail writer-vanished-path-no-secret "rc=$rc"
+rm -f "$WD/reg" "$WD/gone"
+
+# writer-race-no-leak: a toggler makes the FIFO appear and vanish (askpass's
+# timeout `rm -f`) while the writer runs, LANES x RACE_N times. A check-then-
+# open writer (`[ -p ] && cat >`) loses this race and leaves a regular file
+# holding the secret (~1 in 150 here). Each lane: own dir, own toggler.
+RACE_N="${RACE_N:-600}"; LANES=4
+race_lane() {   # $1 = lane dir; prints the number of leaked secrets
+  _f="$1/ask-race"
+  ( while [ ! -e "$1/stop" ]; do
+      if mkfifo "$_f" 2>/dev/null; then exec 3<>"$_f"; rm -f "$_f"; exec 3<&-; fi
+    done ) & _tg=$!
+  _leak=0; _i=0
+  while [ "$_i" -lt "$RACE_N" ]; do
+    printf '%s' "$WSEC" | timeout 0.5 sh -c "$W" sh "$_f" 2>/dev/null
+    if [ -f "$_f" ]; then
+      grep -qF "$WSEC" "$_f" 2>/dev/null && _leak=$((_leak+1))
+      rm -f "$_f"
+    fi
+    _i=$((_i+1))
+  done
+  : > "$1/stop"; wait "$_tg"
+  grep -rlF "$WSEC" "$1" 2>/dev/null | grep -q . && _leak=$((_leak+1))
+  echo "$_leak"
+}
+l=1; RPIDS=
+while [ "$l" -le "$LANES" ]; do
+  mkdir -p "$WD/lane$l"; race_lane "$WD/lane$l" > "$WD/lane$l.n" & RPIDS="$RPIDS $!"; l=$((l+1))
+done
+PIDS="$PIDS $RPIDS"
+for p in $RPIDS; do wait "$p"; done
+leaks=$(cat "$WD"/lane*.n | awk '{s+=$1} END {print s+0}')
+[ "$leaks" = 0 ] && ok writer-race-no-leak || fail writer-race-no-leak "$leaks/$((RACE_N*LANES)) runs left the secret in a regular file"
+fi
+
+
 # ============================================ END-TO-END (task 9, ft022) ===
 # Real quickshell (Cmdline.qml) under Xvfb + private tmux socket (sh pane) +
 # a FAKE sudo that runs $SUDO_ASKPASS and prints GOT:<len>. Real sudo is never
 # invoked. Leak scenarios sample ps / pane / history files for the secret.
 # env: SELFTEST=1 (expected values deliberately wrong -> must FAIL)
 #      XVFB= XDOTOOL= TEST_DISPLAY= CMDLINE_QML=
-SECRET='nmcli c Zx9-leak-7731'   # a known command + arg: a leaked line would make carapace spawn
+# A known command + arg (a leaked line would make carapace spawn), unique per
+# run so no foreign process (an editor, an agent's shell) can carry it.
+SECRET="nmcli c Zx9-leak-$$-${RANDOM:-0}$(date +%N)"
 if ! command -v "$XVFB" >/dev/null 2>&1 || ! command -v "$XDOTOOL" >/dev/null 2>&1 \
    || [ -z "$REAL_QS" ] || ! command -v tmux >/dev/null 2>&1 || ! command -v nu >/dev/null 2>&1; then
   printf 'skip end-to-end section (need Xvfb, xdotool, quickshell, tmux, nu)\n'
@@ -291,8 +352,18 @@ typ "$SECRET"
 sleep 1.2
 [ ! -s "$STUB/carapace.log" ] && ok carapace-silent-while-masked \
   || fail carapace-silent-while-masked "$(cat "$STUB/carapace.log")"
-# sample ps through the whole write window
-( _k=0; while [ $_k -lt 60 ]; do ps -eo args >> "$PSD/ps.log" 2>/dev/null; sleep 0.05; _k=$((_k+1)); done ) &
+# sample ps through the whole write window: only processes of THIS test tree
+# (descendants of quickshell -> the secret writer, and of the private tmux
+# server -> pane, fake sudo, askpass), not the whole system.
+TMUX_PID="$(tmux -L "$E2E_SOCK" display-message -p '#{pid}' 2>/dev/null)"
+( _k=0; while [ $_k -lt 60 ]; do
+    ps -eo pid=,ppid=,args= 2>/dev/null | awk -v roots="$QS_PID ${TMUX_PID:-x}" '
+      BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) keep[r[i]] = 1 }
+      { pid[NR] = $1; pp[NR] = $2; line[NR] = $0 }
+      END { do { ch = 0; for (i = 1; i <= NR; i++)
+                   if (!(pid[i] in keep) && (pp[i] in keep)) { keep[pid[i]] = 1; ch = 1 } } while (ch)
+            for (i = 1; i <= NR; i++) if (pid[i] in keep) print line[i] }' >> "$PSD/ps.log"
+    sleep 0.05; _k=$((_k+1)); done ) &
 PSP=$!; PIDS="$PIDS $PSP"
 sleep 0.2
 key Return
@@ -348,16 +419,33 @@ if [ "$a$b" = yy ] && [ "$ph1" = "[sudo] password for t: (FAKE_SUDO_MODE=retry s
    && [ "$ph2" = "$ph1" ] && wait_cap "GOT:9" 6; then ok retry-reprompts
 else fail retry-reprompts "a=$a b=$b ph1=[$ph1] ph2=[$ph2]"; fi
 
-# ---- fifo-gone: write fails, mode exits, one error line, NO regular file ----
+# ---- fifo-gone: write fails, mode exits, one error line, secret in NO file.
+# The writer opens before it checks, so a vanished path may be left as an
+# EMPTY regular file (never the secret); askpass `rm -f`s it before mkfifo.
 BOGUS="$DRUN/qs-cmdline/ask-999999"
 qipc call cmdline askpass "p" "$BOGUS" >/dev/null
 wait_ipc masked 1 4; typ "gone-secret-1"; key Return
 sleep 1
 st="$(qipc call cmdlinetest status)"
 if [ "$(qipc call cmdlinetest masked)" = 0 ] && [ -n "$st" ] && [ "$(printf '%s\n' "$st" | wc -l | tr -d ' ')" = 1 ] \
-   && [ ! -e "$BOGUS" ] && ! grep -rlF "gone-secret-1" "$DRUN" "$DSTATE" 2>/dev/null | grep -q .; then
+   && [ ! -s "$BOGUS" ] && [ ! -p "$BOGUS" ] && ! grep -rlF "gone-secret-1" "$DRUN" "$DSTATE" 2>/dev/null | grep -q .; then
   ok fifo-gone-error-line
-else fail fifo-gone-error-line "masked=$(qipc call cmdlinetest masked) st=[$st] exists=$([ -e "$BOGUS" ] && echo y)"; fi
+else fail fifo-gone-error-line "masked=$(qipc call cmdlinetest masked) st=[$st] size=$(stat -c %s "$BOGUS" 2>/dev/null)"; fi
+rm -f "$BOGUS"
+
+# ---- fifo-path-regular-file-refused: a regular file where the FIFO should
+# be (or an IPC caller naming any file) gets no write; mode exits, one error line
+REGF="$DRUN/qs-cmdline/ask-999998"
+mkdir -p "$DRUN/qs-cmdline"; echo keep > "$REGF"
+qipc call cmdline askpass "p" "$REGF" >/dev/null
+wait_ipc masked 1 4; typ "reg-secret-2"; key Return
+sleep 1
+st="$(qipc call cmdlinetest status)"
+if [ "$(qipc call cmdlinetest masked)" = 0 ] && [ -n "$st" ] && [ "$(printf '%s\n' "$st" | wc -l | tr -d ' ')" = 1 ] \
+   && [ "$(cat "$REGF")" = keep ] && ! grep -rlF "reg-secret-2" "$DRUN" "$DSTATE" 2>/dev/null | grep -q .; then
+  ok fifo-path-regular-file-refused
+else fail fifo-path-regular-file-refused "masked=$(qipc call cmdlinetest masked) st=[$st] content=[$(cat "$REGF")]"; fi
+rm -f "$REGF"
 
 fi # guard
 fi # boot
