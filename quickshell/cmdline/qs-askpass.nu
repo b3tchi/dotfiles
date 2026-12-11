@@ -6,22 +6,58 @@
 # SECRET HANDLING: the dialog writes the answer into a private FIFO. The secret
 # is never in any argv (ours, quickshell's, cat's), never in a regular file,
 # never logged. The FIFO read goes through an external `timeout N cat`: the
-# bytes flow over a pipe, and the wait is bounded.
+# bytes flow over a pipe (cat -> sh child stdout -> us), and the wait is bounded.
 #
-# env: QS_ASKPASS_TIMEOUT  seconds to wait for an answer (default 120)
-#      QS_ASKPASS_IPC_TIMEOUT  seconds for the ipc call (default 5)
+# CLEANUP: the FIFO's whole life (mkfifo, ipc call, bounded read) runs in a sh
+# child (BRIDGE below) that owns removal: an EXIT trap removes the FIFO and
+# kills its own background child; HUP/INT/TERM exit through that trap; a
+# watchdog TERMs the sh child within ~0.2 s once this nu process is gone (TERM,
+# HUP, KILL), so no reader outlives us. Waits are `cmd & wait` so traps fire
+# immediately instead of after the foreground command returns.
+#
+# env: QS_ASKPASS_TIMEOUT      seconds to wait for an answer (default 120)
+#      QS_ASKPASS_IPC_TIMEOUT  seconds for the ipc call (default 4, so a hung
+#                              ipc fails within the 5 s bound incl. startup)
 # exit: 0 answered; 1 empty answer / timeout / no owner / ipc failure.
+
+const BRIDGE = '
+fifo=$1; secs=$2; ipct=$3; owner=$4; ptext=$5; parent=$PPID
+cp=; wd=
+cleanup() {
+    [ -n "$wd" ] && kill "$wd" 2>/dev/null
+    [ -n "$cp" ] && kill "$cp" 2>/dev/null
+    rm -f "$fifo"
+}
+trap cleanup EXIT
+trap "exit 129" HUP INT TERM
+( while kill -0 "$parent" 2>/dev/null; do sleep 0.2; done; kill -TERM $$ ) \
+    </dev/null >/dev/null 2>&1 &
+wd=$!
+rm -f "$fifo"
+( umask 077; mkfifo "$fifo" ) || exit 2
+chmod 0600 "$fifo"
+timeout "$ipct" quickshell ipc --pid "$owner" call cmdline askpass "$ptext" "$fifo" \
+    </dev/null >/dev/null 2>&1 &
+cp=$!
+wait "$cp" || { cp=; exit 3; }
+timeout "$secs" cat "$fifo" &
+cp=$!
+wait "$cp"; rc=$?; cp=
+[ "$rc" = 0 ] || exit 4
+'
 
 def die [msg: string] {
     print -e $"qs-askpass: ($msg)"
     exit 1
 }
 
-# remove ask-<pid> FIFOs whose owning askpass died without cleanup (SIGKILL).
+# remove ask-<pid> FIFOs whose owning askpass is gone (only SIGKILL of both nu
+# and its sh child can leave one). FIFOs only: `ls` does not follow symlinks,
+# so a symlink reports type symlink and is skipped; regular files are skipped.
 def sweep [dir: string] {
-    for f in (glob $"($dir)/ask-*") {
+    for f in (ls -a $dir | where type == pipe | get name) {
         let pid = ($f | path basename | str replace "ask-" "")
-        if ($pid =~ '^[0-9]+$') and not ($"/proc/($pid)" | path exists) {
+        if ($f | path basename | str starts-with "ask-") and ($pid =~ '^[0-9]+$') and not ($"/proc/($pid)" | path exists) {
             rm -f $f
         }
     }
@@ -40,23 +76,17 @@ def main [...prompt: string] {
     sweep $dir
 
     let fifo = ($dir | path join $"ask-($nu.pid)")
-    ^rm -f $fifo
-    # umask 077 so the FIFO is born 0600 (no window of wider perms)
-    ^sh -c 'umask 077; exec mkfifo "$1"' sh $fifo
-    ^chmod 0600 $fifo
-
     let ptext = ($prompt | str join " ")
-    let ipct = ($env.QS_ASKPASS_IPC_TIMEOUT? | default "5")
-    let r = (^timeout $ipct quickshell ipc --pid $owner call cmdline askpass $ptext $fifo | complete)
-    if $r.exit_code != 0 {
-        rm -f $fifo
-        die $"ipc to dialog failed \(owner ($owner)\)"
-    }
-
+    let ipct = ($env.QS_ASKPASS_IPC_TIMEOUT? | default "4")
     let secs = ($env.QS_ASKPASS_TIMEOUT? | default "120")
-    let c = (^timeout $secs cat $fifo | complete)
-    rm -f $fifo
-    if $c.exit_code != 0 { die "timed out waiting for answer" }
+    let c = (^sh -c $BRIDGE sh $fifo $secs $ipct $owner $ptext | complete)
+    match $c.exit_code {
+        0 => {}
+        2 => { die "cannot create fifo" }
+        3 => { die $"ipc to dialog failed \(owner ($owner)\)" }
+        4 => { die "timed out waiting for answer" }
+        _ => { die "interrupted" }
+    }
     # the dialog may terminate the line with one newline; drop exactly that
     let secret = ($c.stdout | str replace -r '\n$' '')
     if $secret == "" { die "empty answer" }
