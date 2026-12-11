@@ -48,6 +48,10 @@ ShellRoot {
     }
     ClipHistory {}
 
+    // Carapace command dialog (sp049 / ft021): main-instance hosted for the
+    // same reason; idle until its IPC target (`cmdline`) is called.
+    Cmdline {}
+
     // Notification-history browser (sp019 task 6). Hosted in the MAIN
     // instance beside ClipHistory for the same reason: `qs-notif.sh toggle`
     // must find exactly one browser per session. View + dismiss only
