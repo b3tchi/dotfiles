@@ -381,131 +381,253 @@ Scope {
     }
 
     // ── window ──
+    // The window spans the whole screen (transparent); the visible panel is
+    // drawn inside it. The input row sits at the vertical centre of the screen
+    // (sp050: thumb reach + room for the keyboard-less layout), the output
+    // block grows UP from it, the completion dropdown hangs DOWN from it.
+    // A tap outside the panel acts like Esc (phone: no Esc key): it hides the
+    // dialog, or while masked cancels the password prompt only. Taps on the
+    // panel are swallowed by the panel's own MouseArea.
     Window {
         id: win
         visible: false
         title: "qs-cmdline"
-        width: combo.implicitWidth
-        height: outputArea.height + combo.implicitHeight + (root.statusText === "" ? 0 : 26)
+        width: win.screen ? win.screen.width : combo.implicitWidth
+        height: win.screen ? win.screen.height : 800
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        color: DialogTheme.bodyBg
+        color: "transparent"
 
-        Rectangle {
+        readonly property int topMargin: 16
+        readonly property int statusH: 26
+        readonly property real inputY: Math.round(win.height / 2 - DialogTheme.inputHeight / 2)
+        // panel = input (Combo) + the square Tab button at its right
+        readonly property int panelW: Math.min(DialogTheme.width * 2, win.width - 32)
+        readonly property int panelX: Math.round((win.width - win.panelW) / 2)
+
+        MouseArea {                             // outside the panel = Esc
             anchors.fill: parent
-            color: DialogTheme.bodyBg
-            z: -1
+            onClicked: { if (combo.masked) root._answer(""); else root.hide() }
         }
 
-        Column {
-            anchors.fill: parent
+        // the visible panel: output + input + dropdown (+ status line)
+        Rectangle {
+            x: win.panelX
+            y: outputArea.y
+            width: win.panelW
+            height: statusBox.y + statusBox.height - outputArea.y
+            color: DialogTheme.bodyBg
+            MouseArea { anchors.fill: parent }  // taps on the panel never hide it
+        }
 
-            Flickable {
-                id: outputArea
-                width: parent.width
-                height: DialogTheme.maxRows * DialogTheme.rowHeight * 2
-                clip: true
-                contentWidth: width
-                contentHeight: outText.height
-                boundsBehavior: Flickable.StopAtBounds
-                onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
+        Flickable {
+            id: outputArea
+            x: win.panelX
+            width: win.panelW
+            // bottom-aligned: ends at the input row, grows up to the top margin
+            height: Math.min(outText.height, Math.max(0, win.inputY - win.topMargin))
+            y: win.inputY - height
+            clip: true
+            contentWidth: width
+            contentHeight: outText.height
+            boundsBehavior: Flickable.StopAtBounds
+            onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
+            onHeightChanged: contentY = Math.max(0, contentHeight - height)
 
-                Text {
-                    id: outText
-                    x: DialogTheme.textLeftMargin
-                    width: outputArea.width - 2 * DialogTheme.textLeftMargin
-                    text: root._outputHtml
-                    textFormat: Text.RichText
-                    wrapMode: Text.WrapAnywhere
-                    color: DialogTheme.fg
-                    font.family: DialogTheme.font
-                    font.pixelSize: DialogTheme.fontSize
-                    renderType: Text.NativeRendering
-                }
+            // A read-only TextEdit, not a Text: same RichText layout, but it
+            // answers positionToRectangle() (a RichText Text has no per-line
+            // read-out), which the wrap probe below uses. It never takes
+            // focus or selects: the Combo keeps the keyboard.
+            TextEdit {
+                id: outText
+                x: DialogTheme.textLeftMargin
+                width: outputArea.width - 2 * DialogTheme.textLeftMargin
+                text: root._outputHtml
+                textFormat: TextEdit.RichText
+                wrapMode: TextEdit.Wrap
+                readOnly: true
+                selectByMouse: false
+                activeFocusOnPress: false
+                color: DialogTheme.fg
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
             }
+        }
+        FontMetrics { id: outFm; font: outText.font }
 
-            Rectangle {
-                width: parent.width
-                height: 26
-                color: "#3B1F1F"
-                visible: root.statusText !== ""
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left
-                    anchors.leftMargin: DialogTheme.textLeftMargin
-                    anchors.right: parent.right
-                    anchors.rightMargin: DialogTheme.textLeftMargin
-                    text: root.statusText
-                    elide: Text.ElideRight
-                    color: "#E8A0A0"
-                    font.family: DialogTheme.font
-                    font.pixelSize: DialogTheme.fontSize - 2
-                    renderType: Text.NativeRendering
-                }
-            }
+        Combo {
+            id: combo
+            x: win.panelX
+            y: win.inputY
+            height: combo.implicitHeight
+            // Clamp to the screen (dotfiles-sve8): the 960 px default
+            // overflows narrow logical screens (phone / tablet). The Tab
+            // button takes one input-row square at the right, so the
+            // TextInput (full Combo width) never runs under it.
+            comboWidth: win.panelW - DialogTheme.inputHeight
+            // the dropdown keeps >= 3 rows on a short screen; results shrink
+            maxVisibleRows: root.maxRowsFor(win.height)
+            submitMode: true
+            filterMode: "external"
+            // empty input offers nothing (else: every executable on PATH)
+            model: (combo.masked || combo.search === "") ? [] : carapace.rows
+            placeholder: "command"
+            keyFilter: root._key
 
-            Combo {
-                id: combo
-                width: parent.width
-                height: combo.implicitHeight
-                // Clamp to the screen (dotfiles-sve8): the 960 px default
-                // overflows narrow logical screens (phone / tablet).
-                comboWidth: Math.min(DialogTheme.width * 2,
-                                     (win.screen ? win.screen.width : DialogTheme.width * 2) - 32)
-                submitMode: true
-                filterMode: "external"
-                // empty input offers nothing (else: every executable on PATH)
-                model: (combo.masked || combo.search === "") ? [] : carapace.rows
-                placeholder: "command"
-                keyFilter: root._key
+            delegate: Component {
+                Rectangle {
+                    anchors.fill: parent
+                    color: isSelected ? DialogTheme.inputBg : "transparent"
 
-                delegate: Component {
                     Rectangle {
+                        visible: isSelected
+                        width: 4; height: parent.height
+                        color: DialogTheme.accent
+                    }
+                    Text {
+                        id: dispLabel
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: DialogTheme.textLeftMargin
+                        text: row.display
+                        textFormat: Text.PlainText      // a value like <b>x</b> shows literally
+                        color: DialogTheme.fg
+                        font.family: DialogTheme.font
+                        font.pixelSize: DialogTheme.fontSize
+                        font.bold: isSelected
+                        renderType: Text.NativeRendering
+                        function _reg() {
+                            root._rowInfo[index] = { text: dispLabel.text,
+                                fmt: dispLabel.textFormat === Text.PlainText ? "plain" : "other" }
+                        }
+                        onTextChanged: _reg()
+                        Component.onCompleted: _reg()
+                        Component.onDestruction: delete root._rowInfo[index]
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: dispLabel.right
+                        anchors.leftMargin: DialogTheme.pad * 2
+                        anchors.right: parent.right
+                        anchors.rightMargin: DialogTheme.textLeftMargin
+                        text: row.description
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: DialogTheme.muted
+                        font.family: DialogTheme.font
+                        font.pixelSize: DialogTheme.fontSize
+                        renderType: Text.NativeRendering
+                    }
+                    MouseArea {
                         anchors.fill: parent
-                        color: isSelected ? DialogTheme.inputBg : "transparent"
-
-                        Rectangle {
-                            visible: isSelected
-                            width: 4; height: parent.height
-                            color: DialogTheme.accent
-                        }
-                        Text {
-                            id: dispLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: DialogTheme.textLeftMargin
-                            text: row.display
-                            color: DialogTheme.fg
-                            font.family: DialogTheme.font
-                            font.pixelSize: DialogTheme.fontSize
-                            font.bold: isSelected
-                            renderType: Text.NativeRendering
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: dispLabel.right
-                            anchors.leftMargin: DialogTheme.pad * 2
-                            anchors.right: parent.right
-                            anchors.rightMargin: DialogTheme.textLeftMargin
-                            text: row.description
-                            elide: Text.ElideRight
-                            color: DialogTheme.muted
-                            font.family: DialogTheme.font
-                            font.pixelSize: DialogTheme.fontSize
-                            renderType: Text.NativeRendering
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: { combo.setIndex(index); root._complete(row) }
-                        }
+                        onClicked: { combo.setIndex(index); root._complete(row) }
                     }
                 }
+            }
 
-                onSubmit: text => root.submitLine(text)
-                onComplete: row => root._complete(row)
-                onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
+            onSubmit: text => root.submitLine(text)
+            onComplete: row => root._complete(row)
+            onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
+        }
+
+        // Tab button beside the input row's right edge (one input-row square):
+        // the same _complete(row) path as the Tab key (phone: no Tab key).
+        // Hidden while masked.
+        Rectangle {
+            id: tabBtn
+            width: DialogTheme.inputHeight
+            height: DialogTheme.inputHeight
+            x: combo.x + combo.width
+            y: combo.y
+            visible: !combo.masked
+            color: DialogTheme.inputBg
+            Text {
+                anchors.centerIn: parent
+                text: "⇥"
+                color: DialogTheme.fg
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (combo.index >= 0 && combo.index < combo.filtered.length)
+                        root._complete(combo.filtered[combo.index].row)
+                }
+            }
+        }
+
+        Rectangle {
+            id: statusBox
+            x: win.panelX
+            y: combo.y + combo.height
+            width: win.panelW
+            height: root.statusText === "" ? 0 : win.statusH
+            color: "#3B1F1F"
+            visible: root.statusText !== ""
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: DialogTheme.textLeftMargin
+                anchors.right: parent.right
+                anchors.rightMargin: DialogTheme.textLeftMargin
+                text: root.statusText
+                elide: Text.ElideRight
+                color: "#E8A0A0"
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize - 2
+                renderType: Text.NativeRendering
             }
         }
     }
+
+    // ── layout probes for tests (window coords; never the typed line) ──
+    property var _rowInfo: ({})
+    readonly property int inputRowY: Math.round(combo.y)
+    readonly property int inputRowH: DialogTheme.inputHeight
+    readonly property int resultsTop: Math.round(outputArea.y)
+    readonly property int resultsBottom: Math.round(outputArea.y + outputArea.height)
+    readonly property int dropdownTop: Math.round(combo.y + DialogTheme.inputHeight)
+    readonly property int screenH: win.screen ? win.screen.height : win.height
+    readonly property int outTextBottom: Math.round(outputArea.y + outText.y + outText.height - outputArea.contentY)
+    readonly property bool outAtEnd: outputArea.contentY + outputArea.height >= outputArea.contentHeight - 1
+    readonly property string outWrapMode: outText.wrapMode === TextEdit.Wrap ? "Wrap"
+        : outText.wrapMode === TextEdit.WrapAnywhere ? "WrapAnywhere" : "other" + outText.wrapMode
+    readonly property int tabBtnX: Math.round(tabBtn.x)
+    readonly property int tabBtnY: Math.round(tabBtn.y)
+    readonly property int tabBtnW: tabBtn.width
+    readonly property int tabBtnH: tabBtn.height
+    readonly property bool tabBtnVisible: tabBtn.visible
+    readonly property int inputRight: Math.round(combo.x + combo.width)
+    readonly property int panelRight: win.panelX + win.panelW
+    readonly property int statusTop: Math.round(statusBox.y)
+    readonly property int statusH: Math.round(statusBox.height)
+    // dropdown row budget for a window of height h: >= 3 rows always
+    function maxRowsFor(h) {
+        var inY = Math.round(h / 2 - DialogTheme.inputHeight / 2)
+        return Math.max(3, Math.min(DialogTheme.maxRows,
+            Math.floor((h - inY - DialogTheme.inputHeight - DialogTheme.pad - win.statusH)
+                       / DialogTheme.rowHeight)))
+    }
+    // Wrap probe from the REAL layout of outText: "<lines> <splits>".
+    // lines = distinct line tops holding a word; splits = words whose first
+    // and last char sit on different lines although the word is narrower
+    // than the text width (i.e. it would have fit on one line).
+    function outWordSplits() {
+        var t = outText.getText(0, outText.length)
+        var re = /\S+/g, m, tops = {}, lines = 0, splits = 0
+        while ((m = re.exec(t)) !== null) {
+            var y0 = outText.positionToRectangle(m.index).y
+            var y1 = outText.positionToRectangle(m.index + m[0].length - 1).y
+            if (!tops[y0]) { tops[y0] = true; lines++ }
+            if (!tops[y1]) { tops[y1] = true; lines++ }
+            if (y0 !== y1 && outFm.advanceWidth(m[0]) <= outText.width) splits++
+        }
+        return lines + " " + splits
+    }
+    function rowText(i) { var r = root._rowInfo[i]; return r ? r.text : "" }
+    function rowFormat(i) { var r = root._rowInfo[i]; return r ? r.fmt : "" }
 
     function _complete(row) {
         var r = carapace.apply(row)
