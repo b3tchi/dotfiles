@@ -490,11 +490,11 @@ Scope {
         // The input starts at the same x as every other dialog's (user
         // 2026-12-12): the x a DialogTheme.width dialog is centred at. The
         // wider panel extends right from there, 16 px short of the edge.
-        // Wide panel, centred: same space left and right (user 2026-12-12,
-        // replacing "input at the other dialogs' x"). Size first (whole grid
-        // cells, >= 16 px margin each side), then centre that width.
-        readonly property int panelW: DialogTheme.wholeCellsW(
-            Math.min(DialogTheme.width * 2, win.width - 2 * 16))
+        // Wide panel, centred: 2 characters of the dialog font on each side
+        // (user 2026-12-12; replaces "input at the other dialogs' x" and the
+        // 960 px cap). Size first (whole grid cells), then centre it.
+        readonly property int sideMargin: Math.ceil(2 * outFm.averageCharacterWidth)
+        readonly property int panelW: DialogTheme.wholeCellsW(win.width - 2 * win.sideMargin)
         readonly property int panelX: DialogTheme.panelX(win.width, win.panelW)
 
         MouseArea {                             // outside the panel = Esc
@@ -727,6 +727,7 @@ Scope {
     readonly property bool tabBtnVisible: tabBtn.visible
     readonly property int inputRight: Math.round(combo.x + combo.width)
     readonly property int panelRight: win.panelX + win.panelW
+    readonly property real charW: outFm.averageCharacterWidth
     readonly property int inputLeft: Math.round(combo.x)
     readonly property int statusTop: Math.round(statusBox.y)
     readonly property int statusH: Math.round(statusBox.height)

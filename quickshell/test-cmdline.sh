@@ -288,6 +288,7 @@ ShellRoot {
     function tabbtn(): string { return [dlg.tabBtnX, dlg.tabBtnY, dlg.tabBtnW, dlg.tabBtnH, dlg.tabBtnVisible ? 1 : 0].join(" ") }
     function inputright(): string { return String(dlg.inputRight) }
     function panelright(): string { return String(dlg.panelRight) }
+    function charw(): string { return String(dlg.charW) }
     function statusbox(): string { return [dlg.statusTop, dlg.statusH].join(" ") }
     function wrapsplits(): string { return dlg.outWordSplits() }
     function maxrowsfor(h: int): string { return String(dlg.maxRowsFor(h)) }
@@ -423,6 +424,11 @@ _il="$(qipc call cmdlinetest inputleft)"; _pr="$(qipc call cmdlinetest panelrigh
 _rm=$(( 1080 - _pr ))
 if [ -n "$_il" ] && [ -n "$_pr" ] && [ "$_il" = "$_rm" ] && [ "$_il" -ge 16 ]; then ok panel-margins-equal
 else fail panel-margins-equal "left=[$_il] right=[$_rm]"; fi
+# panel-margins-two-chars (user 2026-12-12): each side is 2 characters of
+# the dialog font wide (rounded up), not a fixed pixel margin
+_cw="$(qipc call cmdlinetest charw)"; _m2=$(awk -v c="$_cw" 'BEGIN{v=2*c; i=int(v); if (v>i) i++; print i}')
+if [ -n "$_cw" ] && [ "$_il" = "$_m2" ] && [ "$_rm" = "$_m2" ]; then ok panel-margins-two-chars
+else fail panel-margins-two-chars "left=[$_il] right=[$_rm] want=[$_m2] charW=[$_cw]"; fi
 
 # ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
 # output-hidden-on-open: fresh show() = no panel above the input row
