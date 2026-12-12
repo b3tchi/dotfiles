@@ -37,14 +37,19 @@ $env.config.hooks.pre_prompt = (
 # A command moved to a job-N window (qs-cmdline.sh background) reports when it
 # ends: notify-send "cmdline: <cmd>" "<done|exit N>\n<last 3 output lines>".
 # Commands finishing in cmdline:0.0 never notify. argv only, no shell string.
+# Once per job: the window is then renamed job-N-done, so commands typed there
+# later (attached terminal) stay silent.
 # Runs after the QSE hook above, so the block in the pane is closed.
+def qs-markup-escape []: string -> string {
+    str replace --all '&' '&amp;' | str replace --all '<' '&lt;' | str replace --all '>' '&gt;'
+}
 def --env qs-notify [code: int] {
     let cmd = ($env.QS_CMD? | default "")
     $env.QS_CMD = ""    # once per command (an empty Enter repeats pre_prompt)
     if ($cmd | is-empty) or ($env.TMUX? | is-empty) or ($env.TMUX_PANE? | is-empty) { return }
     if (which notify-send | is-empty) { return }
     let window = (^tmux display -p -t $env.TMUX_PANE '#W' | str trim)
-    if not ($window | str starts-with "job-") { return }
+    if not ($window | str starts-with "job-") or ($window | str ends-with "-done") { return }
     let lines = (^tmux capture-pane -p -J -S -500 -t $env.TMUX_PANE | lines)
     # this block: after its QSB line, up to its QSE (output without a final
     # newline shares that line)
@@ -63,7 +68,9 @@ def --env qs-notify [code: int] {
     let head = if $code == 0 { "done" } else { $"exit (if $code < 0 { 128 - $code } else { $code })" }
     # notify-send unescapes the body (g_strcompress): keep backslashes literal
     let body = ([$head] | append $tail | str join "\n" | str replace --all '\' '\\')
-    ^notify-send $"cmdline: ($cmd)" $body | complete | ignore
+    # servers may parse markup (ft010 advertises it): escape both strings
+    ^notify-send ($"cmdline: ($cmd)" | qs-markup-escape) ($body | qs-markup-escape) | complete | ignore
+    ^tmux rename-window -t $env.TMUX_PANE $"($window)-done" | complete | ignore
 }
 $env.QS_CMD = ""
 $env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {|| $env.QS_CMD = (commandline) })

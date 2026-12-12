@@ -219,7 +219,7 @@ if command -v nu >/dev/null 2>&1; then
   # wait_log [seconds]: until the stub has logged a call
   wait_log() { _t=0; while [ $_t -lt $(( ${1:-10} * 10 )) ]; do [ -s "$NLOG" ] && { sleep 0.3; return 0; }; sleep 0.1; _t=$((_t+1)); done; return 1; }
   # job <cmd>: run it in cmdline:0.0, background it, wait for the fresh shell
-  job() { : > "$NLOG"; run_bg "$1"; sh "$CMD" background >/dev/null; wait_cap "❯" 15; }
+  job() { : > "$NLOG"; run_bg "$1"; _job="$(sh "$CMD" background)"; wait_cap "❯" 15; }
 
   # job-notifies-on-finish: argv = summary, "done" + output; nothing else
   job 'sleep 2sec; print job-out'
@@ -230,6 +230,37 @@ job-out]"
   [ "${SELFTEST:-0}" = 1 ] && EXP_N=wrong
   if [ "$(cat "$NLOG")" = "$EXP_N" ]; then ok job-notifies-on-finish
   else fail job-notifies-on-finish "log=[$(cat "$NLOG")]"; fi
+
+  # job-notifies-once: the reported window is renamed job-N-done, so what the
+  # user types there later (continue in terminal) stays silent
+  _jpane="$(tm display-message -p -t "cmdline:$_job.0" '#{pane_id}')"
+  _first="$(cat "$NLOG")"
+  tm send-keys -t "$_jpane" -l 'print again-zz'; tm send-keys -t "$_jpane" Enter
+  _t=0; while [ $_t -lt 80 ]; do tm capture-pane -p -t "$_jpane" | grep -qx again-zz && break; sleep 0.1; _t=$((_t+1)); done
+  sleep 1.5
+  _wn="$(tm display-message -p -t "$_jpane" '#W')"
+  EXP_W="$_job-done"; [ "${SELFTEST:-0}" = 1 ] && EXP_W=wrong
+  if [ -n "$_first" ] && [ "$(cat "$NLOG")" = "$_first" ] && [ "$_wn" = "$EXP_W" ] \
+     && tm capture-pane -p -t "$_jpane" | grep -qx again-zz; then ok job-notifies-once
+  else fail job-notifies-once "window=$_wn log=[$(cat "$NLOG")]"; fi
+
+  # job-body-escaped: servers may parse markup; summary and body are escaped
+  job "sleep 2sec; print '<b>x</b> & y'"
+  wait_log
+  EXP_M="[cmdline: sleep 2sec; print '&lt;b&gt;x&lt;/b&gt; &amp; y']
+[done
+&lt;b&gt;x&lt;/b&gt; &amp; y]"
+  [ "${SELFTEST:-0}" = 1 ] && EXP_M=wrong
+  if [ "$(cat "$NLOG")" = "$EXP_M" ]; then ok job-body-escaped
+  else fail job-body-escaped "log=[$(cat "$NLOG")]"; fi
+
+  # job-numbering-after-done: a finished job-N-done still holds its number
+  _dn="$(tm list-windows -t cmdline -F '#{window_name}' | sed -n 's/^job-\([0-9]*\).*/\1/p' | sort -n | tail -1)"
+  run_bg '^sleep 30'; _nx="$(sh "$CMD" background)"; wait_cap "❯" 15
+  EXP_NX="job-$((_dn + 1))"; [ "${SELFTEST:-0}" = 1 ] && EXP_NX=job-1
+  if [ "$_nx" = "$EXP_NX" ]; then ok job-numbering-after-done
+  else fail job-numbering-after-done "got=$_nx want=$EXP_NX"; fi
+  tm kill-window -t "cmdline:$_nx" >/dev/null 2>&1
 
   # job-exit-code: no output -> body is the exit line only
   job 'sleep 2sec; ^false'

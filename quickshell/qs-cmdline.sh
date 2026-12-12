@@ -116,7 +116,7 @@ cmd_background() {
   [ -n "$_sh" ] || _sh="$SHELL_CMD"
   _max=0
   for _n in $(tm list-windows -t "=$SESSION" -F '#{window_name}' 2>/dev/null \
-              | sed -n 's/^job-\([0-9][0-9]*\)$/\1/p'); do
+              | sed -n 's/^job-\([0-9][0-9]*\)\(-done\)\{0,1\}$/\1/p'); do
     [ "$_n" -gt "$_max" ] && _max="$_n"
   done
   _job="job-$((_max + 1))"
