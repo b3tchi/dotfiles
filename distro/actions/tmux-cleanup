@@ -73,6 +73,12 @@ kill_local_unattached() {
 	tmux list-windows -a -F "#{window_id} #{window_active_clients}" | sort | uniq 2>/dev/null |
 		while read window active_clients; do
 			if [[ $active_clients -eq 0 ]]; then
+				# A Claude Code teammate's tab is never viewed: never kill it,
+				# pinned or not (its start command carries the agent-team marker).
+				if tmux list-panes -t "$window" -F "#{pane_start_command}" 2>/dev/null |
+					grep -qF 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1'; then
+					continue
+				fi
 				# Check if window has any pinned panes
 				local has_pinned=$(tmux list-panes -t "$window" -F "#{@pinned}" 2>/dev/null | grep -c "^1$")
 

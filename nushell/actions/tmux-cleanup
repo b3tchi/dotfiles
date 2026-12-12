@@ -159,6 +159,11 @@ def main [] {
     let windows = ($all_windows | where {|w| $w.clients == 0 and not ($w.id in $pending_windows) })
 
     for window in $windows {
+        # A Claude Code teammate's tab is never viewed: never kill it, pinned
+        # or not (its start command carries the agent-team marker).
+        let teammate = (tmux list-panes -t $window.id -F "#{pane_start_command}"
+            | str contains 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1')
+        if $teammate { continue }
         let panes = (get_panes $window.id)
         let pinned_count = ($panes | where pinned == "1" | length)
 
