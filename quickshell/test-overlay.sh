@@ -1700,6 +1700,24 @@ TITLES.forEach(function (title, ti) {
     });
 }
 
+// Narrow screen: a dialog wider than the room right of the aligned x (a
+// 640 switcher on a 720 phone) is pulled left onto the grid until it fits,
+// never past the area's right edge.
+{
+    const w = fake.observe(fake.FakeWindow({
+        caption: 'qs-switcher', output: world.ws.activeScreen,
+        desktops: [world.ws.currentDesktop], frameGeometry: fake.rect(0, 0, 1000, 200)
+    }), 'window');
+    world.ws.windows.push(w);
+    ctx.manage(w);
+    const info = ctx.windowInfo(w);
+    const a = ctx.hookWorkArea(info);
+    const g = sent.geometry.filter((e) => e.id === info.id)[0];
+    ok(g && g.x + g.w <= a.x + a.width, 'narrow: wide switcher stays inside the area (x=' + (g && g.x) + ' w=' + (g && g.w) + ' area=' + a.width + ')');
+    ok(g && (g.x - ctx.kwi3GridOriginX() - a.x) % ctx.MODULE_W === 0, 'narrow: x still on the grid');
+    ok(g && g.x >= a.x, 'narrow: x not left of the area');
+}
+
 // qs-cmdline asks for the whole screen and lays its panel out itself
 // (Cmdline.qml): kwi3 places it exactly on the work area, so the dialog's
 // own grid maths start from the area origin.

@@ -183,7 +183,20 @@ function dialogInputPoint(w) {
     var dw = mw > 0 ? Math.max(1, Math.round(DIALOG_WIDTH / mw)) * mw : DIALOG_WIDTH;
     var cell = { areaX: w.areaX, areaY: w.areaY, areaWidth: w.areaWidth,
                  areaHeight: w.areaHeight, width: dw, height: kwi3.grid.row };
-    return kwi3.grid.center(cell);
+    var p = kwi3.grid.center(cell);
+    // Narrow screen (phone, or a scale change quickshell's own screen size
+    // lags behind): a window wider than the room right of that x is pulled
+    // left, whole modules, until its right edge is inside the area - never
+    // left of the grid origin. The input moves only when it cannot fit.
+    var right = w.areaX + w.areaWidth;
+    if (mw > 0 && p.x + w.width > right) {
+        var full = { areaX: w.areaX, areaY: w.areaY, areaWidth: w.areaWidth,
+                     areaHeight: w.areaHeight, width: w.areaWidth, height: 0 };
+        var left = kwi3.grid.center(full).x;          // area x + grid origin
+        var x = left + Math.floor((right - w.width - left) / mw) * mw;
+        p.x = Math.max(x < left ? w.areaX : left, x);
+    }
+    return p;
 }
 
 kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif)$/ }, w => {
