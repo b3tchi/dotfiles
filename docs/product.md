@@ -71,6 +71,8 @@ Central hub for this PKM. Every typed zettel is reachable from here.
 - [[adr0032|the bus carries two envelope kinds, and kind names the shape of content]]
 - [[adr0033|while alpha, bus breaking changes are hard cutovers with a protocol bump for diagnosis]]
 - [[adr0034|every bus party is addressed by a minted, never-reused address; names are labels for display]]
+- [[adr0043|tmux send-keys ban binds agent workers only; the user-owned cmdline session is carved out]]
+- [[adr0044|cmdline tmux carve-out covers its job windows and self-pane introspection]]
 
 ### [[cat002|display-platform]]
 
