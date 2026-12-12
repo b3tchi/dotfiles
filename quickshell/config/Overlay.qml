@@ -612,18 +612,26 @@ Scope {
     // Wayland the compositor delivers the release to the focused surface, and
     // hotkeyd is X11-only.
 
-    // A plain property, never derived from the screen: quickshell's screen
-    // size goes stale after a display scale change (dotfiles-xaz3) and only
-    // a restart fixes it. DialogTheme.width (as every other dialog) so the
-    // switcher shares their x and fits a narrow phone screen; kwi3's
-    // dialogInputPoint still pulls anything wider left to fit.
-    property int switcherWidth: DialogTheme.width
+    // 640, but never past the screen's right edge (16 px short): kwi3 puts
+    // the switcher's left edge where a DialogTheme.width dialog's is
+    // (kwi3/config.js dialogInputPoint), so on a narrow screen (phone, 540)
+    // the full 640 would run off the right side. The screen width is
+    // ScreenSize.width (live through scale changes, dotfiles-xaz3); Qt's
+    // screen size only before the bar has published one.
+    readonly property int switcherWidth: {
+        var sw = ScreenSize.width > 0 ? ScreenSize.width
+               : (overlay.screen ? overlay.screen.width : 0)
+        if (!(sw > 0)) return 640
+        return DialogTheme.wholeCellsW(Math.min(640,
+            sw - DialogTheme.panelX(sw, DialogTheme.width) - 16))
+    }
 
     function switcherShow() {
         _scanBuffer = ""
         mode = "switcher"
-        // Was 640 (sp017: room for name + workspace); now switcherWidth,
-        // DialogTheme.width like every other dialog (see the property).
+        // 640 is the switcher's documented caller-side width (sp017: wider than
+        // the DialogTheme.width dialogs because it shows name + workspace),
+        // capped to the screen by switcherWidth.
         overlay.width = root.switcherWidth
         if (Kwi3Client.available) {
             root._kwi3ScanWindows()

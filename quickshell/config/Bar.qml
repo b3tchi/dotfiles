@@ -274,6 +274,16 @@ PanelWindow {
         right: isPhone ? 40 : 0
     }
 
+    // The live screen width for dialogs (Common/ScreenSize.qml): this window
+    // is compositor-sized across the output, so it follows a scale change
+    // that Qt's own screen size misses.
+    Binding {
+        target: ScreenSize
+        property: "width"
+        value: root.width + root.margins.left + root.margins.right
+        when: root.width > 0
+    }
+
     // kwi3's own reserve already counts its margin band on top of the bar's
     // row (kwi3-at2's `reserve` field) — reusing it here rather than adding
     // the two ourselves keeps this bar and every tile agreeing with the same

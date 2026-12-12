@@ -8,6 +8,7 @@ singleton DialogTheme 1.0 DialogTheme.qml
 singleton ModeBarTheme 1.0 ModeBarTheme.qml
 singleton Kwi3Client 1.0 Kwi3Client.qml
 singleton Kwi3Grid 1.0 Kwi3Grid.qml
+singleton ScreenSize 1.0 ScreenSize.qml
 Combo 1.0 Combo.qml
 ModeBar 1.0 ModeBar.qml
 CarapaceSource 1.0 CarapaceSource.qml
