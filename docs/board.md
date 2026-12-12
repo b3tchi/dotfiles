@@ -21,6 +21,8 @@ sections when status flips.
 
 ## spec
 
+- [[sp051|cmdline-background-jobs]]
+
 ## ready
 
 - [[sp048|us031-photo-gallery]]
