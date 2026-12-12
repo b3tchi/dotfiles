@@ -219,8 +219,9 @@ chmod +x "$PBIN/i3-msg"
 : > "$I3DIR/argv.log"
 
 # --- canned get_tree (switcher phase) ----------------------------------------
-# Three real windows across three workspaces, plus one EXCLUDED self-title
-# (qs-launcher) the tree walk must drop. con ids 101/102/103/999; the walk keys
+# Three real windows across three workspaces, plus EXCLUDED self-titles
+# (qs-launcher, and qs-cmdline / qs-clip / qs-notif: every qs-* dialog,
+# dotfiles-384r) the tree walk must drop. con ids 101/102/103/999; the walk keys
 # MRU off `id`. Single line: windowScanner's SplitParser strips newlines, so
 # any inter-token newline would be swallowed — keep it flat. TREE_FULL is the
 # default; the zero-windows scenario swaps in an empty workspace and restores.
@@ -231,7 +232,7 @@ chmod +x "$PBIN/i3-msg"
 # on alpha(0) beta(1) gamma(2): a no-op/disabled sort would instead preselect
 # gamma at index 1, which is exactly the mutation this ordering is here to
 # catch (see the mru-preselect-index-1 scenario below).
-TREE_FULL='{"type":"root","nodes":[{"type":"workspace","name":"code","nodes":[{"type":"con","id":101,"window":1001,"name":"alpha","focused":true,"nodes":[]}]},{"type":"workspace","name":"web","nodes":[{"type":"con","id":103,"window":1003,"name":"gamma","focused":false,"nodes":[]},{"type":"con","id":999,"window":1999,"name":"qs-launcher","focused":false,"nodes":[]}]},{"type":"workspace","name":"mail","nodes":[{"type":"con","id":102,"window":1002,"name":"beta","focused":false,"nodes":[]}]}]}'
+TREE_FULL='{"type":"root","nodes":[{"type":"workspace","name":"code","nodes":[{"type":"con","id":101,"window":1001,"name":"alpha","focused":true,"nodes":[]}]},{"type":"workspace","name":"web","nodes":[{"type":"con","id":103,"window":1003,"name":"gamma","focused":false,"nodes":[]},{"type":"con","id":999,"window":1999,"name":"qs-launcher","focused":false,"nodes":[]},{"type":"con","id":996,"window":1996,"name":"qs-cmdline","focused":false,"nodes":[]},{"type":"floating_con","id":997,"window":1997,"name":"qs-clip","focused":false,"nodes":[]},{"type":"con","id":998,"window":1998,"name":"qs-notif","focused":false,"nodes":[]}]},{"type":"workspace","name":"mail","nodes":[{"type":"con","id":102,"window":1002,"name":"beta","focused":false,"nodes":[]}]}]}'
 TREE_EMPTY='{"type":"root","nodes":[{"type":"workspace","name":"void","nodes":[]}]}'
 printf '%s\n' "$TREE_FULL" > "$I3DIR/tree.json"
 

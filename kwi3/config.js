@@ -150,7 +150,7 @@ if (kwi3.host === 'win32') {
 // they open as plain top-level Qt windows exactly like the other three
 // (FramelessWindowHint, no dialog/utility window-type hint kwi3 could float
 // on automatically - see i3kwin/core/classify.js's `dialog`/`special`
-// checks, which never fire for any of these five), so i3 has always needed
+// checks, which never fire for any of these six), so i3 has always needed
 // an explicit for_window title rule for them too: i3/config.common's
 // `for_window [title="qs-clip"] floating enable, border none, move
 // position center` and the identical `qs-notif` line, right beside the
@@ -158,7 +158,7 @@ if (kwi3.host === 'win32') {
 // fix the two were tiled on kwi3 - stealing a tile like any ordinary
 // window - because the regex below stopped at `switcher`.
 //
-// All five Quickshell runner/picker windows are ordinary windows to kwi3
+// All six Quickshell runner/picker windows are ordinary windows to kwi3
 // unless told otherwise: floated, undecorated (each draws its own chrome,
 // so a tiler titlebar would double up), centred on the tile grid
 // (kwi3.grid.center - whole cells, ft008/ft009, matching i3's own `move

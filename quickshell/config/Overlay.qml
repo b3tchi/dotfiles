@@ -405,15 +405,21 @@ Scope {
     // tree.get (core/ipc.js jsonCon) is deliberately the i3 GET_TREE shape
     // (id/type/name/window/nodes/floating_nodes), so the only real
     // difference is the transport that hands it over.
+    // Quickshell's own windows never belong in the switcher: the bare
+    // "quickshell" title and every qs-* dialog (launcher, switcher, projects,
+    // cmdline, clip, notif, ...; dotfiles-384r) - the same qs- prefix rule
+    // FocusDim/FocusBorder use.
+    function _ownWindow(name) {
+        return name === "quickshell" || String(name).indexOf("qs-") === 0
+    }
+
     function _kwi3WalkWindows(tree) {
         var wins = []
         function walk(node, wsName) {
             if (node.type === "workspace") wsName = node.name || wsName
             var isWindow = (node.type === "con" || node.type === "floating_con") &&
                            node.window && node.name
-            if (isWindow &&
-                node.name !== "quickshell" && node.name !== "qs-switcher" &&
-                node.name !== "qs-launcher" && node.name !== "qs-projects") {
+            if (isWindow && !root._ownWindow(node.name)) {
                 wins.push({
                     id: node.id,
                     name: node.name,
@@ -544,8 +550,7 @@ Scope {
                     // both compositors.
                     var isWindow = (node.type === "con" || node.type === "floating_con") &&
                                    (node.window || node.app_id) && node.name
-                    if (isWindow &&
-                        node.name !== "quickshell" && node.name !== "qs-switcher" && node.name !== "qs-launcher" && node.name !== "qs-projects") {
+                    if (isWindow && !root._ownWindow(node.name)) {
                         wins.push({
                             id: node.id,
                             name: node.name,

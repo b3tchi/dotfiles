@@ -48,6 +48,10 @@ client.urgent           #CB4B16   #FDF6E3     #16a085   #268BD2     #CB4B16
 for_window [title="qs-launcher"] floating enable, border none, move position center, focus
 for_window [title="qs-switcher"] floating enable, border none, move position center, focus
 for_window [title="qs-projects"] floating enable, border none, move position center, focus
+# every other qs-* dialog floats too, as in i3/config.common (dotfiles-384r)
+for_window [title="^qs-cmdline$"] floating enable, border none, move position center, focus
+for_window [title="qs-clip"] floating enable, border none, move position center, focus
+for_window [title="qs-notif"] floating enable, border none, move position center, focus
 for_window [title="quickshell-notifications"] floating enable, border none, sticky enable
 
 # preview window (ft005, sp022): the native qml6 preview client tiles/docks
