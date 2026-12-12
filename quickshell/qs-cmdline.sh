@@ -8,12 +8,17 @@
 #        qs-cmdline.sh capture     print the pane (with SGR) + 500 lines of history
 #                                  (the dialog cuts out the last command's block
 #                                  by the init.nu marker lines: Common/OutBlock.js)
+#        qs-cmdline.sh background  move a RUNNING command (unfinished QSB block in
+#                                  cmdline:0.0) to a new window job-N; a fresh shell
+#                                  becomes cmdline:0.0. Prints job-N; idle = no-op.
 #        qs-cmdline.sh toggle      open/close the dialog in the live quickshell
 #
 # TMUX CARVE-OUT — [[adr0043]]. [[adr0028]] bans `send-keys` for agent workers.
 # This script is the ONE place the carve-out applies: `send-keys -l`,
 # `send-keys C-c`, `capture-pane`, against the target `cmdline:0.0` on the
 # server named by QS_CMDLINE_TMUX, and nothing else. Never a %pane/@window id.
+# `background` (sp051) adds lifecycle ops only on `job-N` windows:
+# new-window, swap-pane, list-windows, kill-window (its own unused window).
 #
 # QS_CMDLINE_TMUX  tmux socket args prepended to every tmux call (e.g.
 #                  `-Lqs-test-123`); unset = the user's default server. The
@@ -53,6 +58,7 @@ cmd_session() {
     die "cannot create tmux session '$SESSION'"
   fi
   tm set-option -t "$SESSION" history-limit 10000 >/dev/null 2>&1
+  tm set-option -t "$SESSION" @qs_shell "$SHELL_CMD" >/dev/null 2>&1  # for background
   tm set-option -w -t "$SESSION" window-size manual >/dev/null 2>&1
   return 0
 }
@@ -78,6 +84,49 @@ cmd_interrupt() {
 cmd_capture() {
   need_tmux
   tm capture-pane -p -e -J -S -500 -t "$TARGET" 2>/dev/null || die "no '$SESSION' session"
+}
+
+# ------------------------------------------------------------- background ---
+# sp051. Lifecycle ops only on job windows (new-window, swap-pane, list-windows):
+# never send-keys / capture to a job-* window ([[adr0043]]). The running pane is
+# swapped OUT of cmdline:0.0, so the dialog target never changes and the job is
+# never signalled. Only after the swap does the job window exist with the
+# command in it; the dialog keeps talking to cmdline:0.0 (the fresh shell).
+# Unfinished block = the last QSB id has no QSE with the same id after it
+# (same rule as Common/OutBlock.js). MARK is passed in as bytes: gawk's
+# sprintf("%c") in a UTF-8 locale would build the wrong string.
+MARK="$(printf '\357\243\277')"   # U+F8FF, init.nu's marker prefix
+block_running() {
+  tm capture-pane -p -J -S -500 -t "$TARGET" 2>/dev/null | awk -v m="$MARK" '
+    BEGIN { b = m "QSB "; id = ""; run = 0 }
+    { i = index($0, b)
+      if (i > 0) { id = substr($0, i + length(b)); sub(/[ \t].*$/, "", id); run = (id != ""); next }
+      if (run && index($0, m "QSE " id " ") > 0) run = 0 }
+    END { exit run ? 0 : 1 }'
+}
+
+cmd_background() {
+  need_tmux
+  tm has-session -t "=$SESSION" 2>/dev/null || return 0
+  block_running || return 0
+  # the same shell command the session was created with (cmd_session stores
+  # it); a session from before that option falls back to this script's own
+  _sh="$(tm show-options -qv -t "$SESSION" @qs_shell 2>/dev/null)"
+  [ -n "$_sh" ] || _sh="$SHELL_CMD"
+  _max=0
+  for _n in $(tm list-windows -t "=$SESSION" -F '#{window_name}' 2>/dev/null \
+              | sed -n 's/^job-\([0-9][0-9]*\)$/\1/p'); do
+    [ "$_n" -gt "$_max" ] && _max="$_n"
+  done
+  _job="job-$((_max + 1))"
+  tm new-window -d -t "$SESSION:" -n "$_job" "$_sh" || die "cannot create window $_job"
+  # the command may have finished while the window was starting: undo, no-op
+  if ! block_running; then
+    tm kill-window -t "$SESSION:$_job" >/dev/null 2>&1
+    return 0
+  fi
+  tm swap-pane -d -s "$SESSION:$_job.0" -t "$TARGET" || die "swap-pane failed"
+  printf '%s\n' "$_job"
 }
 
 # ----------------------------------------------------------------- toggle ---
@@ -159,6 +208,7 @@ case "${1:-toggle}" in
   send)      cmd_send ;;
   interrupt) cmd_interrupt ;;
   capture)   cmd_capture ;;
+  background) cmd_background ;;
   toggle)    cmd_toggle ;;
-  *)         die "usage: $PROG [session|send|interrupt|capture|toggle]" ;;
+  *)         die "usage: $PROG [session|send|interrupt|capture|background|toggle]" ;;
 esac

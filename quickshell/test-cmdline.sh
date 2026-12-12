@@ -100,6 +100,67 @@ else
   printf 'skip sudo-alias (no nu)\n'
 fi
 
+# ---- sp051 task 1: background verb (real nu + init.nu markers) ----
+# A running command (unfinished QSB block) moves to window job-N with its
+# pane (same pids); cmdline:0.0 becomes a fresh shell at a prompt.
+if command -v nu >/dev/null 2>&1; then
+  tm kill-session -t cmdline >/dev/null 2>&1
+  QS_CMDLINE_SHELL="nu --no-config-file -e 'source $HERE/cmdline/init.nu'"; export QS_CMDLINE_SHELL
+  sh "$CMD" session
+  wait_cap "❯" 15 || fail background-prompt "nu never showed a prompt"
+  panepid() { tm display-message -p -t "$1" '#{pane_pid}' 2>/dev/null; }
+  # pid of window <name>'s pane; exact name (display-message on a missing
+  # window falls back to the current pane)
+  winpid()  { tm list-windows -t cmdline -F '#{window_name} #{pane_pid}' 2>/dev/null | awk -v n="$1" '$1 == n { print $2 }'; }
+  jobs_n()  { tm list-windows -t cmdline -F '#{window_name}' 2>/dev/null | grep -c '^job-'; }
+  qsb_n()   { sh "$CMD" capture 2>/dev/null | grep -c 'QSB '; }
+  # run_bg <cmd>: send it, wait until its QSB marker is in the pane
+  run_bg() {
+    _q=$(qsb_n); printf '%s\n' "$1" | sh "$CMD" send
+    _t=0; while [ $_t -lt 80 ]; do [ "$(qsb_n)" -gt "$_q" ] && break; sleep 0.1; _t=$((_t+1)); done
+    sleep 0.3
+  }
+
+  # background-noop-when-idle: no running block -> nothing changes, exit 0
+  _p0=$(panepid cmdline:0.0); _w0=$(windows)
+  _out="$(sh "$CMD" background)"; _rc=$?
+  if [ $_rc -eq 0 ] && [ -z "$_out" ] && [ "$(windows)" = "$_w0" ] && [ "$(panepid cmdline:0.0)" = "$_p0" ]; then
+    ok background-noop-when-idle
+  else fail background-noop-when-idle "rc=$_rc out=[$_out] windows=$(windows) want $_w0"; fi
+
+  # background-moves-running: sleep keeps running (same pid) under job-1
+  run_bg '^sleep 30'
+  _kid=$(pgrep -P "$_p0" -x sleep | head -1)
+  _out="$(sh "$CMD" background)"; _rc=$?
+  _jp=$(winpid job-1); _mp=$(panepid cmdline:0.0)
+  EXP_J=job-1; [ "${SELFTEST:-0}" = 1 ] && EXP_J=job-9
+  _fresh=; wait_cap "❯" 15 && _fresh=1
+  if [ $_rc -eq 0 ] && [ "$_out" = "$EXP_J" ] && [ "$_jp" = "$_p0" ] && [ -n "$_mp" ] && [ "$_mp" != "$_p0" ] \
+     && [ -n "$_kid" ] && kill -0 "$_kid" 2>/dev/null && pgrep -P "$_jp" -x sleep | grep -qx "$_kid" \
+     && [ -n "$_fresh" ]; then ok background-moves-running
+  else fail background-moves-running "rc=$_rc out=[$_out] job=$_jp orig=$_p0 main=$_mp sleep=$_kid fresh=$_fresh"; fi
+  # the fresh shell in cmdline:0.0 is the session's own (markers, usable)
+  printf 'print fresh-%s\n' "$$" | sh "$CMD" send
+  if wait_cap "fresh-$$" 8 && sh "$CMD" capture | grep -q 'QSB '; then ok background-fresh-shell-usable
+  else fail background-fresh-shell-usable; fi
+
+  # background-numbering: the second job is job-2 (1 + highest job-N)
+  _p1=$(panepid cmdline:0.0)
+  run_bg '^sleep 30'
+  _out="$(sh "$CMD" background)"
+  if [ "$_out" = job-2 ] && [ "$(winpid job-2)" = "$_p1" ] && [ "$(jobs_n)" = 2 ]; then ok background-numbering
+  else fail background-numbering "out=[$_out] jobs=$(jobs_n)"; fi
+
+  # background-no-session: exit 0, recreates nothing
+  tm kill-session -t cmdline >/dev/null 2>&1
+  _out="$(sh "$CMD" background)"; _rc=$?
+  if [ $_rc -eq 0 ] && [ -z "$_out" ] && ! tm has-session -t =cmdline 2>/dev/null; then ok background-no-session
+  else fail background-no-session "rc=$_rc out=[$_out]"; fi
+  QS_CMDLINE_SHELL=sh; export QS_CMDLINE_SHELL
+else
+  printf 'skip background cases (no nu)\n'
+fi
+
 # ===================================================== DIALOG (task 8) =====
 # Cmdline.qml hosted by a private quickshell under Xvfb, driven with xdotool;
 # private tmux socket (QS_CMDLINE_TMUX above) behind a call-counting tmux stub.
