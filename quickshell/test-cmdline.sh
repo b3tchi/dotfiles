@@ -160,6 +160,8 @@ ShellRoot {
     function running(): string { return dlg.blockRunning ? "1" : "0" }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
     function geom(): string { return [dlg.inputRowY, dlg.inputRowH, dlg.resultsBottom, dlg.dropdownTop, dlg.screenH].join(" ") }
+    function outvis(): string { return dlg.outputVisible ? "1" : "0" }
+    function paneltop(): string { return String(dlg.panelTop) }
     function res(): string { return [dlg.resultsTop, dlg.outTextBottom, dlg.outAtEnd ? 1 : 0].join(" ") }
     function wrap(): string { return dlg.outWrapMode }
     function row(i: int): string { return dlg.rowText(i) }
@@ -293,6 +295,17 @@ else fail layout-input-centered "geom=[$(qipc call cmdlinetest geom)]"; fi
 if [ -n "$IY" ] && [ "$(absd "$RB" "$IY")" -le 1 ]; then ok layout-results-above
 else fail layout-results-above "geom=[$(qipc call cmdlinetest geom)]"; fi
 
+# ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
+# output-hidden-on-open: fresh show() = no panel above the input row
+IY0=$IY
+EXP_OV=0; [ "$SELFTEST" = 1 ] && EXP_OV=1
+if [ "$(qipc call cmdlinetest outvis)" = "$EXP_OV" ] && [ "$(absd "$(qipc call cmdlinetest paneltop)" "$IY0")" -le 1 ]; then ok output-hidden-on-open
+else fail output-hidden-on-open "outvis=$(qipc call cmdlinetest outvis) paneltop=$(qipc call cmdlinetest paneltop) inputY=$IY0"; fi
+# empty-enter-keeps-hidden: an empty line runs nothing, shows nothing
+key Return; sleep 0.4
+if [ "$(qipc call cmdlinetest outvis)" = "$EXP_OV" ]; then ok empty-enter-keeps-hidden
+else fail empty-enter-keeps-hidden "outvis=$(qipc call cmdlinetest outvis)"; fi
+
 # dropdown below the input; input stays centered with rows showing
 typ 'nmcli c'; sleep 1.0
 IY=$(gf 1); IH=$(gf 2); DT_=$(gf 4); SH_=$(gf 5)
@@ -346,6 +359,14 @@ typ 'printf "l1\nl2\nl3\n"'; key Return; wait_out l3 3; sleep 0.5
 set -- $(qipc call cmdlinetest res); IY=$(gf 1)
 if [ -n "${2:-}" ] && [ "$(absd "${2%.*}" "$IY")" -le 2 ]; then ok results-bottom-aligned
 else fail results-bottom-aligned "res=[$*] inputY=$IY"; fi
+
+# output-shown-after-submit + input-centered-both-states
+EXP_OS=1; [ "$SELFTEST" = 1 ] && EXP_OS=0
+case "$(qipc call cmdlinetest out)" in *l3*) _hasl3=1 ;; *) _hasl3= ;; esac
+if [ "$(qipc call cmdlinetest outvis)" = "$EXP_OS" ] && [ -n "$_hasl3" ] && [ "$(qipc call cmdlinetest paneltop)" -lt "$IY0" ]; then ok output-shown-after-submit
+else fail output-shown-after-submit "outvis=$(qipc call cmdlinetest outvis) out=[$(qipc call cmdlinetest out)]"; fi
+if [ "$(gf 1)" = "$IY0" ]; then ok input-centered-both-states
+else fail input-centered-both-states "inputY before=$IY0 after=$(gf 1)"; fi
 
 # results-scroll-newest: 400 lines fill up to the top margin and show the newest
 typ 'seq 1 400'; key Return; wait_out 400 4; sleep 0.8
@@ -423,6 +444,12 @@ if [ "$(qipc call cmdlinetest shown)" = "$EXP_HID" ]; then ok tap-outside-hides
 else fail tap-outside-hides "shown=$(qipc call cmdlinetest shown)"; fi
 # leave the dialog hidden for the next sections
 if [ "$(qipc call cmdlinetest shown)" = 1 ]; then qipc call cmdline toggle >/dev/null; sleep 0.5; fi
+
+# output-hidden-on-reopen: earlier output exists, a fresh show() hides it again
+qipc call cmdline toggle >/dev/null; sleep 0.8
+if [ "$(qipc call cmdlinetest outvis)" = "$EXP_OV" ]; then ok output-hidden-on-reopen
+else fail output-hidden-on-reopen "outvis=$(qipc call cmdlinetest outvis)"; fi
+qipc call cmdline toggle >/dev/null; sleep 0.5
 
 # ---- last-command output only (dotfiles-nb9s.11) ----
 # Real nushell (no user config) + init.nu markers; session created up front so
