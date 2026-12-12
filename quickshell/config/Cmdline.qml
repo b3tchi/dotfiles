@@ -27,7 +27,7 @@
 //
 // Keys (Combo submitMode): Enter -> send; Tab -> complete; Up/Down walk the
 // dialog history when there are no completion rows (else Combo navigates the
-// rows); Ctrl+C -> interrupt; Esc -> hide.
+// rows); Ctrl+C -> interrupt; Ctrl+T -> continue in terminal; Esc -> hide.
 //
 // Env knobs (all optional; tests set them):
 //   QS_CMDLINE_SH   path to qs-cmdline.sh (default ~/.dotfiles/quickshell/qs-cmdline.sh)
@@ -65,9 +65,10 @@ Scope {
     readonly property bool masked: combo.masked
     readonly property string placeholderText: combo.placeholder
     readonly property string statusText:
-        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : root._exitText)
+        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
     property string _exitText: ""      // "exit N" of the last finished command, N != 0
     property string _askErr: ""        // survives capture ticks (they reset `status`)
+    property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
     property string _lastSent: ""      // last line sent (shown in the prompt)
 
@@ -252,6 +253,23 @@ Scope {
         onExited: (code, st) => { if (code !== 0) root.status = "interrupt failed (exit " + code + ")" }
     }
 
+    // sp051 task 3: continue in terminal (⤢ button, Ctrl+T)
+    Process {
+        id: termProc
+        running: false
+        command: ["sh", root.cmdSh, "terminal"]
+        stderr: StdioCollector { id: termErr }
+        onExited: (code, st) => {
+            if (code === 0) root.hide()
+            else root._termErr = (termErr.text.trim().split("\n")[0] || "terminal failed (exit " + code + ")")
+        }
+    }
+    function _continueInTerminal() {
+        if (combo.masked || termProc.running) return
+        root._termErr = ""
+        termProc.running = true
+    }
+
     // ── actions ──
     // The output area (and the panel above the input row) stays hidden from
     // open until the first real command is submitted in this opening.
@@ -262,6 +280,7 @@ Scope {
         win._wasActive = false
         root.outputShown = false
         root.status = ""
+        root._termErr = ""
         root._histPos = -1
         win.visible = true
         combo.forceFocus()
@@ -407,6 +426,7 @@ Scope {
 
     function _key(event) {
         var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        if (ctrl && event.key === Qt.Key_T) { root._continueInTerminal(); return true }
         if (ctrl && event.key === Qt.Key_C) {
             if (combo.masked) root._answer("")      // cancel the prompt only
             else intProc.running = true
@@ -538,7 +558,7 @@ Scope {
             // overflows narrow logical screens (phone / tablet). The Tab
             // button takes one input-row square at the right, so the
             // TextInput (full Combo width) never runs under it.
-            comboWidth: win.panelW - DialogTheme.inputHeight
+            comboWidth: win.panelW - 2 * DialogTheme.inputHeight
             // the dropdown keeps >= 3 rows on a short screen; results shrink
             maxVisibleRows: root.maxRowsFor(win.height)
             submitMode: true
@@ -604,6 +624,27 @@ Scope {
             onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
         }
 
+        // ⤢ continue in terminal (sp051 task 3): between the input and ⇥,
+        // same square; hidden while masked.
+        Rectangle {
+            id: termBtn
+            width: DialogTheme.inputHeight
+            height: DialogTheme.inputHeight
+            x: combo.x + combo.width
+            y: combo.y
+            visible: !combo.masked
+            color: DialogTheme.inputBg
+            Text {
+                anchors.centerIn: parent
+                text: "⤢"
+                color: DialogTheme.fg
+                font.family: DialogTheme.font
+                font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
+            }
+            MouseArea { anchors.fill: parent; onClicked: root._continueInTerminal() }
+        }
+
         // Tab button beside the input row's right edge (one input-row square):
         // the same _complete(row) path as the Tab key (phone: no Tab key).
         // Hidden while masked.
@@ -611,7 +652,7 @@ Scope {
             id: tabBtn
             width: DialogTheme.inputHeight
             height: DialogTheme.inputHeight
-            x: combo.x + combo.width
+            x: termBtn.x + termBtn.width
             y: combo.y
             visible: !combo.masked
             color: DialogTheme.inputBg
@@ -671,6 +712,11 @@ Scope {
     readonly property bool outAtEnd: outputArea.contentY + outputArea.height >= outputArea.contentHeight - 1
     readonly property string outWrapMode: outText.wrapMode === TextEdit.Wrap ? "Wrap"
         : outText.wrapMode === TextEdit.WrapAnywhere ? "WrapAnywhere" : "other" + outText.wrapMode
+    readonly property int termBtnX: Math.round(termBtn.x)
+    readonly property int termBtnY: Math.round(termBtn.y)
+    readonly property int termBtnW: termBtn.width
+    readonly property int termBtnH: termBtn.height
+    readonly property bool termBtnVisible: termBtn.visible
     readonly property int tabBtnX: Math.round(tabBtn.x)
     readonly property int tabBtnY: Math.round(tabBtn.y)
     readonly property int tabBtnW: tabBtn.width

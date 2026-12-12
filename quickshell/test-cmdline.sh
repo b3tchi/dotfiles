@@ -82,6 +82,49 @@ _out="$(PATH="$_nb" /bin/sh "$CMD" session 2>&1)"; _rc=$?; rm -rf "$_nb"
 if [ $_rc -ne 0 ] && [ "$(printf '%s\n' "$_out" | wc -l | tr -d ' ')" = 1 ]; then ok no-tmux-one-line
 else fail no-tmux-one-line "rc=$_rc out=$_out"; fi
 
+# ============ sp051 task 3 (dotfiles-21we.3): `terminal` verb — BEGIN ======
+# Stubs: launcher (logs argv) and background (QS_CMDLINE_BACKGROUND_CMD).
+T3="$(mktemp -d /tmp/qs-cmdline-t3.XXXXXX)"
+cat > "$T3/launch" <<SH
+#!/bin/sh
+echo "\$*" >> "$T3/launch.log"
+SH
+cat > "$T3/bg-idle" <<'SH'
+#!/bin/sh
+exit 0
+SH
+cat > "$T3/bg-job" <<'SH'
+#!/bin/sh
+echo job-1
+SH
+mkdir -p "$T3/fakebin"; printf '#!/bin/sh\nexit 0\n' > "$T3/fakebin/foot"
+chmod +x "$T3/launch" "$T3/bg-idle" "$T3/bg-job" "$T3/fakebin/foot"
+t3run() { # <bg stub> [term]  -> runs the verb; term "" = unset QS_CMDLINE_TERM
+  : > "$T3/launch.log"
+  if [ -n "${2:-}" ]; then
+    QS_CMDLINE_TERM="$2" QS_CMDLINE_LAUNCH="$T3/launch" QS_CMDLINE_BACKGROUND_CMD="$T3/$1" \
+      sh "$CMD" terminal 2>"$T3/err"
+  else
+    env -u QS_CMDLINE_TERM PATH="$T3/fakebin:$PATH" QS_CMDLINE_LAUNCH="$T3/launch" \
+      QS_CMDLINE_BACKGROUND_CMD="$T3/$1" sh "$CMD" terminal 2>"$T3/err"
+  fi
+}
+EXP_T3J="cmdline:job-1"; [ "${SELFTEST:-0}" = 1 ] && EXP_T3J="cmdline:job-2"
+t3run bg-job sh; _rc=$?
+if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "sh --session $EXP_T3J" ]; then ok terminal-running-job-argv
+else fail terminal-running-job-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+t3run bg-idle sh; _rc=$?
+if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "sh --session cmdline:0" ]; then ok terminal-idle-main-argv
+else fail terminal-idle-main-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+t3run bg-idle ""; _rc=$?
+if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "foot --session cmdline:0" ]; then ok terminal-default-foot
+else fail terminal-default-foot "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+t3run bg-job qs-no-such-terminal-$$; _rc=$?
+if [ $_rc -ne 0 ] && grep -q 'no terminal' "$T3/err" && [ ! -s "$T3/launch.log" ]; then ok terminal-missing-binary
+else fail terminal-missing-binary "rc=$_rc err=[$(cat "$T3/err")] log=[$(cat "$T3/launch.log")]"; fi
+rm -rf "$T3"
+# ============ sp051 task 3 — END ===========================================
+
 # sudo-alias: real nu
 if command -v nu >/dev/null 2>&1; then
   tm kill-session -t cmdline >/dev/null 2>&1
@@ -200,6 +243,18 @@ if [ "$(cat "$STUB_DIR/carapace.mode" 2>/dev/null)" = html ]; then
 fi
 printf '{"values":[{"value":"connection","description":"Manage connections"}],"nospace":""}\n'
 SH
+# sp051 task 3 stubs: launcher, background verb, a terminal binary on PATH
+cat > "$DBIN/launch" <<SH
+#!/bin/sh
+echo "\$*" >> "$STUB_DIR/launch.log"
+SH
+cat > "$DBIN/bg" <<'SH'
+#!/bin/sh
+[ -s "$STUB_DIR/bg.mode" ] && echo job-1
+exit 0
+SH
+printf '#!/bin/sh\nexit 0\n' > "$DBIN/qsterm-$$"
+chmod +x "$DBIN/launch" "$DBIN/bg" "$DBIN/qsterm-$$"
 chmod +x "$DBIN/tmux" "$DBIN/carapace"
 : > "$STUB_DIR/tmux.log"
 # history seed: 520 lines, cap is 500
@@ -229,6 +284,7 @@ ShellRoot {
     function wrap(): string { return dlg.outWrapMode }
     function row(i: int): string { return dlg.rowText(i) }
     function rowfmt(i: int): string { return dlg.rowFormat(i) }
+    function termbtn(): string { return [dlg.termBtnX, dlg.termBtnY, dlg.termBtnW, dlg.termBtnH, dlg.termBtnVisible ? 1 : 0].join(" ") }
     function tabbtn(): string { return [dlg.tabBtnX, dlg.tabBtnY, dlg.tabBtnW, dlg.tabBtnH, dlg.tabBtnVisible ? 1 : 0].join(" ") }
     function inputright(): string { return String(dlg.inputRight) }
     function panelright(): string { return String(dlg.panelRight) }
@@ -257,7 +313,8 @@ if [ -z "$DPY" ]; then
 fi
 if [ -z "$DPY" ]; then fail dialog-xvfb "no display"; else
 env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY DISPLAY="$DPY" QT_QPA_PLATFORM=xcb \
-  PATH="$DBIN:$PATH" STUB_DIR="$STUB_DIR" QS_CMDLINE_SH="$CMD" \
+  PATH="$DBIN:$PATH" STUB_DIR="$STUB_DIR" QS_CMDLINE_SH="$CMD"  \
+  QS_CMDLINE_LAUNCH="$DBIN/launch" QS_CMDLINE_BACKGROUND_CMD="$DBIN/bg" QS_CMDLINE_TERM="qsterm-$$" \
   XDG_CONFIG_HOME="$DCFG" XDG_RUNTIME_DIR="$DRUN" XDG_CACHE_HOME="$DT/cache" \
   XDG_STATE_HOME="$DSTATE" \
   "$QUICKSHELL" -p "$DCFG" >"$DT/qs.out" 2>&1 &
@@ -463,6 +520,70 @@ EXP_MIN=3; [ "$SELFTEST" = 1 ] && EXP_MIN=99
 _m1="$(qipc call cmdlinetest maxrowsfor 200)"; _m2="$(qipc call cmdlinetest maxrowsfor 2400)"
 if [ -n "$_m1" ] && [ "$_m1" -ge "$EXP_MIN" ] && [ "$_m2" -ge "$_m1" ]; then ok dropdown-min-rows-short-screen
 else fail dropdown-min-rows-short-screen "rows(200)=[$_m1] rows(2400)=[$_m2]"; fi
+
+# ============ sp051 task 3 (dotfiles-21we.3): terminal button — BEGIN ======
+# stubs (in $STUB_DIR; the dialog's env points QS_CMDLINE_LAUNCH/_BACKGROUND_CMD at them)
+launchlog() { cat "$STUB_DIR/launch.log" 2>/dev/null; }
+reopen() {
+  qipc call cmdline toggle >/dev/null
+  _w=; _i=0; while [ $_i -lt 30 ]; do _w="$(winid)"; [ -n "$_w" ] && break; sleep 0.2; _i=$((_i+1)); done
+  [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
+}
+click_term() { set -- $(qipc call cmdlinetest termbtn)
+  [ "${5:-0}" = 1 ] && { dx mousemove $(( $1 + $3/2 )) $(( $2 + $4/2 )); sleep 0.1; dx click 1; sleep 0.5; }; }
+wait_launch() { _t=0; while [ $_t -lt 30 ]; do [ -s "$STUB_DIR/launch.log" ] && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
+
+# terminal-button-no-overlap: ⤢ sits between the input and ⇥, one input row
+# square, same row, nothing overlapping
+set -- $(qipc call cmdlinetest termbtn); _ir="$(qipc call cmdlinetest inputright)"; IH=$(gf 2)
+set -- "$@" $(qipc call cmdlinetest tabbtn)
+EXP_TW="$IH"; [ "$SELFTEST" = 1 ] && EXP_TW=56
+if [ -n "$_ir" ] && [ "${1:-0}" -ge "$_ir" ] && [ "${3:-}" = "$EXP_TW" ] && [ "${4:-}" = "$IH" ] && [ "${5:-0}" = 1 ] \
+   && [ "$(absd $(( ${1:-0} + ${3:-0} )) "${6:-0}")" -le 1 ] && [ "${2:-}" = "${7:-x}" ]; then
+  ok terminal-button-no-overlap
+else fail terminal-button-no-overlap "btns=[$*] inputRight=[$_ir] inputRowH=$IH"; fi
+
+# terminal-idle-main: nothing running -> main window, dialog hides
+: > "$STUB_DIR/launch.log"; : > "$STUB_DIR/bg.mode"
+click_term; wait_launch
+EXP_TI="qsterm-$$ --session cmdline:0"; [ "$SELFTEST" = 1 ] && EXP_TI="qsterm-$$ --session cmdline"
+if [ "$(launchlog)" = "$EXP_TI" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok terminal-idle-main
+else fail terminal-idle-main "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown)"; fi
+
+# terminal-running-job: backgrounded job window is the target
+reopen
+: > "$STUB_DIR/launch.log"; echo job > "$STUB_DIR/bg.mode"
+click_term; wait_launch
+if [ "$(launchlog)" = "qsterm-$$ --session cmdline:job-1" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok terminal-running-job
+else fail terminal-running-job "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown)"; fi
+
+# ctrl-t-same-path: Ctrl+T does the same
+reopen
+: > "$STUB_DIR/launch.log"; echo job > "$STUB_DIR/bg.mode"
+key ctrl+t; wait_launch; sleep 0.3
+if [ "$(launchlog)" = "qsterm-$$ --session cmdline:job-1" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok ctrl-t-same-path
+else fail ctrl-t-same-path "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown)"; fi
+
+# terminal-missing-stays: no terminal binary -> status line, dialog stays
+reopen
+: > "$STUB_DIR/launch.log"; mv "$DBIN/qsterm-$$" "$DBIN/qsterm.off"
+click_term; sleep 0.6
+if [ ! -s "$STUB_DIR/launch.log" ] && [ "$(qipc call cmdlinetest shown)" = 1 ] \
+   && qipc call cmdlinetest status | grep -q 'no terminal'; then ok terminal-missing-stays
+else fail terminal-missing-stays "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown) status=[$(qipc call cmdlinetest status)]"; fi
+mv "$DBIN/qsterm.off" "$DBIN/qsterm-$$"
+
+# terminal-hidden-masked: masked prompt hides ⤢ and Ctrl+T does nothing
+: > "$STUB_DIR/launch.log"
+_before="$(qipc call cmdlinetest termbtn | cut -d' ' -f5)"
+qipc call cmdline askpass 'pw?' "$DT/ask-fifo-t3" >/dev/null; sleep 0.5
+_mb="$(qipc call cmdlinetest termbtn | cut -d' ' -f5)"
+key ctrl+t; sleep 0.5
+if [ "$_before" = 1 ] && [ "$_mb" = 0 ] && [ ! -s "$STUB_DIR/launch.log" ] && [ "$(qipc call cmdlinetest masked)" = 1 ]; then
+  ok terminal-hidden-masked
+else fail terminal-hidden-masked "before=$_before masked=$_mb log=[$(launchlog)]"; fi
+key Escape; sleep 0.4
+# ============ sp051 task 3 — END ===========================================
 
 # tab-button-hidden-masked: masked prompt hides the button
 if [ "$(qipc call cmdlinetest tabbtn | cut -d' ' -f5)" = 1 ]; then _before=1; else _before=0; fi

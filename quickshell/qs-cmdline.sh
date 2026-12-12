@@ -12,6 +12,7 @@
 #                                  cmdline:0.0) to a new window job-N; a fresh shell
 #                                  becomes cmdline:0.0. Prints job-N; idle = no-op.
 #        qs-cmdline.sh toggle      open/close the dialog in the live quickshell
+#        qs-cmdline.sh terminal    background a running block, open a terminal on it
 #
 # TMUX CARVE-OUT — [[adr0043]]. [[adr0028]] bans `send-keys` for agent workers.
 # This script is the ONE place the carve-out applies: `send-keys -l`,
@@ -202,6 +203,34 @@ cmd_toggle() {
   exec quickshell ipc --pid "$_pid" call "$IPC_TARGET" toggle
 }
 
+# ---------------------------------------------------------------- terminal ---
+# sp051 task 3 (dotfiles-21we.3): continue in a terminal. Backgrounds a running
+# block (the `background` verb prints the job window name, e.g. job-1; idle ->
+# prints nothing), then opens a terminal attached to that window — or to the
+# main window 0 when idle. `tmux attach-session -t cmdline:job-1` selects that
+# window (bashrc runs `tmux attach-session -t "$TMUX_TARGET"`).
+# Launch is argv-only: wm-launch-terminal <term> --session <target>.
+# QS_CMDLINE_TERM        terminal binary (default: foot if on PATH, else st)
+# QS_CMDLINE_LAUNCH      launcher (default ~/.local/bin/wm-launch-terminal)
+# QS_CMDLINE_BACKGROUND_CMD  command printing the job window name (tests stub
+#                        it; default: this script's `background` verb)
+cmd_terminal() {
+  _term="${QS_CMDLINE_TERM:-}"
+  if [ -z "$_term" ]; then
+    if command -v foot >/dev/null 2>&1; then _term=foot; else _term=st; fi
+  fi
+  command -v "$_term" >/dev/null 2>&1 || die "no terminal ($_term not found)"
+  _launch="${QS_CMDLINE_LAUNCH:-$HOME/.local/bin/wm-launch-terminal}"
+  [ -x "$_launch" ] || die "no terminal launcher ($_launch)"
+  cmd_session || exit 1
+  # shellcheck disable=SC2086  # a command line on purpose (stubs)
+  if [ -n "${QS_CMDLINE_BACKGROUND_CMD:-}" ]; then _job="$($QS_CMDLINE_BACKGROUND_CMD 2>/dev/null)"
+  else _job="$(sh "$0" background 2>/dev/null)"; fi
+  _job="$(printf '%s\n' "$_job" | head -n 1)"
+  if [ -n "$_job" ]; then _target="$SESSION:$_job"; else _target="$SESSION:0"; fi
+  exec "$_launch" "$_term" --session "$_target"
+}
+
 # ------------------------------------------------------------------- main ---
 case "${1:-toggle}" in
   session)   cmd_session ;;
@@ -210,5 +239,6 @@ case "${1:-toggle}" in
   capture)   cmd_capture ;;
   background) cmd_background ;;
   toggle)    cmd_toggle ;;
-  *)         die "usage: $PROG [session|send|interrupt|capture|background|toggle]" ;;
+  terminal)  cmd_terminal ;;
+  *)         die "usage: $PROG [session|send|interrupt|capture|background|toggle|terminal]" ;;
 esac
