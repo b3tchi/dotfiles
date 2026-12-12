@@ -1654,7 +1654,9 @@ const inputAt = [];
 TITLES.forEach(function (title, ti) {
     const w = fake.observe(fake.FakeWindow({
         caption: title, output: world.ws.activeScreen,
-        desktops: [world.ws.currentDesktop], frameGeometry: fake.rect(0, 0, 400, 100 + ti * 70)
+        // qs-switcher ($mod+Tab) is 640 wide, the rest DialogTheme.width (480)
+        desktops: [world.ws.currentDesktop],
+        frameGeometry: fake.rect(0, 0, title === 'qs-switcher' ? 640 : 480, 100 + ti * 70)
     }), 'window');
     world.ws.windows.push(w);
     ctx.manage(w);
@@ -1688,9 +1690,13 @@ TITLES.forEach(function (title, ti) {
     const oy = ctx.kwi3GridOriginY();
     const steps = Math.max(0, Math.round((Math.round((a.height - ctx.HEADER) / 2) - oy) / ctx.MODULE_H));
     const wantY = a.y + oy + steps * ctx.MODULE_H;
+    // DialogTheme.width under kwi3: 480 rounded to whole modules
+    const dw = Math.max(1, Math.round(480 / ctx.MODULE_W)) * ctx.MODULE_W;
+    const ox = ctx.kwi3GridOriginX();
+    const wantX = a.x + ox + Math.max(0, Math.round((Math.round((a.width - dw) / 2) - ox) / ctx.MODULE_W)) * ctx.MODULE_W;
     inputAt.forEach(function (p, i) {
         eq(p.y, wantY, TITLES[i] + ': input row on the grid row nearest the area centre');
-        eq(p.x, inputAt[0].x, TITLES[i] + ': same x as every other same-width dialog');
+        eq(p.x, wantX, TITLES[i] + ': left edge where a DialogTheme.width dialog is centred, whatever its own width');
     });
 }
 

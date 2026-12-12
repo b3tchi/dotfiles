@@ -612,12 +612,23 @@ Scope {
     // Wayland the compositor delivers the release to the focused surface, and
     // hotkeyd is X11-only.
 
+    // 640, but never past the screen's right edge (16 px short): kwi3 puts
+    // the switcher's left edge where a DialogTheme.width dialog's is
+    // (kwi3/config.js dialogInputPoint), so on a narrow screen (phone, 540)
+    // the full 640 would run off the right side.
+    readonly property int switcherWidth: {
+        var sw = overlay.screen ? overlay.screen.width : 0
+        if (!(sw > 0)) return 640
+        return DialogTheme.wholeCellsW(Math.min(640,
+            sw - DialogTheme.panelX(sw, DialogTheme.width) - 16))
+    }
+
     function switcherShow() {
         _scanBuffer = ""
         mode = "switcher"
         // 640 is the switcher's documented caller-side width (sp017: wider than
         // the DialogTheme.width dialogs because it shows name + workspace).
-        overlay.width = 640
+        overlay.width = root.switcherWidth
         if (Kwi3Client.available) {
             root._kwi3ScanWindows()
         } else if (root._kwi3Gap) {
@@ -1126,7 +1137,7 @@ Scope {
                 id: switcherCombo
                 anchors.fill: parent
                 filterMode: "external"          // caller pre-scores; see switcherFiltered
-                comboWidth: 640                 // documented caller-side switcher width
+                comboWidth: root.switcherWidth  // documented caller-side switcher width
                 model: root.switcherFiltered
                 textOf: (function(r) { return r.name })
                 placeholder: "search windows"

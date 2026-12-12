@@ -171,12 +171,19 @@ if (kwi3.host === 'win32') {
 // input is each window's top row, so the top edge goes on the grid row that
 // centring a single row (kwi3.grid.row tall) would pick, i.e. the row nearest
 // the work area's vertical centre; the list hangs down from it. Centring the
-// whole window instead moved the input with every list length. x stays the
-// grid-snapped centre of the window's own width.
+// whole window instead moved the input with every list length. x is the
+// grid-snapped centre of a DialogTheme.width dialog (quickshell's
+// Common/DialogTheme.qml: 480 px rounded to whole modules), whatever the
+// window's own width: the wider switcher ($mod+Tab, 640) starts at the same
+// x as the rest and extends right, as qs-cmdline's panel does.
+var DIALOG_WIDTH = 480;
+
 function dialogInputPoint(w) {
-    var row = { areaX: w.areaX, areaY: w.areaY, areaWidth: w.areaWidth,
-                areaHeight: w.areaHeight, width: w.width, height: kwi3.grid.row };
-    return { x: kwi3.grid.center(w).x, y: kwi3.grid.center(row).y };
+    var mw = kwi3.grid.module.w;
+    var dw = mw > 0 ? Math.max(1, Math.round(DIALOG_WIDTH / mw)) * mw : DIALOG_WIDTH;
+    var cell = { areaX: w.areaX, areaY: w.areaY, areaWidth: w.areaWidth,
+                 areaHeight: w.areaHeight, width: dw, height: kwi3.grid.row };
+    return kwi3.grid.center(cell);
 }
 
 kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif)$/ }, w => {
