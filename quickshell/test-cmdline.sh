@@ -175,6 +175,7 @@ ShellRoot {
     function wrapsplits(): string { return dlg.outWordSplits() }
     function maxrowsfor(h: int): string { return String(dlg.maxRowsFor(h)) }
     function masked(): string { return dlg.masked ? "1" : "0" }
+    function inputleft(): string { return String(dlg.inputLeft) }
   }
 }
 QML
@@ -296,6 +297,13 @@ else fail layout-input-centered "geom=[$(qipc call cmdlinetest geom)]"; fi
 
 if [ -n "$IY" ] && [ "$(absd "$RB" "$IY")" -le 1 ]; then ok layout-results-above
 else fail layout-results-above "geom=[$(qipc call cmdlinetest geom)]"; fi
+
+# input-x-like-dialogs: the input starts where every other dialog's does,
+# i.e. at the centred x of a DialogTheme.width (480, no kwi3) dialog on the
+# 1080 px Xvfb screen
+_il="$(qipc call cmdlinetest inputleft)"
+if [ "$_il" = $(( (1080 - 480) / 2 )) ]; then ok input-x-like-dialogs
+else fail input-x-like-dialogs "inputLeft=[$_il] want=$(( (1080 - 480) / 2 ))"; fi
 
 # ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
 # output-hidden-on-open: fresh show() = no panel above the input row

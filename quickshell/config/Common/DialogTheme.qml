@@ -121,7 +121,7 @@ Singleton {
     function panelX(w, pw) {
         return Kwi3Grid.active
             ? _centerOnGrid(w, pw, gridOriginX, Kwi3Grid.moduleW)
-            : Math.round((w - pw) / 2)
+            : Math.max(0, Math.round((w - pw) / 2))
     }
     // a panel width rounded down to whole grid cells (unchanged without kwi3)
     function wholeCellsW(px) {

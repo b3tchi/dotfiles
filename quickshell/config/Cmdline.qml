@@ -442,8 +442,12 @@ Scope {
         readonly property real inputY: DialogTheme.inputY(win.height)
         readonly property int outputMaxH: Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
         // panel = input (Combo) + the square Tab button at its right
-        readonly property int panelW: DialogTheme.wholeCellsW(Math.min(DialogTheme.width * 2, win.width - 32))
-        readonly property int panelX: DialogTheme.panelX(win.width, win.panelW)
+        // The input starts at the same x as every other dialog's (user
+        // 2026-12-12): the x a DialogTheme.width dialog is centred at. The
+        // wider panel extends right from there, 16 px short of the edge.
+        readonly property int panelX: DialogTheme.panelX(win.width, DialogTheme.width)
+        readonly property int panelW: DialogTheme.wholeCellsW(
+            Math.min(DialogTheme.width * 2, win.width - win.panelX - 16))
 
         MouseArea {                             // outside the panel = Esc
             anchors.fill: parent
@@ -649,6 +653,7 @@ Scope {
     readonly property bool tabBtnVisible: tabBtn.visible
     readonly property int inputRight: Math.round(combo.x + combo.width)
     readonly property int panelRight: win.panelX + win.panelW
+    readonly property int inputLeft: Math.round(combo.x)
     readonly property int statusTop: Math.round(statusBox.y)
     readonly property int statusH: Math.round(statusBox.height)
     // dropdown row budget for a window of height h: >= 3 rows always
