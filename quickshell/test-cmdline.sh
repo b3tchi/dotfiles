@@ -156,6 +156,8 @@ ShellRoot {
     function out(): string { return dlg.outputHtml }
     function inp(): string { return dlg.inputText }
     function shown(): string { return dlg.shown ? "1" : "0" }
+    function focus(): string { return dlg.focusState }
+    function activate(on: bool): string { dlg._focusChanged(on); return dlg.focusState }
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
@@ -500,6 +502,26 @@ if command -v nu >/dev/null 2>&1; then
   _st2="$(qipc call cmdlinetest status)"
   if [ "$_st2" = "" ] && [ "$(qipc call cmdlinetest shown)" = 1 ]; then ok exit-status-cleared-on-hide
   else fail exit-status-cleared-on-hide "status after reopen=[$_st2]"; fi
+
+  # hide-on-unfocus (user 2026-12-12): after the window was active, losing
+  # activation hides it; a fresh show() that was never active is not hidden.
+  # Xvfb has no window manager, so Qt never marks the window active: the
+  # test drives the activation feed (_focusChanged) the window wires to
+  # Window.onActiveChanged.
+  _a0="$(qipc call cmdlinetest shown)"
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.2
+  _a1="$(qipc call cmdlinetest shown)"            # never active: must stay
+  qipc call cmdlinetest activate true >/dev/null
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.3
+  _a2="$(qipc call cmdlinetest shown)"            # active then lost: hidden
+  qipc call cmdline toggle >/dev/null; sleep 0.4
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.2
+  _a3="$(qipc call cmdlinetest shown)"            # reopened, not yet active: stays
+  if [ "$_a0" = 1 ] && [ "$_a1" = 1 ] && [ "$_a2" = 0 ] && [ "$_a3" = 1 ]; then ok hide-on-unfocus
+  else fail hide-on-unfocus "shown: start=$_a0 inactiveNeverActive=$_a1 afterLoss=$_a2 reopenedInactive=$_a3"; fi
+  # leave the dialog open + focused for the cases below, whatever happened
+  [ "$(qipc call cmdlinetest shown)" = 1 ] || qipc call cmdline toggle >/dev/null; sleep 0.4
+  _w="$(winid)"; [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
 
   # zero-exit-clears-status: next successful command drops the exit text
   typ 'print fine-ccc'; key Return

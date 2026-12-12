@@ -257,6 +257,7 @@ Scope {
 
     function show() {
         if (win.visible) return
+        win._wasActive = false
         root.outputShown = false
         root.status = ""
         root._histPos = -1
@@ -279,6 +280,13 @@ Scope {
     }
 
     function toggle() { if (win.visible) hide(); else show() }
+
+    // Window activation feed (win.onActiveChanged; tests call it directly,
+    // since Xvfb without a window manager never marks a window active).
+    function _focusChanged(active) {
+        if (active) win._wasActive = true
+        else if (win._wasActive && win.visible) root.hide()
+    }
 
     function submitLine(text) {
         // A masked line is a secret: it goes to the askpass FIFO only, never
@@ -412,6 +420,12 @@ Scope {
         height: win.screen ? win.screen.height : 800
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: "transparent"
+
+        // Losing focus hides the dialog (user 2026-12-12), like a tap outside.
+        // Only after the window was active once per show(): opening must not
+        // hide itself before the compositor hands it focus.
+        property bool _wasActive: false
+        onActiveChanged: root._focusChanged(win.active)
 
         readonly property int topMargin: 16
         readonly property int statusH: 26
@@ -607,6 +621,7 @@ Scope {
     property var _rowInfo: ({})
     readonly property int inputRowY: Math.round(combo.y)
     readonly property int inputRowH: DialogTheme.inputHeight
+    readonly property string focusState: (win.active ? "A" : "a") + (win._wasActive ? "W" : "w")
     readonly property int resultsTop: Math.round(outputArea.y)
     readonly property bool outputVisible: outputArea.visible
     readonly property int panelTop: Math.round(panelRect.y)
