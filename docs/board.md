@@ -21,10 +21,9 @@ sections when status flips.
 
 ## spec
 
-- [[sp051|cmdline-background-jobs]]
-
 ## ready
 
+- [[sp051|cmdline-background-jobs]]
 - [[sp048|us031-photo-gallery]]
 - [[sp046|camera-switch-carry-over]]
 - [[sp044|us028-ultrawide-lens-focus-control]]
