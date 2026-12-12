@@ -73,6 +73,7 @@ Scope {
 
     property bool blockRunning: false  // the shown block has no end marker yet
     property string _blockId: ""       // id of the block shown ("" = raw pane / none)
+    property string _exitAckId: ""     // block whose exit status was dismissed by a hide
     property string _staleId: ""       // block id that was current at submit; hidden
     property string _outputHtml: ""
     property string _lastRaw: ""
@@ -207,7 +208,7 @@ Scope {
             root._staleId = ""
             root._blockId = r.id
             root.blockRunning = r.running
-            root._exitText = (!r.running && r.exit !== null && r.exit !== 0) ? "exit " + r.exit : ""
+            root._exitText = (!r.running && r.exit !== null && r.exit !== 0 && r.id !== root._exitAckId) ? "exit " + r.exit : ""
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         } else {
             root._blockId = ""
@@ -269,6 +270,11 @@ Scope {
     function hide() {
         win.visible = false
         root.outputShown = false
+        // Hiding dismisses the last command's error status (user 2026-12-12):
+        // remember the block so the next capture tick doesn't bring it back.
+        root._exitAckId = root._blockId
+        root._exitText = ""
+        root._askErr = ""
         root._answer("")
     }
 

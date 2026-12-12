@@ -494,6 +494,13 @@ if command -v nu >/dev/null 2>&1; then
   if [ "$_o" = "" ] && case "$_st" in *"exit 1"*) true ;; *) false ;; esac; then ok empty-output-exit-code
   else fail empty-output-exit-code "status=[$_st] out=[$_o]"; fi
 
+  # exit-status-cleared-on-hide: hide + reopen drops the old "exit 1"
+  # (user 2026-12-12); it must not come back on the next capture tick
+  qipc call cmdline toggle >/dev/null; sleep 0.4; qipc call cmdline toggle >/dev/null; sleep 1.0
+  _st2="$(qipc call cmdlinetest status)"
+  if [ "$_st2" = "" ] && [ "$(qipc call cmdlinetest shown)" = 1 ]; then ok exit-status-cleared-on-hide
+  else fail exit-status-cleared-on-hide "status after reopen=[$_st2]"; fi
+
   # zero-exit-clears-status: next successful command drops the exit text
   typ 'print fine-ccc'; key Return
   wait_out fine-ccc 4; sleep 0.3
