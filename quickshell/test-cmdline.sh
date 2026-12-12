@@ -107,10 +107,17 @@ exit 0
 SH
 cat > "$T3/bg-job" <<'SH'
 #!/bin/sh
+tmux $QS_CMDLINE_TMUX new-window -d -t cmdline:7 -n job-1 sh
+echo job-1
+SH
+# the job finished and was renamed before the verb resolved it
+cat > "$T3/bg-renamed" <<'SH'
+#!/bin/sh
+tmux $QS_CMDLINE_TMUX new-window -d -t cmdline:7 -n job-1-done sh
 echo job-1
 SH
 mkdir -p "$T3/fakebin"; printf '#!/bin/sh\nexit 0\n' > "$T3/fakebin/foot"
-chmod +x "$T3/launch" "$T3/bg-idle" "$T3/bg-job" "$T3/fakebin/foot"
+chmod +x "$T3/launch" "$T3/bg-idle" "$T3/bg-job" "$T3/bg-renamed" "$T3/fakebin/foot"
 t3run() { # <bg stub> [term]  -> runs the verb; term "" = unset QS_CMDLINE_TERM
   : > "$T3/launch.log"
   if [ -n "${2:-}" ]; then
@@ -121,10 +128,19 @@ t3run() { # <bg stub> [term]  -> runs the verb; term "" = unset QS_CMDLINE_TERM
       QS_CMDLINE_BACKGROUND_CMD="$T3/$1" sh "$CMD" terminal 2>"$T3/err"
   fi
 }
-EXP_T3J="cmdline:job-1"; [ "${SELFTEST:-0}" = 1 ] && EXP_T3J="cmdline:job-2"
+EXP_T3J="cmdline:7"; [ "${SELFTEST:-0}" = 1 ] && EXP_T3J="cmdline:job-1"
 t3run bg-job sh; _rc=$?
 if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "sh --session $EXP_T3J" ]; then ok terminal-running-job-argv
 else fail terminal-running-job-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+# terminal-target-survives-rename: the target is the window index, so the
+# finish hook's job-1 -> job-1-done rename cannot break the attach
+tm kill-window -t cmdline:7 >/dev/null 2>&1
+t3run bg-renamed sh; _rc=$?
+_tg="$(sed -n 's/^sh --session //p' "$T3/launch.log")"
+if [ $_rc -eq 0 ] && [ "$_tg" = "$EXP_T3J" ] \
+   && [ "$(tm display-message -p -t "$_tg" '#W')" = job-1-done ]; then ok terminal-target-survives-rename
+else fail terminal-target-survives-rename "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+tm kill-window -t cmdline:7 >/dev/null 2>&1
 t3run bg-idle sh; _rc=$?
 if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "sh --session cmdline:0" ]; then ok terminal-idle-main-argv
 else fail terminal-idle-main-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
@@ -244,15 +260,16 @@ job-out]"
      && tm capture-pane -p -t "$_jpane" | grep -qx again-zz; then ok job-notifies-once
   else fail job-notifies-once "window=$_wn log=[$(cat "$NLOG")]"; fi
 
-  # job-body-escaped: servers may parse markup; summary and body are escaped
+  # job-body-raw: no markup escaping (ft010 shows text as plain and escapes
+  # it again, so entities would appear literally)
   job "sleep 2sec; print '<b>x</b> & y'"
   wait_log
-  EXP_M="[cmdline: sleep 2sec; print '&lt;b&gt;x&lt;/b&gt; &amp; y']
+  EXP_M="[cmdline: sleep 2sec; print '<b>x</b> & y']
 [done
-&lt;b&gt;x&lt;/b&gt; &amp; y]"
+<b>x</b> & y]"
   [ "${SELFTEST:-0}" = 1 ] && EXP_M=wrong
-  if [ "$(cat "$NLOG")" = "$EXP_M" ]; then ok job-body-escaped
-  else fail job-body-escaped "log=[$(cat "$NLOG")]"; fi
+  if [ "$(cat "$NLOG")" = "$EXP_M" ]; then ok job-body-raw
+  else fail job-body-raw "log=[$(cat "$NLOG")]"; fi
 
   # job-numbering-after-done: a finished job-N-done still holds its number
   _dn="$(tm list-windows -t cmdline -F '#{window_name}' | sed -n 's/^job-\([0-9]*\).*/\1/p' | sort -n | tail -1)"
@@ -366,10 +383,12 @@ cat > "$DBIN/launch" <<SH
 #!/bin/sh
 echo "\$*" >> "$STUB_DIR/launch.log"
 SH
-cat > "$DBIN/bg" <<'SH'
+cat > "$DBIN/bg" <<SH
 #!/bin/sh
-[ -s "$STUB_DIR/bg.mode" ] && echo job-1
-exit 0
+[ -s "$STUB_DIR/bg.mode" ] || exit 0
+"$REAL_TMUX" \$QS_CMDLINE_TMUX list-windows -t cmdline -F '#{window_name}' | grep -qx job-1 \\
+  || "$REAL_TMUX" \$QS_CMDLINE_TMUX new-window -d -t cmdline:7 -n job-1 sh
+echo job-1
 SH
 printf '#!/bin/sh\nexit 0\n' > "$DBIN/qsterm-$$"
 chmod +x "$DBIN/launch" "$DBIN/bg" "$DBIN/qsterm-$$"
@@ -679,14 +698,14 @@ else fail terminal-idle-main "log=[$(launchlog)] shown=$(qipc call cmdlinetest s
 reopen
 : > "$STUB_DIR/launch.log"; echo job > "$STUB_DIR/bg.mode"
 click_term; wait_launch
-if [ "$(launchlog)" = "qsterm-$$ --session cmdline:job-1" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok terminal-running-job
+if [ "$(launchlog)" = "qsterm-$$ --session cmdline:7" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok terminal-running-job
 else fail terminal-running-job "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown)"; fi
 
 # ctrl-t-same-path: Ctrl+T does the same
 reopen
 : > "$STUB_DIR/launch.log"; echo job > "$STUB_DIR/bg.mode"
 key ctrl+t; wait_launch; sleep 0.3
-if [ "$(launchlog)" = "qsterm-$$ --session cmdline:job-1" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok ctrl-t-same-path
+if [ "$(launchlog)" = "qsterm-$$ --session cmdline:7" ] && [ "$(qipc call cmdlinetest shown)" = 0 ]; then ok ctrl-t-same-path
 else fail ctrl-t-same-path "log=[$(launchlog)] shown=$(qipc call cmdlinetest shown)"; fi
 
 # terminal-missing-stays: no terminal binary -> status line, dialog stays
@@ -708,6 +727,7 @@ if [ "$_before" = 1 ] && [ "$_mb" = 0 ] && [ ! -s "$STUB_DIR/launch.log" ] && [ 
   ok terminal-hidden-masked
 else fail terminal-hidden-masked "before=$_before masked=$_mb log=[$(launchlog)]"; fi
 key Escape; sleep 0.4
+tm kill-window -t cmdline:7 >/dev/null 2>&1
 # ============ sp051 task 3 — END ===========================================
 
 # tab-button-hidden-masked: masked prompt hides the button

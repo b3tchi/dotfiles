@@ -40,9 +40,6 @@ $env.config.hooks.pre_prompt = (
 # Once per job: the window is then renamed job-N-done, so commands typed there
 # later (attached terminal) stay silent.
 # Runs after the QSE hook above, so the block in the pane is closed.
-def qs-markup-escape []: string -> string {
-    str replace --all '&' '&amp;' | str replace --all '<' '&lt;' | str replace --all '>' '&gt;'
-}
 def --env qs-notify [code: int] {
     let cmd = ($env.QS_CMD? | default "")
     $env.QS_CMD = ""    # once per command (an empty Enter repeats pre_prompt)
@@ -68,8 +65,9 @@ def --env qs-notify [code: int] {
     let head = if $code == 0 { "done" } else { $"exit (if $code < 0 { 128 - $code } else { $code })" }
     # notify-send unescapes the body (g_strcompress): keep backslashes literal
     let body = ([$head] | append $tail | str join "\n" | str replace --all '\' '\\')
-    # servers may parse markup (ft010 advertises it): escape both strings
-    ^notify-send ($"cmdline: ($cmd)" | qs-markup-escape) ($body | qs-markup-escape) | complete | ignore
+    # no markup escaping: ft010, the only server here, shows the text as plain
+    # and escapes it again, so entities would appear literally
+    ^notify-send $"cmdline: ($cmd)" $body | complete | ignore
     ^tmux rename-window -t $env.TMUX_PANE $"($window)-done" | complete | ignore
 }
 $env.QS_CMD = ""

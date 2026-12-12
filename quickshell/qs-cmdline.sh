@@ -207,8 +207,10 @@ cmd_toggle() {
 # sp051 task 3 (dotfiles-21we.3): continue in a terminal. Backgrounds a running
 # block (the `background` verb prints the job window name, e.g. job-1; idle ->
 # prints nothing), then opens a terminal attached to that window — or to the
-# main window 0 when idle. `tmux attach-session -t cmdline:job-1` selects that
-# window (bashrc runs `tmux attach-session -t "$TMUX_TARGET"`).
+# main window 0 when idle. `tmux attach-session -t cmdline:<index>` selects that
+# window (bashrc runs `tmux attach-session -t "$TMUX_TARGET"`). The target is
+# the window INDEX: the finish hook (init.nu) renames job-N to job-N-done,
+# which would break a name target before the terminal attaches.
 # Launch is argv-only: wm-launch-terminal <term> --session <target>.
 # QS_CMDLINE_TERM        terminal binary (default: foot if on PATH, else st)
 # QS_CMDLINE_LAUNCH      launcher (default ~/.local/bin/wm-launch-terminal)
@@ -227,7 +229,12 @@ cmd_terminal() {
   if [ -n "${QS_CMDLINE_BACKGROUND_CMD:-}" ]; then _job="$($QS_CMDLINE_BACKGROUND_CMD 2>/dev/null)"
   else _job="$(sh "$0" background 2>/dev/null)"; fi
   _job="$(printf '%s\n' "$_job" | head -n 1)"
-  if [ -n "$_job" ]; then _target="$SESSION:$_job"; else _target="$SESSION:0"; fi
+  _idx=
+  if [ -n "$_job" ]; then
+    _idx="$(tm list-windows -t "=$SESSION" -F '#{window_index} #{window_name}' 2>/dev/null \
+            | awk -v j="$_job" '$2 == j || $2 == j "-done" { print $1; exit }')"
+  fi
+  _target="$SESSION:${_idx:-0}"   # idle, or the job window is already closed
   exec "$_launch" "$_term" --session "$_target"
 }
 
