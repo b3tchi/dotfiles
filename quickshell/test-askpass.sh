@@ -72,8 +72,10 @@ exp=$(printf '%s\n' "$SEC" | od -An -c | tr -d ' \n')
 [ "$n" = "$exp" ] && ok stdout-bytes || fail stdout-bytes
 
 # empty-is-failure
-QS_FAKE_MODE=empty run p >"$T/o"; rc=$?
+QS_FAKE_MODE=empty run p >"$T/o"; rc=$?; cp "$T/err" "$T/e"
 [ "$rc" = 1 ] && [ ! -s "$T/o" ] && nofifo && ok empty-is-failure || fail empty-is-failure "rc=$rc"
+# empty-is-silent (user 2026-12-12): a cancelled prompt prints no warning
+[ ! -s "$T/e" ] && ok empty-is-silent || fail empty-is-silent "stderr=[$(cat "$T/e")]"
 
 # timeout: nothing written -> exit 1, fifo gone, bounded
 s=$(date +%s)
@@ -283,6 +285,7 @@ ShellRoot {
     function masked(): string { return dlg.masked ? "1" : "0" }
     function placeholder(): string { return dlg.placeholderText }
     function status(): string { return dlg.statusText }
+    function outvis(): string { return dlg.outputVisible ? "1" : "0" }
   }
 }
 QML
@@ -393,6 +396,12 @@ typ "abc"; key Escape
 if wait_cap "SUDO-FAILED" 6 && wait_ipc masked 0 3 && [ "$(qipc call cmdlinetest shown)" = 1 ]; then
   ok esc-cancels
 else fail esc-cancels "masked=$(qipc call cmdlinetest masked)"; fi
+# esc-cancel-is-silent (user 2026-12-12): no "exit 1" status and no output
+# area (sudo's "authentication required") after the user cancels
+sleep 0.6
+_cs="$(qipc call cmdlinetest status)"; _co="$(qipc call cmdlinetest outvis)"
+if [ "$_cs" = "" ] && [ "$_co" = 0 ]; then ok esc-cancel-is-silent
+else fail esc-cancel-is-silent "status=[$_cs] outputVisible=$_co"; fi
 
 # ---- hide-while-masked counts as Esc ---------------------------------------
 : > "$DT/mark"

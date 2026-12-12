@@ -89,6 +89,6 @@ def main [...prompt: string] {
     }
     # the dialog may terminate the line with one newline; drop exactly that
     let secret = ($c.stdout | str replace -r '\n$' '')
-    if $secret == "" { die "empty answer" }
+    if $secret == "" { exit 1 }     # cancelled: fail silently (user 2026-12-12)
     print $secret
 }

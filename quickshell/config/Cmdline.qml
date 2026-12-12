@@ -355,6 +355,14 @@ Scope {
         if (root._askFifo === "") return
         var fifo = root._askFifo
         root._askFifo = ""
+        if (text === "") {
+            // Cancelled (Esc / tap outside / hide / focus loss): no warning
+            // (user 2026-12-12). Hide sudo's failure output and dismiss this
+            // command's "exit N"; the next command shows its own as usual.
+            root._exitAckId = root._blockId
+            root._exitText = ""
+            root.outputShown = false
+        }
         combo.masked = false
         combo.placeholder = "command"
         combo.setText("")
