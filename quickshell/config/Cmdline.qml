@@ -250,8 +250,13 @@ Scope {
     }
 
     // ── actions ──
+    // The output area (and the panel above the input row) stays hidden from
+    // open until the first real command is submitted in this opening.
+    property bool outputShown: false
+
     function show() {
         if (win.visible) return
+        root.outputShown = false
         root.status = ""
         root._histPos = -1
         win.visible = true
@@ -263,6 +268,7 @@ Scope {
     // hide while masked counts as Esc: sudo gets an empty answer (= failure).
     function hide() {
         win.visible = false
+        root.outputShown = false
         root._answer("")
     }
 
@@ -279,6 +285,7 @@ Scope {
         root._pushHistory(text)
         root._lastSent = text
         if (text !== "") {          // an empty line runs nothing: keep the output
+            root.outputShown = true
             // Only a FINISHED block goes stale. A reply to a running command
             // (nu `input`, rm -i) must keep that command's output visible.
             if (!root.blockRunning) {
@@ -414,6 +421,7 @@ Scope {
 
         // the visible panel: output + input + dropdown (+ status line)
         Rectangle {
+            id: panelRect
             x: win.panelX
             y: outputArea.y
             width: win.panelW
@@ -427,7 +435,8 @@ Scope {
             x: win.panelX
             width: win.panelW
             // bottom-aligned: ends at the input row, grows up to the top margin
-            height: Math.min(outText.height, Math.max(0, win.inputY - win.topMargin))
+            visible: root.outputShown
+            height: root.outputShown ? Math.min(outText.height, Math.max(0, win.inputY - win.topMargin)) : 0
             y: win.inputY - height
             clip: true
             contentWidth: width
@@ -590,6 +599,8 @@ Scope {
     readonly property int inputRowY: Math.round(combo.y)
     readonly property int inputRowH: DialogTheme.inputHeight
     readonly property int resultsTop: Math.round(outputArea.y)
+    readonly property bool outputVisible: outputArea.visible
+    readonly property int panelTop: Math.round(panelRect.y)
     readonly property int resultsBottom: Math.round(outputArea.y + outputArea.height)
     readonly property int dropdownTop: Math.round(combo.y + DialogTheme.inputHeight)
     readonly property int screenH: win.screen ? win.screen.height : win.height
