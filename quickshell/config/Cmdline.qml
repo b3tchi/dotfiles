@@ -186,13 +186,15 @@ Scope {
     }
 
     function _capture() {
-        if (captureProc.running || sessionProc.running) return
+        if (captureProc.running || sessionProc.running || bgProc.running) return
         captureProc.outDone = false
         captureProc.exitDone = false
         captureProc.running = true
     }
 
     function _captured(code, text) {
+        // a capture taken before a `background` swap shows the old pane
+        if (bgProc.running) return
         if (code !== 0) {
             // keep the last output; one line says why
             root.status = "capture failed (exit " + code + ")"
@@ -267,8 +269,22 @@ Scope {
         if (!sessionProc.running) sessionProc.running = true
     }
 
+    // `qs-cmdline.sh background` (sp051): moves a still-running command out of
+    // cmdline:0.0 into window job-N; a fresh shell takes its place. The job
+    // is never signalled; this file still never targets anything but 0.0.
+    Process {
+        id: bgProc
+        running: false
+        command: ["sh", root.cmdSh, "background"]
+        onExited: (code, st) => { if (code !== 0) root.status = "background failed (exit " + code + ")" }
+    }
+
     // hide while masked counts as Esc: sudo gets an empty answer (= failure).
+    // Every hide path (Esc, tap outside, focus loss, toggle) comes here. A
+    // command still running when the dialog hides keeps running in the
+    // background (sp051); while masked it is cancelled as before (no job).
     function hide() {
+        var bg = root.blockRunning && !combo.masked
         win.visible = false
         root.outputShown = false
         // Hiding dismisses the last command's error status (user 2026-12-12):
@@ -276,6 +292,15 @@ Scope {
         root._exitAckId = root._blockId
         root._exitText = ""
         root._askErr = ""
+        if (bg) {
+            if (!bgProc.running) bgProc.running = true
+            // the block now belongs to the job: the dialog starts clean
+            root.blockRunning = false
+            root._blockId = ""
+            root._staleId = ""
+            root._lastRaw = ""
+            root._outputHtml = ""
+        }
         root._answer("")
     }
 

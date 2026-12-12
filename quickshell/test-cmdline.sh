@@ -635,6 +635,25 @@ if command -v nu >/dev/null 2>&1; then
   EXP_IN=name-hhh; [ "$SELFTEST" = 1 ] && EXP_IN=gone-zzz
   if [ -n "$_pk" ] && case "$_o" in *"$EXP_IN"*got-iii*|*got-iii*"$EXP_IN"*) true ;; *) false ;; esac; then ok input-to-running-keeps-output
   else fail input-to-running-keeps-output "before=[$_before] after=[$_o]"; fi
+
+  # hide-while-running-backgrounds (sp051 task 1): hiding while a command
+  # runs moves it to window job-1 (still running); reopen = output hidden,
+  # no status, and the next command runs in the fresh shell of cmdline:0.0
+  typ 'sleep 30sec'; key Return
+  _t=0; while [ $_t -lt 40 ]; do [ "$(qipc call cmdlinetest running)" = 1 ] && break; sleep 0.1; _t=$((_t+1)); done
+  _r0="$(qipc call cmdlinetest running)"
+  qipc call cmdline toggle >/dev/null; sleep 1.0
+  qipc call cmdline toggle >/dev/null
+  _w="$(winid)"; [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.8
+  _ov="$(qipc call cmdlinetest outvis)"; _st="$(qipc call cmdlinetest status)"
+  _jobs="$(tm list-windows -t cmdline -F '#{window_name}' 2>/dev/null | grep -c '^job-')"
+  _j1=; tm list-windows -t cmdline -F '#{window_name}' 2>/dev/null | grep -qx job-1 && _j1=1
+  typ 'print after-jjj'; key Return
+  _af=; wait_out after-jjj 6 && _af=1
+  EXP_BJ=1; [ "$SELFTEST" = 1 ] && EXP_BJ=0
+  if [ "$_r0" = 1 ] && [ "$_ov" = 0 ] && [ "$_st" = "" ] && [ -n "$_j1" ] && [ "$_jobs" = "$EXP_BJ" ] && [ -n "$_af" ]; then
+    ok hide-while-running-backgrounds
+  else fail hide-while-running-backgrounds "running=$_r0 outvis=$_ov status=[$_st] job-1=$_j1 jobs=$_jobs after=$_af"; fi
 else
   printf 'skip last-output cases (no nu)\n'
 fi
