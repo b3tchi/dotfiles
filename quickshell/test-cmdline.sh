@@ -416,12 +416,13 @@ else fail layout-input-centered "geom=[$(qipc call cmdlinetest geom)]"; fi
 if [ -n "$IY" ] && [ "$(absd "$RB" "$IY")" -le 1 ]; then ok layout-results-above
 else fail layout-results-above "geom=[$(qipc call cmdlinetest geom)]"; fi
 
-# input-x-like-dialogs: the input starts where every other dialog's does,
-# i.e. at the centred x of a DialogTheme.width (480, no kwi3) dialog on the
-# 1080 px Xvfb screen
-_il="$(qipc call cmdlinetest inputleft)"
-if [ "$_il" = $(( (1080 - 480) / 2 )) ]; then ok input-x-like-dialogs
-else fail input-x-like-dialogs "inputLeft=[$_il] want=$(( (1080 - 480) / 2 ))"; fi
+# panel-margins-equal (user 2026-12-12, overrides input-x-like-dialogs):
+# the wide panel is centred, same space left and right (no kwi3 grid under
+# Xvfb, so exact), and keeps the 16 px minimum margin on the 1080 px screen
+_il="$(qipc call cmdlinetest inputleft)"; _pr="$(qipc call cmdlinetest panelright)"
+_rm=$(( 1080 - _pr ))
+if [ -n "$_il" ] && [ -n "$_pr" ] && [ "$_il" = "$_rm" ] && [ "$_il" -ge 16 ]; then ok panel-margins-equal
+else fail panel-margins-equal "left=[$_il] right=[$_rm]"; fi
 
 # ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
 # output-hidden-on-open: fresh show() = no panel above the input row
