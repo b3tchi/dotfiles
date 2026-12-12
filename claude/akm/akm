@@ -2202,6 +2202,24 @@ def bd_ensure_perles_compat [] {
   true
 }
 
+# Stamp bd_version into local_metadata when absent. perles' compatibility
+# gate reads `bd_version` from local_metadata (fallback: metadata) and shows
+# "Your beads database version (unknown) is older than required" when neither
+# row exists. bd >=1.3 no longer stamps it on open, and local_metadata is
+# per-clone, so fresh clones / bootstraps lack it. `bd migrate` (no
+# subcommand) only rewrites the version metadata — no schema change.
+def bd_has_version_stamp [] {
+  if not (bd_has_table "local_metadata") { return true }
+  (bd_dolt_q "SELECT `value` FROM local_metadata WHERE `key` = 'bd_version'" | length) > 0
+}
+
+def bd_ensure_version_stamp [] {
+  if (bd_has_version_stamp) { return false }
+  print -e "Stamping bd_version into local_metadata (bd migrate)..."
+  ^bd migrate | ignore
+  true
+}
+
 # Apply the per-clone Dolt schema fixups (wisps + perles compat). Idempotent;
 # each returns true only when it actually changed something. Commits to Dolt
 # when any fixup fired so the change survives server restarts/flushes.
@@ -2317,11 +2335,14 @@ def "main bd doctor" [
       (bd_has_column "dependencies" "depends_on_id") or (not (bd_has_column "dependencies" "depends_on_issue_id"))
     } else { true })
     print -e (if $perles_ok { "  ✓ perles compat column ok (or n/a)" } else { "  ✖ perles depends_on_id compat column missing — run `akm bd doctor` to add" })
+    print -e (if (bd_has_version_stamp) { "  ✓ bd_version stamped (perles compat gate)" } else { "  ✖ bd_version missing in local_metadata — perles shows 'version (unknown)'; run `akm bd doctor` to stamp" })
   } else {
     let w = (bd_ensure_wisps)
     print -e (if $w { "  ⚙ wisp tables recreated" } else { "  ✓ wisp tables present" })
     let p = (bd_ensure_perles_compat)
     print -e (if $p { "  ⚙ perles depends_on_id compat column added" } else { "  ✓ perles compat column ok (or n/a)" })
+    let v = (bd_ensure_version_stamp)
+    print -e (if $v { "  ⚙ bd_version stamped via bd migrate" } else { "  ✓ bd_version stamped (perles compat gate)" })
     if ($w or $p) {
       bd_dolt_exec "CALL dolt_add('-A'); CALL dolt_commit('-m', 'akm bd doctor: per-clone Dolt schema fixups (wisps / perles compat)');"
       print -e "  ⚙ committed schema fixups to Dolt"
