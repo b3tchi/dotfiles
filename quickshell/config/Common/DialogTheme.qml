@@ -93,4 +93,39 @@ Singleton {
     // been left out. i3/sway (Kwi3Grid.active never true there) keeps the
     // unchanged 12px fallback.
     readonly property int textLeftMargin: Kwi3Grid.active ? Kwi3Grid.moduleW : _fallbackTextLeftMargin
+
+    // Fixed input coordinate (user 2026-12-12). kwi3/config.js puts every
+    // dialog's input row on the grid row nearest the work area's centre
+    // (dialogInputPoint); a dialog that lays itself out inside a work-area
+    // sized window (Cmdline) asks these for the same cell. Mirrors kwi3's
+    // kwi3.grid.center() arithmetic (i3kwin core/config-api.js): centre,
+    // round, then snap onto origin + k*cell, k >= 0. The origin is area
+    // relative: x = contentLeft, y = marginOn(false) + frameGrab(), which
+    // grid.get's reserve formula gives as 2*edgeMargin + row - reserve.
+    // Without kwi3 (i3/sway) there is no grid: plain rounded centre.
+    readonly property int gridOriginX: Kwi3Grid.active ? Kwi3Grid.contentLeft : 0
+    readonly property int gridOriginY: Kwi3Grid.active
+        ? 2 * Kwi3Grid.edgeMargin + Kwi3Grid.rowHeight - Kwi3Grid.reserve : 0
+    function _centerOnGrid(total, size, origin, cell) {
+        var v = Math.round((total - size) / 2)
+        if (!(cell > 0)) return v
+        return origin + Math.max(0, Math.round((v - origin) / cell)) * cell
+    }
+    // top of the input row in a window spanning the work area, height h
+    function inputY(h) {
+        return Kwi3Grid.active
+            ? _centerOnGrid(h, Kwi3Grid.rowHeight, gridOriginY, Kwi3Grid.moduleH)
+            : Math.round(h / 2 - inputHeight / 2)
+    }
+    // left of a panel pw wide in a window spanning the work area, width w
+    function panelX(w, pw) {
+        return Kwi3Grid.active
+            ? _centerOnGrid(w, pw, gridOriginX, Kwi3Grid.moduleW)
+            : Math.round((w - pw) / 2)
+    }
+    // a panel width rounded down to whole grid cells (unchanged without kwi3)
+    function wholeCellsW(px) {
+        return Kwi3Grid.active && Kwi3Grid.moduleW > 0
+            ? Math.max(1, Math.floor(px / Kwi3Grid.moduleW)) * Kwi3Grid.moduleW : px
+    }
 }

@@ -414,7 +414,7 @@ Scope {
 
     // ── window ──
     // The window spans the whole screen (transparent); the visible panel is
-    // drawn inside it. The input row sits at the vertical centre of the screen
+    // drawn inside it. The input row sits on the grid row nearest the screen centre
     // (sp050: thumb reach + room for the keyboard-less layout), the output
     // block grows UP from it, the completion dropdown hangs DOWN from it.
     // A tap outside the panel acts like Esc (phone: no Esc key): it hides the
@@ -437,11 +437,13 @@ Scope {
 
         readonly property int topMargin: 16
         readonly property int statusH: 26
-        readonly property real inputY: Math.round(win.height / 2 - DialogTheme.inputHeight / 2)
+        // on the same grid cell as every other dialog's input (kwi3 places
+        // this window exactly on the work area: kwi3/config.js)
+        readonly property real inputY: DialogTheme.inputY(win.height)
         readonly property int outputMaxH: Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
         // panel = input (Combo) + the square Tab button at its right
-        readonly property int panelW: Math.min(DialogTheme.width * 2, win.width - 32)
-        readonly property int panelX: Math.round((win.width - win.panelW) / 2)
+        readonly property int panelW: DialogTheme.wholeCellsW(Math.min(DialogTheme.width * 2, win.width - 32))
+        readonly property int panelX: DialogTheme.panelX(win.width, win.panelW)
 
         MouseArea {                             // outside the panel = Esc
             anchors.fill: parent
@@ -651,7 +653,7 @@ Scope {
     readonly property int statusH: Math.round(statusBox.height)
     // dropdown row budget for a window of height h: >= 3 rows always
     function maxRowsFor(h) {
-        var inY = Math.round(h / 2 - DialogTheme.inputHeight / 2)
+        var inY = DialogTheme.inputY(h)
         return Math.max(3, Math.min(DialogTheme.maxRows,
             Math.floor((h - inY - DialogTheme.inputHeight - DialogTheme.pad - win.statusH)
                        / DialogTheme.rowHeight)))

@@ -166,10 +166,34 @@ if (kwi3.host === 'win32') {
 // sample).
 // =====================================================================
 
-kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif|cmdline)$/ }, w => {
+// Fixed input coordinate (user 2026-12-12): every dialog's input row sits on
+// ONE grid cell, whatever the dialog and however many rows it lists. The
+// input is each window's top row, so the top edge goes on the grid row that
+// centring a single row (kwi3.grid.row tall) would pick, i.e. the row nearest
+// the work area's vertical centre; the list hangs down from it. Centring the
+// whole window instead moved the input with every list length. x stays the
+// grid-snapped centre of the window's own width.
+function dialogInputPoint(w) {
+    var row = { areaX: w.areaX, areaY: w.areaY, areaWidth: w.areaWidth,
+                areaHeight: w.areaHeight, width: w.width, height: kwi3.grid.row };
+    return { x: kwi3.grid.center(w).x, y: kwi3.grid.center(row).y };
+}
+
+kwi3.onWindowAdded({ title: /^qs-(launcher|projects|switcher|clip|notif)$/ }, w => {
     w.float();
     w.noFrame();
-    w.moveTo(kwi3.grid.center(w));
+    w.moveTo(dialogInputPoint(w));
+    w.focus();
+});
+
+// qs-cmdline asks for the whole screen (its output grows up from the input,
+// its completions hang down) and lays the panel out itself: it is placed
+// exactly on the work area, and Cmdline.qml puts its input on the same grid
+// row as dialogInputPoint() from that origin.
+kwi3.onWindowAdded({ title: /^qs-cmdline$/ }, w => {
+    w.float();
+    w.noFrame();
+    w.moveTo({ x: w.areaX, y: w.areaY });
     w.focus();
 });
 

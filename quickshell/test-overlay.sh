@@ -1648,10 +1648,13 @@ ctx.host.activate = function (id) {
     return realActivate.call(ctx.host, id);
 };
 
-TITLES.forEach(function (title) {
+// Each title gets a DIFFERENT height: the input row (the window's top row)
+// must still land on one fixed grid cell, independent of the list length.
+const inputAt = [];
+TITLES.forEach(function (title, ti) {
     const w = fake.observe(fake.FakeWindow({
         caption: title, output: world.ws.activeScreen,
-        desktops: [world.ws.currentDesktop], frameGeometry: fake.rect(0, 0, 400, 300)
+        desktops: [world.ws.currentDesktop], frameGeometry: fake.rect(0, 0, 400, 100 + ti * 70)
     }), 'window');
     world.ws.windows.push(w);
     ctx.manage(w);
@@ -1668,14 +1671,46 @@ TITLES.forEach(function (title) {
 
     const originX = ctx.kwi3GridOriginX(), originY = ctx.kwi3GridOriginY();
     const geoms = sent.geometry.filter((e) => e.id === info.id);
-    eq(geoms.length, 1, title + ': exactly one geometry write (w.moveTo(kwi3.grid.center(w)))');
+    eq(geoms.length, 1, title + ': exactly one geometry write (w.moveTo(dialogInputPoint(w)))');
     ok((geoms[0].x - originX) % ctx.MODULE_W === 0, title + ': x snapped to the tile grid');
     ok((geoms[0].y - originY) % ctx.MODULE_H === 0, title + ': y snapped to the tile grid');
+    inputAt.push({ x: geoms[0].x, y: geoms[0].y, area: ctx.hookWorkArea(info) });
 
     eq(sent.activate.filter((id) => id === info.id).length, 1,
        title + ': cmdActivate(id) sent exactly once (w.focus())');
     ok(world.ws.activeWindow === w, title + ': the host ends up with it active');
 });
+
+// Fixed input coordinate: every dialog's input row (its top row) sits on the
+// grid row nearest the work area's vertical centre, whatever its height.
+{
+    const a = inputAt[0].area;
+    const oy = ctx.kwi3GridOriginY();
+    const steps = Math.max(0, Math.round((Math.round((a.height - ctx.HEADER) / 2) - oy) / ctx.MODULE_H));
+    const wantY = a.y + oy + steps * ctx.MODULE_H;
+    inputAt.forEach(function (p, i) {
+        eq(p.y, wantY, TITLES[i] + ': input row on the grid row nearest the area centre');
+        eq(p.x, inputAt[0].x, TITLES[i] + ': same x as every other same-width dialog');
+    });
+}
+
+// qs-cmdline asks for the whole screen and lays its panel out itself
+// (Cmdline.qml): kwi3 places it exactly on the work area, so the dialog's
+// own grid maths start from the area origin.
+{
+    const w = fake.observe(fake.FakeWindow({
+        caption: 'qs-cmdline', output: world.ws.activeScreen,
+        desktops: [world.ws.currentDesktop], frameGeometry: fake.rect(0, 0, 5000, 5000)
+    }), 'window');
+    world.ws.windows.push(w);
+    ctx.manage(w);
+    const info = ctx.windowInfo(w);
+    const a = ctx.hookWorkArea(info);
+    const g = sent.geometry.filter((e) => e.id === info.id);
+    eq(g.length, 1, 'qs-cmdline: exactly one geometry write');
+    eq(g.length ? [g[0].x, g[0].y, g[0].w, g[0].h] : null, [a.x, a.y, a.width, a.height],
+       'qs-cmdline: placed exactly on the work area');
+}
 
 if (!pass) { process.exit(1); }
 console.log('OK - kwi3/config.js applies Jan\'s runner rule against the real core (' + TITLES.join(', ') + ')');
