@@ -19,8 +19,10 @@
 // Output area: ONLY the last command's output. init.nu makes the pane's
 // nushell print begin/end marker lines; Common/OutBlock.js cuts the capture
 // between them (live tail while the command runs). No markers at all (init.nu
-// not loaded, a TUI program) = the raw pane. On submit the old output is
-// cleared at once and stays blank until the new block's begin marker shows.
+// not loaded, a TUI program) = the raw pane. On submit a FINISHED block's
+// output is cleared at once and stays blank until the new block's begin
+// marker shows; a still-running block (a reply to `input`, `rm -i`) keeps
+// its output.
 //
 // Polling: `qs-cmdline.sh capture` every 150 ms ONLY while the window is
 // visible; the Timer is stopped on hide (no polling while hidden).
@@ -486,10 +488,8 @@ Scope {
         // this window exactly on the work area: kwi3/config.js)
         readonly property real inputY: DialogTheme.inputY(win.height)
         readonly property int outputMaxH: Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
-        // panel = input (Combo) + the square Tab button at its right
-        // The input starts at the same x as every other dialog's (user
-        // 2026-12-12): the x a DialogTheme.width dialog is centred at. The
-        // wider panel extends right from there, 16 px short of the edge.
+        // panel = input (Combo) + two input-row squares at its right: the
+        // continue-in-terminal button (⤢) and the Tab button (⇥).
         // Wide panel, centred: 2 characters of the dialog font on each side
         // (user 2026-12-12; replaces "input at the other dialogs' x" and the
         // 960 px cap). Size first (whole grid cells), then centre it.
@@ -557,10 +557,10 @@ Scope {
             x: win.panelX
             y: win.inputY
             height: combo.implicitHeight
-            // Clamp to the screen (dotfiles-sve8): the 960 px default
-            // overflows narrow logical screens (phone / tablet). The Tab
-            // button takes one input-row square at the right, so the
-            // TextInput (full Combo width) never runs under it.
+            // The panel already fits the screen (2-character margins,
+            // dotfiles-sve8). The ⤢ and ⇥ buttons take one input-row square
+            // each at the right, so the TextInput (full Combo width) never
+            // runs under them.
             comboWidth: win.panelW - 2 * DialogTheme.inputHeight
             // the dropdown keeps >= 3 rows on a short screen; results shrink
             maxVisibleRows: root.maxRowsFor(win.height)
