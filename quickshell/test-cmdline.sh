@@ -17,7 +17,19 @@ export QS_CMDLINE_TMUX="-L$SOCK"
 export QS_CMDLINE_INIT="$HERE/cmdline/init.nu"
 PASS=0; FAIL=0
 
-cleanup() { tmux -L "$SOCK" kill-server >/dev/null 2>&1; }
+# notify-send stub for the WHOLE suite (sp051 task 2): a finished job-N command
+# notifies, and a test must never raise a real desktop notification. Logs
+# every argument as [arg].
+NDIR="$(mktemp -d /tmp/qs-cmdline-ntf.XXXXXX)"; NLOG="$NDIR/notify.log"
+mkdir -p "$NDIR/stub"; : > "$NLOG"
+cat > "$NDIR/stub/notify-send" <<SH
+#!/bin/sh
+for a in "\$@"; do printf '[%s]\\n' "\$a"; done >> "$NLOG"
+SH
+chmod +x "$NDIR/stub/notify-send"
+PATH="$NDIR/stub:$PATH"; export PATH
+
+cleanup() { tmux -L "$SOCK" kill-server >/dev/null 2>&1; rm -rf "$NDIR"; }
 trap cleanup EXIT
 
 ok()   { PASS=$((PASS+1)); printf 'ok   %s\n' "$1"; }
@@ -199,6 +211,81 @@ if command -v nu >/dev/null 2>&1; then
   _out="$(sh "$CMD" background)"; _rc=$?
   if [ $_rc -eq 0 ] && [ -z "$_out" ] && ! tm has-session -t =cmdline 2>/dev/null; then ok background-no-session
   else fail background-no-session "rc=$_rc out=[$_out]"; fi
+
+  # ---- sp051 task 2: a finished job-N command notifies ----
+  sh "$CMD" session
+  wait_cap "❯" 15 || fail notify-prompt "nu never showed a prompt"
+  sleep 0.5
+  # wait_log [seconds]: until the stub has logged a call
+  wait_log() { _t=0; while [ $_t -lt $(( ${1:-10} * 10 )) ]; do [ -s "$NLOG" ] && { sleep 0.3; return 0; }; sleep 0.1; _t=$((_t+1)); done; return 1; }
+  # job <cmd>: run it in cmdline:0.0, background it, wait for the fresh shell
+  job() { : > "$NLOG"; run_bg "$1"; sh "$CMD" background >/dev/null; wait_cap "❯" 15; }
+
+  # job-notifies-on-finish: argv = summary, "done" + output; nothing else
+  job 'sleep 2sec; print job-out'
+  wait_log
+  EXP_N="[cmdline: sleep 2sec; print job-out]
+[done
+job-out]"
+  [ "${SELFTEST:-0}" = 1 ] && EXP_N=wrong
+  if [ "$(cat "$NLOG")" = "$EXP_N" ]; then ok job-notifies-on-finish
+  else fail job-notifies-on-finish "log=[$(cat "$NLOG")]"; fi
+
+  # job-exit-code: no output -> body is the exit line only
+  job 'sleep 2sec; ^false'
+  wait_log
+  EXP_E="[cmdline: sleep 2sec; ^false]
+[exit 1]"
+  [ "${SELFTEST:-0}" = 1 ] && EXP_E=wrong
+  if [ "$(cat "$NLOG")" = "$EXP_E" ]; then ok job-exit-code
+  else fail job-exit-code "log=[$(cat "$NLOG")]"; fi
+
+  # job-last-lines-argv: only the last 3 lines; quotes and backslashes reach
+  # notify-send as one argument (backslash doubled: notify-send unescapes body)
+  job "sleep 2sec; print l1 l2 \"it's\" 'a\\nb \$HOME'"
+  wait_log
+  EXP_L="[cmdline: sleep 2sec; print l1 l2 \"it's\" 'a\\nb \$HOME']
+[done
+l2
+it's
+a\\\\nb \$HOME]"
+  [ "${SELFTEST:-0}" = 1 ] && EXP_L=wrong
+  if [ "$(cat "$NLOG")" = "$EXP_L" ]; then ok job-last-lines-argv
+  else fail job-last-lines-argv "log=[$(cat "$NLOG")] want=[$EXP_L]"; fi
+
+  # job-interrupted: Ctrl+C from an attached terminal -> shell's 128+signal
+  # (nu itself reports SIGINT as -2). send-keys on the private test server only
+  : > "$NLOG"; run_bg '^sleep 30'; _job="$(sh "$CMD" background)"; wait_cap "❯" 15
+  tm send-keys -t "cmdline:$_job.0" C-c
+  wait_log
+  EXP_I="[exit 130"; [ "${SELFTEST:-0}" = 1 ] && EXP_I=wrong
+  if [ "$(sed -n 2p "$NLOG")" = "$EXP_I" ]; then ok job-interrupted
+  else fail job-interrupted "log=[$(cat "$NLOG")]"; fi
+
+  # foreground-no-notify: commands finishing in cmdline:0.0 stay silent
+  : > "$NLOG"
+  run_bg 'print fg-out'
+  wait_cap "fg-out" 8; sleep 1.5
+  EXP_F=; [ "${SELFTEST:-0}" = 1 ] && EXP_F=wrong
+  if [ "$(cat "$NLOG")" = "$EXP_F" ]; then ok foreground-no-notify
+  else fail foreground-no-notify "log=[$(cat "$NLOG")]"; fi
+
+  # no-notify-send-silent: PATH without any notify-send -> no error in the job
+  # pane, the shell is back at a prompt
+  mkdir -p "$NDIR/nonotify"; ln -sf "$(command -v tmux)" "$NDIR/nonotify/tmux"
+  printf '$env.PATH = ["%s"]\n' "$NDIR/nonotify" | sh "$CMD" send; sleep 0.8
+  : > "$NLOG"
+  run_bg 'sleep 2sec; print quiet-out'
+  _job="$(sh "$CMD" background)"; wait_cap "❯" 15
+  sleep 4
+  _jt="$(tm capture-pane -p -J -S -500 -t "cmdline:$_job.0")"
+  _after="$(printf '%s\n' "$_jt" | sed -n '/QSE [0-9]* 0$/,$p')"
+  _err=; printf '%s\n' "$_jt" | grep -qiE 'error|not found|notify-send' && _err=1
+  EXP_Q=; [ "${SELFTEST:-0}" = 1 ] && EXP_Q=1
+  if [ -n "$_job" ] && [ -n "$_after" ] && printf '%s\n' "$_after" | grep -q '❯' \
+     && [ "$_err" = "$EXP_Q" ] && [ ! -s "$NLOG" ]; then ok no-notify-send-silent
+  else fail no-notify-send-silent "job=$_job err=$_err pane=[$_jt]"; fi
+  tm kill-session -t cmdline >/dev/null 2>&1
   QS_CMDLINE_SHELL=sh; export QS_CMDLINE_SHELL
 else
   printf 'skip background cases (no nu)\n'
@@ -217,7 +304,7 @@ cleanup() {
   [ -n "${QS_PID:-}" ] && kill "$QS_PID" >/dev/null 2>&1
   [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" >/dev/null 2>&1
   tmux -L "$SOCK" kill-server >/dev/null 2>&1
-  rm -rf "$DT"
+  rm -rf "$DT" "$NDIR"
 }
 
 if ! command -v "$XVFB" >/dev/null 2>&1 || ! command -v "$XDOTOOL" >/dev/null 2>&1 \
