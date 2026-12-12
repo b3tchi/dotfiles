@@ -368,11 +368,13 @@ else fail output-shown-after-submit "outvis=$(qipc call cmdlinetest outvis) out=
 if [ "$(gf 1)" = "$IY0" ]; then ok input-centered-both-states
 else fail input-centered-both-states "inputY before=$IY0 after=$(gf 1)"; fi
 
-# results-scroll-newest: 400 lines fill up to the top margin and show the newest
+# results-scroll-newest: 400 lines fill the capped results area (half the
+# space above the input, never up to the top edge) and show the newest
 typ 'seq 1 400'; key Return; wait_out 400 4; sleep 0.8
 set -- $(qipc call cmdlinetest res)
-if [ -n "${1:-}" ] && [ "${1%.*}" -le 24 ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
-else fail results-scroll-newest "res=[$*]"; fi
+_iy=$(gf 1); _cap=$(( (${_iy%.*} - 16) / 2 )); _exp=$(( ${_iy%.*} - _cap ))
+if [ -n "${1:-}" ] && [ "${1%.*}" -ge $((_exp - 2)) ] && [ "${1%.*}" -le $((_exp + 2)) ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
+else fail results-scroll-newest "res=[$*] expTop=$_exp inputY=$_iy"; fi
 
 # tab-button-no-overlap: the button sits right of the input (never over the
 # TextInput), is one input row square and ends at the panel's right edge

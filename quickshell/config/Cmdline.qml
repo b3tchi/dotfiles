@@ -410,6 +410,7 @@ Scope {
         readonly property int topMargin: 16
         readonly property int statusH: 26
         readonly property real inputY: Math.round(win.height / 2 - DialogTheme.inputHeight / 2)
+        readonly property int outputMaxH: Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
         // panel = input (Combo) + the square Tab button at its right
         readonly property int panelW: Math.min(DialogTheme.width * 2, win.width - 32)
         readonly property int panelX: Math.round((win.width - win.panelW) / 2)
@@ -434,9 +435,11 @@ Scope {
             id: outputArea
             x: win.panelX
             width: win.panelW
-            // bottom-aligned: ends at the input row, grows up to the top margin
+            // bottom-aligned: ends at the input row and grows up, capped at
+            // half the space above the input (user 2026-12-12: long output
+            // must not reach the top edge); longer output scrolls inside.
             visible: root.outputShown
-            height: root.outputShown ? Math.min(outText.height, Math.max(0, win.inputY - win.topMargin)) : 0
+            height: root.outputShown ? Math.min(outText.height, win.outputMaxH) : 0
             y: win.inputY - height
             clip: true
             contentWidth: width
