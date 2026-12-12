@@ -5,6 +5,8 @@ Shipped workstreams. Specs (`sp###`) at `status: done` after
 
 ## done
 
+- [[sp051|cmdline-background-jobs]]
+
 - [[sp050|cmdline-phone-polish]]
 
 - [[sp049|carapace-command-dialog]]
