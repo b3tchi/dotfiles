@@ -501,11 +501,19 @@ key Down; d=$(wait_inp '' 2 && echo y)
 if [ "$a$b$c$d" = yyyy ]; then ok history-up; else fail history-up "steps=$a$b$c$d"; fi
 
 # tab-completes: stub carapace -> `nmcli c` becomes `nmcli connection `
-typ 'nmcli c'
-sleep 1.0
+# (dotfiles-rxt5: no fixed sleeps - under host load keystrokes and the
+# debounced carapace reply arrive late, so wait for the real state)
+_tc=0
+while [ $_tc -lt 3 ]; do
+  typ 'nmcli c'
+  wait_inp 'nmcli c' 3 && break
+  for _k in 1 2 3 4 5 6 7 8 9 10; do dx key BackSpace; done; sleep 0.3
+  _tc=$((_tc+1))
+done
+_r=0; while [ $_r -lt 50 ]; do [ "$(qipc call cmdlinetest row 0)" = connection ] && break; sleep 0.1; _r=$((_r+1)); done
 key Tab
-if wait_inp 'nmcli connection ' 2; then ok tab-completes
-else fail tab-completes "input=[$(qipc call cmdlinetest inp)]"; fi
+if wait_inp 'nmcli connection ' 3; then ok tab-completes
+else fail tab-completes "input=[$(qipc call cmdlinetest inp)] row0=[$(qipc call cmdlinetest row 0)] retypes=$_tc"; fi
 # clear the line
 for _k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do dx key BackSpace; done; sleep 0.3
 
@@ -619,8 +627,17 @@ for _k in 1 2 3 4 5 6 7 8 9 10; do dx key BackSpace; done; sleep 0.3
 # splits = words broken across lines although they fit on one line.
 EXP_WRAP=Wrap; [ "$SELFTEST" = 1 ] && EXP_WRAP=WrapAnywhere
 typ 'for w in $(seq 100 150); do printf "%.$((w%7+2))d " $w; done; echo'; key Return
-wait_out '00150' 3; sleep 0.6
-set -- $(qipc call cmdlinetest wrapsplits)
+wait_out '00150' 3
+# (dotfiles-zxt8: no fixed sleep - wait until the block finished and the
+# layout read is stable: two identical reads 0.3 s apart, max ~6 s)
+_w=0; while [ $_w -lt 30 ]; do [ "$(qipc call cmdlinetest running)" = 0 ] && break; sleep 0.1; _w=$((_w+1)); done
+_prev=; _w=0
+while [ $_w -lt 20 ]; do
+  _cur="$(qipc call cmdlinetest wrapsplits)"
+  [ -n "$_cur" ] && [ "$_cur" = "$_prev" ] && break
+  _prev="$_cur"; sleep 0.3; _w=$((_w+1))
+done
+set -- $_cur
 EXP_SPLITS=0; [ "$SELFTEST" = 1 ] && EXP_SPLITS=1
 if [ "$(qipc call cmdlinetest wrap)" = "$EXP_WRAP" ] && [ "${1:-0}" -ge 3 ] && [ "${2:-x}" = "$EXP_SPLITS" ]; then
   ok wrap-word-boundary
