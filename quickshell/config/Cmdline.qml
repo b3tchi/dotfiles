@@ -334,8 +334,23 @@ Scope {
     // Window activation feed (win.onActiveChanged; tests call it directly,
     // since Xvfb without a window manager never marks a window active).
     function _focusChanged(active) {
-        if (active) win._wasActive = true
-        else if (win._wasActive && win.visible) root.hide()
+        if (active) { win._wasActive = true; _blurHide.stop() }
+        else if (win._wasActive && win.visible) {
+            // just re-placed: the WM handing focus back to a tile after the
+            // output change is not the user leaving; ask for focus back
+            if (Date.now() - win._replacedAt < 1500) { win.requestActivate(); return }
+            _blurHide.restart()
+        }
+    }
+    // Focus loss hides after a beat, not at once (user 2026-12-13): a
+    // rotation deactivates the window BEFORE the new screen size arrives
+    // (ScreenSize, which re-places the dialog: ReplaceOnScreenChange), so an
+    // instant hide closed the dialog on every rotation. Re-activation or a
+    // re-place inside the beat cancels it.
+    Timer {
+        id: _blurHide
+        interval: 500
+        onTriggered: if (win._wasActive && win.visible) root.hide()
     }
 
     function submitLine(text) {
@@ -484,7 +499,14 @@ Scope {
         // Only after the window was active once per show(): opening must not
         // hide itself before the compositor hands it focus.
         property bool _wasActive: false
+        property real _replacedAt: 0             // ms; see _focusChanged
         onActiveChanged: root._focusChanged(win.active)
+        ReplaceOnScreenChange {                 // rotation / scale change
+            window: win
+            // like show(): the old surface's late deactivation must not
+            // count as focus loss and hide the remapped dialog
+            onReplacing: { _blurHide.stop(); win._wasActive = false; win._replacedAt = Date.now() }
+        }
 
         readonly property int topMargin: 16
         readonly property int statusH: 26

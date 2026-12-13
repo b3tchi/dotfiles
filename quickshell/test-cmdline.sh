@@ -401,6 +401,7 @@ cat > "$DCFG/shell.qml" <<'QML'
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "./Common"
 
 ShellRoot {
   Cmdline { id: dlg }
@@ -431,6 +432,8 @@ ShellRoot {
     function wrapsplits(): string { return dlg.outWordSplits() }
     function maxrowsfor(h: int): string { return String(dlg.maxRowsFor(h)) }
     function masked(): string { return dlg.masked ? "1" : "0" }
+    // fake a screen-size change (rotation / scale): what the bar publishes live
+    function screenw(w: int): string { ScreenSize.width = w; return String(ScreenSize.width) }
     function inputleft(): string { return String(dlg.inputLeft) }
   }
 }
@@ -881,13 +884,31 @@ if command -v nu >/dev/null 2>&1; then
   qipc call cmdlinetest activate false >/dev/null; sleep 0.2
   _a1="$(qipc call cmdlinetest shown)"            # never active: must stay
   qipc call cmdlinetest activate true >/dev/null
-  qipc call cmdlinetest activate false >/dev/null; sleep 0.3
-  _a2="$(qipc call cmdlinetest shown)"            # active then lost: hidden
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.8
+  _a2="$(qipc call cmdlinetest shown)"            # active then lost: hidden (after 500 ms)
   qipc call cmdline toggle >/dev/null; sleep 0.4
   qipc call cmdlinetest activate false >/dev/null; sleep 0.2
   _a3="$(qipc call cmdlinetest shown)"            # reopened, not yet active: stays
   if [ "$_a0" = 1 ] && [ "$_a1" = 1 ] && [ "$_a2" = 0 ] && [ "$_a3" = 1 ]; then ok hide-on-unfocus
   else fail hide-on-unfocus "shown: start=$_a0 inactiveNeverActive=$_a1 afterLoss=$_a2 reopenedInactive=$_a3"; fi
+  # replace-keeps-dialog (user 2026-12-13): a screen-size change while open
+  # re-places the dialog (ReplaceOnScreenChange) and leaves it shown; the
+  # WM's focus shuffle right after (focus back to a tile) does not hide it;
+  # a focus loss well after the change still does.
+  [ "$(qipc call cmdlinetest shown)" = 1 ] || qipc call cmdline toggle >/dev/null; sleep 0.4
+  qipc call cmdlinetest activate true >/dev/null
+  qipc call cmdlinetest screenw 1200 >/dev/null; sleep 0.3
+  _r0="$(qipc call cmdlinetest shown)"            # re-placed: still shown
+  qipc call cmdlinetest activate true >/dev/null
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.8
+  _r1="$(qipc call cmdlinetest shown)"            # loss right after: kept
+  sleep 1.0
+  qipc call cmdlinetest activate true >/dev/null
+  qipc call cmdlinetest activate false >/dev/null; sleep 0.8
+  _r2="$(qipc call cmdlinetest shown)"            # loss later: hidden
+  if [ "$_r0" = 1 ] && [ "$_r1" = 1 ] && [ "$_r2" = 0 ]; then ok replace-keeps-dialog
+  else fail replace-keeps-dialog "shown: afterReplace=$_r0 lossInGrace=$_r1 lossLater=$_r2"; fi
+
   # leave the dialog open + focused for the cases below, whatever happened
   [ "$(qipc call cmdlinetest shown)" = 1 ] || qipc call cmdline toggle >/dev/null; sleep 0.4
   _w="$(winid)"; [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
