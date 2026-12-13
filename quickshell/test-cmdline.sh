@@ -418,6 +418,7 @@ ShellRoot {
     function outvis(): string { return dlg.outputVisible ? "1" : "0" }
     function paneltop(): string { return String(dlg.panelTop) }
     function res(): string { return [dlg.resultsTop, dlg.outTextBottom, dlg.outAtEnd ? 1 : 0].join(" ") }
+    function scroll(): string { return dlg.outScroll }
     function wrap(): string { return dlg.outWrapMode }
     function row(i: int): string { return dlg.rowText(i) }
     function rowfmt(i: int): string { return dlg.rowFormat(i) }
@@ -662,8 +663,24 @@ else fail input-centered-both-states "inputY before=$IY0 after=$(gf 1)"; fi
 typ 'seq 1 400'; key Return; wait_out 400 4; sleep 0.8
 set -- $(qipc call cmdlinetest res)
 _iy=$(gf 1); _cap=$(( (${_iy%.*} - 16) / 2 )); _exp=$(( ${_iy%.*} - _cap ))
-if [ -n "${1:-}" ] && [ "${1%.*}" -ge $((_exp - 2)) ] && [ "${1%.*}" -le $((_exp + 2)) ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
+# the cap is rounded DOWN to whole lines (out-height-whole-lines), so the top
+# sits at most one line (<= 24 px) below the exact half-way point
+if [ -n "${1:-}" ] && [ "${1%.*}" -ge $((_exp - 2)) ] && [ "${1%.*}" -le $((_exp + 24)) ] && [ "${3:-0}" = 1 ]; then ok results-scroll-newest
 else fail results-scroll-newest "res=[$*] expTop=$_exp inputY=$_iy"; fi
+
+# out-height-whole-lines / scroll-snaps-to-line (user 2026-12-13): the
+# results area is a whole number of lines tall and its scroll position never
+# rests mid-line - neither at the bottom nor after a wheel scroll.
+_whole() { awk -v a="$1" -v b="$2" 'BEGIN{ if (b<=0) {print 0; exit}; q=a/b; d=q-int(q+0.5); if (d<0) d=-d; print (d<0.02)?1:0 }'; }
+set -- $(qipc call cmdlinetest scroll)   # contentY height lineH x y w
+if [ "$(_whole "$2" "$3")" = 1 ] && [ "$(_whole "$1" "$3")" = 1 ]; then ok out-height-whole-lines
+else fail out-height-whole-lines "contentY=$1 height=$2 lineH=$3"; fi
+_y0=$1
+dx mousemove $(awk -v x="$4" -v w="$6" 'BEGIN{print int(x+w/2)}') $(awk -v y="$5" -v h="$2" 'BEGIN{print int(y+h/2)}')
+dx click 4; sleep 0.15; dx click 4; sleep 0.15; dx click 4; sleep 1.0
+set -- $(qipc call cmdlinetest scroll)
+if awk -v a="$1" -v b="$_y0" 'BEGIN{exit !(a<b)}' && [ "$(_whole "$1" "$3")" = 1 ]; then ok scroll-snaps-to-line
+else fail scroll-snaps-to-line "contentY before=$_y0 after=$1 lineH=$3"; fi
 
 # tab-button-no-overlap: the button sits right of the input (never over the
 # TextInput), is one input row square and ends at the panel's right edge

@@ -65,6 +65,10 @@ Scope {
     property string status: ""
     // task .9 read-outs (never the secret): masked mode, prompt, error line
     readonly property bool masked: combo.masked
+    // real laid-out line height of the output (rich text adds leading, so
+    // FontMetrics.lineSpacing is not it): content height / line count
+    readonly property real outLineH: outText.lineCount > 0
+        ? outText.contentHeight / outText.lineCount : outFm.height
     readonly property string placeholderText: combo.placeholder
     readonly property string statusText:
         root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
@@ -487,7 +491,10 @@ Scope {
         // on the same grid cell as every other dialog's input (kwi3 places
         // this window exactly on the work area: kwi3/config.js)
         readonly property real inputY: DialogTheme.inputY(win.height)
-        readonly property int outputMaxH: Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
+        // whole lines only (user 2026-12-13: the view never cuts a line)
+        readonly property real outputMaxH: root.outLineH > 0
+            ? Math.floor(Math.max(0, (win.inputY - win.topMargin) / 2) / root.outLineH) * root.outLineH
+            : Math.max(0, Math.floor((win.inputY - win.topMargin) / 2))
         // panel = input (Combo) + two input-row squares at its right: the
         // continue-in-terminal button (⤢) and the Tab button (⇥).
         // Wide panel, centred: 2 characters of the dialog font on each side
@@ -529,6 +536,18 @@ Scope {
             boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
             onHeightChanged: contentY = Math.max(0, contentHeight - height)
+            // A wheel or flick never rests mid-line (user 2026-12-13): once
+            // the view settles, snap contentY to a line boundary.
+            function snapToLine() {
+                var lh = root.outLineH
+                if (!(lh > 0)) return
+                var maxY = Math.max(0, contentHeight - height)
+                var y = Math.round(contentY / lh) * lh
+                contentY = Math.min(maxY, Math.max(0, y))
+            }
+            onMovementEnded: snapToLine()
+            onContentYChanged: if (!moving) snapTimer.restart()
+            Timer { id: snapTimer; interval: 150; onTriggered: if (!outputArea.moving) outputArea.snapToLine() }
 
             // A read-only TextEdit, not a Text: same RichText layout, but it
             // answers positionToRectangle() (a RichText Text has no per-line
@@ -728,6 +747,9 @@ Scope {
     readonly property int inputRight: Math.round(combo.x + combo.width)
     readonly property int panelRight: win.panelX + win.panelW
     readonly property real charW: outFm.averageCharacterWidth
+    // output scroll read-out: "<contentY> <height> <lineH> <x> <y> <w>"
+    readonly property string outScroll: [outputArea.contentY, outputArea.height,
+        root.outLineH, outputArea.x, outputArea.y, outputArea.width].join(" ")
     readonly property int inputLeft: Math.round(combo.x)
     readonly property int statusTop: Math.round(statusBox.y)
     readonly property int statusH: Math.round(statusBox.height)
