@@ -370,6 +370,8 @@ Scope {
             blurProbe.stop()
         }
 
+        ReplaceOnScreenChange { window: picker }   // rotation / scale change
+
         Column {
             anchors.fill: parent
 

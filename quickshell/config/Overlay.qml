@@ -1057,6 +1057,12 @@ Scope {
             if (!active && visible && (root.mode === "launcher" || root.mode === "projects")) root.hide()
         }
 
+        ReplaceOnScreenChange {                     // rotation / scale change
+            window: overlay
+            onReplacing: if (root.mode === "switcher" || root.mode === "switcher-search")
+                overlay.width = root.switcherWidth
+        }
+
         // ── Launcher UI (Combo) ──
         Combo {
             id: launcherCombo
