@@ -5,7 +5,8 @@
 //
 // cmdline/init.nu makes the pane's nushell print two marker lines around every
 // command (pre_execution / pre_prompt hooks):
-//     <MARK>QSB <id>        before the command's output   (id: unix ns)
+//     <MARK>QSB <id>        before the command's output   (id: [0-9a-z]+;
+//                           base36 pid + ms now, unix ns digits in old sessions)
 //     <MARK>QSE <id> <exit> after it, before the next prompt (same id as QSB)
 // A block closes only at the QSE with its own id; other QSE lines in the
 // output (spoofs) are text. A capture with no id-bearing QSE (old session)
@@ -27,7 +28,7 @@
 var MARK = ""
 var BEGIN = MARK + "QSB "
 var END = MARK + "QSE "
-var HAS_ID = new RegExp(END + "\\d+ -?\\d")
+var HAS_ID = new RegExp(END + "[0-9a-z]+ -?\\d")
 
 // trailing whitespace and bare SGR sequences carry no content
 var TAIL = /(?:\s|\u001b\[[0-9;:]*m)+$/
@@ -58,7 +59,7 @@ function extract(text) {
         var e = text.indexOf(END, from)
         if (e < 0) break
         var tail = text.slice(e + END.length)
-        var m = /^(\d+) (-?\d+)/.exec(tail)
+        var m = /^([0-9a-z]+) (-?\d+)/.exec(tail)
         if (m) {
             if (m[1] === id) { endAt = e; running = false; exit = parseInt(m[2], 10); break }
         } else if (legacy) {

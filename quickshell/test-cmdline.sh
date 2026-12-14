@@ -327,7 +327,7 @@ a\\\\nb \$HOME]"
   _job="$(sh "$CMD" background)"; wait_cap "❯" 15
   sleep 4
   _jt="$(tm capture-pane -p -J -S -500 -t "cmdline:$_job.0")"
-  _after="$(printf '%s\n' "$_jt" | sed -n '/QSE [0-9]* 0$/,$p')"
+  _after="$(printf '%s\n' "$_jt" | sed -n '/QSE [0-9a-z]* 0$/,$p')"
   _err=; printf '%s\n' "$_jt" | grep -qiE 'error|not found|notify-send' && _err=1
   EXP_Q=; [ "${SELFTEST:-0}" = 1 ] && EXP_Q=1
   if [ -n "$_job" ] && [ -n "$_after" ] && printf '%s\n' "$_after" | grep -q '❯' \

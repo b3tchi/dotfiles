@@ -695,23 +695,11 @@ $env.config = {
 #     typed (its last; a line of its own when the command leaves no room)
 #   end   (pre_prompt):    "<duration> <id>" on the next prompt row's right
 #     (CMD_END, written there by starship: nushell/starship.toml)
-# id = base36 of (unix ms * 2^22 + shell pid), 13 chars: the pid tells shells
-# apart, the ms tell one shell's sequential commands apart. Packed, not a
-# hash: lossless (pid_max <= 2^22), so ids never collide and decode back to
-# pid + time. Fits int64 until 2039 (ms < 2^41). Kept in $env.CMD_ID until
-# the next command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
+# id: cmd-anchor-id (13 base36 chars, pid + unix ms), in scripts/cmd-anchor-id.nu,
+# shared with quickshell/cmdline/init.nu. Kept in $env.CMD_ID until the next
+# command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
 # marker lines (quickshell/cmdline/init.nu).
-def cmd-anchor-base36 [n: int] {
-    let digits = ("0123456789abcdefghijklmnopqrstuvwxyz" | split chars)
-    mut n = $n
-    mut s = ""
-    loop {
-        $s = ($digits | get ($n mod 36)) + $s
-        $n = $n // 36
-        if $n == 0 { break }
-    }
-    $s
-}
+source cmd-anchor-id.nu
 # (all stamps end one column short of the edge, as the prompt row's must)
 def cmd-anchor-print [text: string] {
     let width = (try { (term size).columns } catch { 80 })
@@ -735,7 +723,7 @@ $env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
     if ($env.QS_CMDLINE? | is-not-empty) or ((commandline) | str trim | is-empty) { return }
     let now = (date now)
     $env.CMD_START = $now
-    $env.CMD_ID = (cmd-anchor-base36 (($now | into int) // 1_000_000 * 4_194_304 + $nu.pid))
+    $env.CMD_ID = (cmd-anchor-id $now)
     cmd-anchor-after $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
 })
 $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {||

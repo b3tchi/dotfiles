@@ -175,6 +175,7 @@ ShellRoot {
     emit("ob-running-after-spoof", j(OutBlock.extract(ei(0, 0) + b(24) + "a\n" + M + "QSE 0\nstill\n")))
     emit("ob-running-wrong-id-only", j(OutBlock.extract(ei(0, 0) + b(25) + "a\n" + ei(9, 0) + "b\n")))
     emit("ob-id-partial-exit", j(OutBlock.extract(ei(0, 0) + b(26) + "a\n" + M + "QSE 26 ")))
+    emit("ob-base36-id", j(OutBlock.extract(ei("1l9rwfzevp2fa", 0) + b("1l9rwfzevp2fc") + "a\n" + ei("1l9rwfzevp2fa", 0) + "b\n" + ei("1l9rwfzevp2fc", 3) + "> ")))
   }
   // ---------- END OutBlock.js ----------
 
@@ -343,6 +344,7 @@ check_outblock() {
   assert_case "ob-running-after-spoof" '{"mode":"block","id":"24","body":"a\nQSE 0\nstill","running":true,"exit":null}'
   assert_case "ob-running-wrong-id-only" '{"mode":"block","id":"25","body":"a\nQSE 9 0\nb","running":true,"exit":null}'
   assert_case "ob-id-partial-exit" '{"mode":"block","id":"26","body":"a","running":true,"exit":null}'
+  assert_case "ob-base36-id" '{"mode":"block","id":"1l9rwfzevp2fc","body":"a\nQSE 1l9rwfzevp2fa 0\nb","running":false,"exit":3}'
 }
 # ---------- END OutBlock.js ----------
 
