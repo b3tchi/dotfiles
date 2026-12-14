@@ -690,6 +690,20 @@ $env.config = {
 #last command
 # alias _ = echo $env.LAST
 
+# command anchor: before each command's output, one dark gray line aligned
+# right: "<time> <id>" (id = unix ns, same id scheme as the cmdline dialog's
+# QSB marker in quickshell/cmdline/init.nu; kept in $env.CMD_ID). Skipped in
+# the cmdline session (QS_CMDLINE), which prints its own marker lines.
+$env.CMD_ID = ""
+$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
+    if ($env.QS_CMDLINE? | is-not-empty) { return }
+    let now = (date now)
+    $env.CMD_ID = ($now | into int | into string)
+    let text = $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
+    let width = (try { (term size).columns } catch { 80 })
+    print $"(ansi dark_gray)($text | fill --alignment right --width $width)(ansi reset)"
+})
+
 #Applications parts
 
 # starship
