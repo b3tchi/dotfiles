@@ -692,7 +692,7 @@ $env.config = {
 
 # command anchors: dark gray lines aligned right around each command's output.
 #   start (pre_execution): "<HH:MM:SS> <id>"
-#   end   (pre_prompt):    "<id> <duration>"
+#   end   (pre_prompt):    "<duration> <id>" (ids line up on the right)
 # id = "<shell pid>-<unix ms in base36>" (8 chars, e.g. 90658-mxmy6bpv): the
 # pid tells shells apart, the ms tell one shell's sequential commands apart.
 # base36, not a hash: lossless, so ids never collide. Kept in $env.CMD_ID until the next
@@ -727,7 +727,7 @@ $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {||
     let took = ((date now) - $env.CMD_START)
     $env.CMD_START = null
     # whole ms: "12ms", "1sec 234ms", "1min 15sec"
-    cmd-anchor-print $"($env.CMD_ID) ($took // 1ms * 1ms | into string)"
+    cmd-anchor-print $"($took // 1ms * 1ms | into string) ($env.CMD_ID)"
 })
 
 #Applications parts
