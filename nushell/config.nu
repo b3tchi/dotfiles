@@ -690,18 +690,32 @@ $env.config = {
 #last command
 # alias _ = echo $env.LAST
 
-# command anchor: before each command's output, one dark gray line aligned
-# right: "<time> <id>" (id = unix ns, same id scheme as the cmdline dialog's
-# QSB marker in quickshell/cmdline/init.nu; kept in $env.CMD_ID). Skipped in
-# the cmdline session (QS_CMDLINE), which prints its own marker lines.
-$env.CMD_ID = ""
-$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
-    if ($env.QS_CMDLINE? | is-not-empty) { return }
-    let now = (date now)
-    $env.CMD_ID = ($now | into int | into string)
-    let text = $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
+# command anchors: dark gray lines aligned right around each command's output.
+#   start (pre_execution): "<HH:MM:SS> <id>"
+#   end   (pre_prompt):    "<id> <duration>"
+# id = "<shell pid>-<unix ms>": the pid tells shells apart, the ms tell one
+# shell's sequential commands apart. Kept in $env.CMD_ID until the next
+# command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
+# marker lines (quickshell/cmdline/init.nu).
+def cmd-anchor-print [text: string] {
     let width = (try { (term size).columns } catch { 80 })
     print $"(ansi dark_gray)($text | fill --alignment right --width $width)(ansi reset)"
+}
+$env.CMD_ID = ""
+$env.CMD_START = null
+$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
+    if ($env.QS_CMDLINE? | is-not-empty) or ((commandline) | str trim | is-empty) { return }
+    let now = (date now)
+    $env.CMD_START = $now
+    $env.CMD_ID = $"($nu.pid)-(($now | into int) // 1_000_000)"
+    cmd-anchor-print $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
+})
+$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {||
+    if ($env.CMD_START == null) { return }
+    let took = ((date now) - $env.CMD_START)
+    $env.CMD_START = null
+    # whole ms: "12ms", "1sec 234ms", "1min 15sec"
+    cmd-anchor-print $"($env.CMD_ID) ($took // 1ms * 1ms | into string)"
 })
 
 #Applications parts
