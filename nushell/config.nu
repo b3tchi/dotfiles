@@ -693,10 +693,11 @@ $env.config = {
 # command anchors: dark gray lines aligned right around each command's output.
 #   start (pre_execution): "<HH:MM:SS> <id>"
 #   end   (pre_prompt):    "<duration> <id>" (ids line up on the right)
-# id = "<shell pid>-<unix ms in base36>" (8 chars, e.g. 90658-mxmy6bpv): the
-# pid tells shells apart, the ms tell one shell's sequential commands apart.
-# base36, not a hash: lossless, so ids never collide. Kept in $env.CMD_ID until the next
-# command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
+# id = base36 of (unix ms * 2^22 + shell pid), 13 chars: the pid tells shells
+# apart, the ms tell one shell's sequential commands apart. Packed, not a
+# hash: lossless (pid_max <= 2^22), so ids never collide and decode back to
+# pid + time. Fits int64 until 2039 (ms < 2^41). Kept in $env.CMD_ID until
+# the next command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
 # marker lines (quickshell/cmdline/init.nu).
 def cmd-anchor-base36 [n: int] {
     let digits = ("0123456789abcdefghijklmnopqrstuvwxyz" | split chars)
@@ -719,7 +720,7 @@ $env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
     if ($env.QS_CMDLINE? | is-not-empty) or ((commandline) | str trim | is-empty) { return }
     let now = (date now)
     $env.CMD_START = $now
-    $env.CMD_ID = $"($nu.pid)-(cmd-anchor-base36 (($now | into int) // 1_000_000))"
+    $env.CMD_ID = (cmd-anchor-base36 (($now | into int) // 1_000_000 * 4_194_304 + $nu.pid))
     cmd-anchor-print $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
 })
 $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {||
