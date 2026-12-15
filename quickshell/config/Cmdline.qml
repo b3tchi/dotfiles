@@ -71,8 +71,12 @@ Scope {
         ? outText.contentHeight / outText.lineCount : outFm.height
     readonly property string placeholderText: combo.placeholder
     readonly property string statusText:
-        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
-    property string _exitText: ""      // "exit N" of the last finished command, N != 0
+        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : root._termErr)
+    // "exit N <run time>" of the last finished command ("exit 0 302ms"): on a
+    // line of its own at the bottom of the output, above the input (not the
+    // status row); red when N != 0, else dark gray. "" while it runs.
+    property string _exitText: ""
+    property bool _exitFailed: false
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
@@ -259,7 +263,9 @@ Scope {
             root._staleId = ""
             root._blockId = r.id
             root.blockRunning = r.running
-            root._exitText = (!r.running && r.exit !== null && r.exit !== 0 && r.id !== root._exitAckId) ? "exit " + r.exit : ""
+            root._exitText = (!r.running && r.exit !== null && r.id !== root._exitAckId)
+                ? "exit " + r.exit + (r.ms !== null ? " " + OutBlock.fmtDuration(r.ms) : "") : ""
+            root._exitFailed = r.exit !== null && r.exit !== 0
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         } else {
             root._blockId = ""
@@ -616,11 +622,11 @@ Scope {
             // half the space above the input (user 2026-12-12: long output
             // must not reach the top edge); longer output scrolls inside.
             visible: root.outputShown
-            height: root.outputShown ? Math.min(outText.height, win.outputMaxH) : 0
+            height: root.outputShown ? Math.min(outText.height + exitLine.height, win.outputMaxH) : 0
             y: win.inputY - height
             clip: true
             contentWidth: width
-            contentHeight: outText.height
+            contentHeight: outText.height + exitLine.height
             boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
             onHeightChanged: contentY = Math.max(0, contentHeight - height)
@@ -654,6 +660,22 @@ Scope {
                 color: DialogTheme.fg
                 font.family: DialogTheme.font
                 font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
+            }
+            // the last command's "exit N <run time>" under its output, one
+            // output line high (the line snap stays on line boundaries)
+            Text {
+                id: exitLine
+                x: outText.x
+                y: outText.height
+                width: outText.width
+                height: root._exitText === "" ? 0 : root.outLineH
+                visible: root._exitText !== ""
+                text: root._exitText
+                textFormat: Text.PlainText
+                verticalAlignment: Text.AlignVCenter
+                color: root._exitFailed ? "#E8A0A0" : DialogTheme.ansi[8]   // red / dark gray (SGR 90)
+                font: outText.font
                 renderType: Text.NativeRendering
             }
         }
@@ -871,6 +893,7 @@ Scope {
         return lines + " " + splits
     }
     function rowCount() { return combo.filtered.length }   // rows listed now (tests)
+    readonly property string exitLineText: root._exitText   // (tests)
     function rowText(i) { var r = root._rowInfo[i]; return r ? r.text : "" }
     function rowFormat(i) { var r = root._rowInfo[i]; return r ? r.fmt : "" }
 

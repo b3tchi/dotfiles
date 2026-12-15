@@ -53,3 +53,15 @@ function extract(text) {
     return { mode: "block", id: id, body: body.replace(TAIL, ""), running: e < 0, exit: exit, ms: ms }
 }
 
+// run time as nushell writes a duration, to whole ms: "12ms", "1sec 207ms",
+// "1min 15sec", "2hr 5min 5sec" (zero units left out; 0 -> "0ms")
+function fmtDuration(ms) {
+    var units = [["wk", 604800000], ["day", 86400000], ["hr", 3600000], ["min", 60000], ["sec", 1000], ["ms", 1]]
+    var out = []
+    for (var i = 0; i < units.length; i++) {
+        var n = Math.floor(ms / units[i][1])
+        ms -= n * units[i][1]
+        if (n > 0) out.push(n + units[i][0])
+    }
+    return out.length ? out.join(" ") : "0ms"
+}

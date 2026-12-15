@@ -418,6 +418,7 @@ ShellRoot {
     function running(): string { return dlg.blockRunning ? "1" : "0" }
     function histmode(): string { return dlg.histSearch ? "1" : "0" }
     function rows(): string { return String(dlg.rowCount()) }
+    function exitline(): string { return dlg.exitLineText }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
     function geom(): string { return [dlg.inputRowY, dlg.inputRowH, dlg.resultsBottom, dlg.dropdownTop, dlg.screenH].join(" ") }
     function outvis(): string { return dlg.outputVisible ? "1" : "0" }
@@ -895,17 +896,25 @@ if command -v nu >/dev/null 2>&1; then
   else fail streaming-live "live=$_live out=[$(qipc call cmdlinetest out)]"; fi
   sleep 0.5
 
-  # empty-output-exit-code: `false` -> status "exit 1", area empty
+  # exit-line-success: a command that worked gets "exit 0 <run time>" under
+  # its output ("exit 0 1sec 1xxms" for a 1.1sec sleep)
+  typ 'sleep 1100ms; print ok-ddd'; key Return
+  _t=0; _el=; while [ $_t -lt 40 ]; do _el="$(qipc call cmdlinetest exitline)"; case "$_el" in "exit 0 "*) break ;; esac; sleep 0.1; _t=$((_t+1)); done
+  case "$_el" in "exit 0 1sec "*ms) ok exit-line-success ;; *) fail exit-line-success "exitline=[$_el] out=[$(qipc call cmdlinetest out)]" ;; esac
+
+  # empty-output-exit-code: `false` -> "exit 1 <run time>" on the line under
+  # the (empty) output, above the input; not in the status row
   typ '^false'; key Return
-  _t=0; _st=; while [ $_t -lt 40 ]; do _st="$(qipc call cmdlinetest status)"; case "$_st" in *"exit 1"*) break ;; esac; sleep 0.1; _t=$((_t+1)); done
+  _t=0; _st=; while [ $_t -lt 40 ]; do _st="$(qipc call cmdlinetest exitline)"; case "$_st" in "exit 1 "*) break ;; esac; sleep 0.1; _t=$((_t+1)); done
   _o="$(qipc call cmdlinetest out)"
-  if [ "$_o" = "" ] && case "$_st" in *"exit 1"*) true ;; *) false ;; esac; then ok empty-output-exit-code
-  else fail empty-output-exit-code "status=[$_st] out=[$_o]"; fi
+  EXP_EL="exit 1"; [ "$SELFTEST" = 1 ] && EXP_EL="exit 2"
+  if [ "$_o" = "" ] && case "$_st" in "$EXP_EL "*ms) true ;; *) false ;; esac && [ "$(qipc call cmdlinetest status)" = "" ]; then ok empty-output-exit-code
+  else fail empty-output-exit-code "exitline=[$_st] status=[$(qipc call cmdlinetest status)] out=[$_o]"; fi
 
   # exit-status-cleared-on-hide: hide + reopen drops the old "exit 1"
   # (user 2026-12-12); it must not come back on the next capture tick
   qipc call cmdline toggle >/dev/null; sleep 0.4; qipc call cmdline toggle >/dev/null; sleep 1.0
-  _st2="$(qipc call cmdlinetest status)"
+  _st2="$(qipc call cmdlinetest exitline)"
   if [ "$_st2" = "" ] && [ "$(qipc call cmdlinetest shown)" = 1 ]; then ok exit-status-cleared-on-hide
   else fail exit-status-cleared-on-hide "status after reopen=[$_st2]"; fi
 

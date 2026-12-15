@@ -172,6 +172,7 @@ ShellRoot {
     emit("ob-wrong-id-end",   j(OutBlock.extract(st(A) + "a\nmain   8ms " + B + "\nb\n" + en(A))))
     emit("ob-duration",       j(OutBlock.extract(st(A) + "a\n" + en(A, "1min 15sec 3ms", 2))))
     // a shell without the user's prompt: the end stamp alone on its line
+    emit("fmt-duration", JSON.stringify([0, 12, 1207, 75000, 7505000].map(OutBlock.fmtDuration)))
     emit("ob-bare-prompt",    j(OutBlock.extract(st(A) + "hi\n        " + E + "[90m8ms " + A + E + "[0m\n❯ : ")))
   }
   // ---------- END OutBlock.js ----------
@@ -335,6 +336,7 @@ check_outblock() {
   assert_case "ob-own-line-start" '{"mode":"block","id":"'$A'","body":"out","running":false,"exit":0,"ms":8}'
   assert_case "ob-wrong-id-end" '{"mode":"block","id":"'$A'","body":"a\nmain   8ms '$B'\nb","running":false,"exit":0,"ms":8}'
   assert_case "ob-duration"     '{"mode":"block","id":"'$A'","body":"a","running":false,"exit":2,"ms":75003}'
+  assert_case "fmt-duration" '["0ms","12ms","1sec 207ms","1min 15sec","2hr 5min 5sec"]'
   assert_case "ob-bare-prompt"  '{"mode":"block","id":"'$A'","body":"hi","running":false,"exit":0,"ms":8}'
 }
 # ---------- END OutBlock.js ----------
