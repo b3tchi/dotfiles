@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edge View</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f6f7; --fg:#1d1d1f; --line:#d4d4d8; --acc:#2f6fed; --err:#c0392b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1d20; --fg:#e6e6e8; --line:#36373d; --acc:#6c9bff; --err:#ff7b6b; } }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.3 system-ui,sans-serif; overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  form { display:flex; gap:4px; padding:4px; border-bottom:1px solid var(--line); }
+  button, input { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:3px 8px; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--acc); }
+  input { flex:1; min-width:0; }
+  #wrap { flex:1; position:relative; min-height:0; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; outline:none; cursor:default; }
+  #msg { position:absolute; inset:auto 8px 8px auto; font-size:12px; opacity:.75; pointer-events:none; }
+  #msg.err { color:var(--err); opacity:1; }
+</style>
+</head>
+<body>
+<form id="bar">
+  <button type="button" data-act="back" title="Back">&larr;</button>
+  <button type="button" data-act="forward" title="Forward">&rarr;</button>
+  <button type="button" data-act="reload" title="Reload">&#x21bb;</button>
+  <input id="url" autocomplete="off" spellcheck="false">
+</form>
+<div id="wrap"><canvas id="c" tabindex="0"></canvas><div id="msg">connecting…</div></div>
+<script>
+const T = new URLSearchParams(location.search).get('t');
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+const msg = (text, err = false) => { const m = document.getElementById('msg'); m.textContent = text; m.className = err ? 'err' : ''; };
+
+const post = (action, params = {}) =>
+  fetch('/input?t=' + T, { method: 'POST', body: JSON.stringify({ action, ...params }) })
+    .then(r => r.ok || r.text().then(t => msg(action + ': ' + t, true)))
+    .catch(e => msg(e.message, true));
+
+// --- frames -------------------------------------------------------------------
+const es = new EventSource('/events?t=' + T);
+const img = new Image();
+img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+es.addEventListener('frame', e => { img.src = 'data:image/jpeg;base64,' + JSON.parse(e.data); msg(''); });
+es.addEventListener('url', e => { if (document.activeElement !== urlIn) urlIn.value = JSON.parse(e.data); });
+es.onerror = () => msg('disconnected', true);
+es.onopen = () => resize();
+
+// --- size: tab renders at the canvas's CSS size -----------------------------
+let resizeTimer;
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  canvas.width = Math.round(r.width); canvas.height = Math.round(r.height);
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => post('resize', { w: canvas.width, h: canvas.height }), 150);
+}
+new ResizeObserver(resize).observe(canvas);
+
+// --- nav bar ------------------------------------------------------------------
+const urlIn = document.getElementById('url');
+document.getElementById('bar').onsubmit = e => { e.preventDefault(); post('navigate', { url: urlIn.value.trim() }); canvas.focus(); };
+document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+  const a = b.dataset.act;
+  a === 'reload' ? post('reload') : post('history', { delta: a === 'back' ? -1 : 1 });
+});
+
+// --- mouse --------------------------------------------------------------------
+const BTN = ['left', 'middle', 'right'];
+const mods = e => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+const pos = e => { const r = canvas.getBoundingClientRect(); return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) }; };
+let lastMove = 0;
+canvas.addEventListener('mousedown', e => { canvas.focus(); post('mouse', { type: 'mousePressed', button: BTN[e.button], clickCount: e.detail || 1, modifiers: mods(e), ...pos(e) }); });
+canvas.addEventListener('mouseup', e => post('mouse', { type: 'mouseReleased', button: BTN[e.button], clickCount: e.detail || 1, modifiers: mods(e), ...pos(e) }));
+canvas.addEventListener('mousemove', e => {
+  const now = performance.now(); if (now - lastMove < 40) return; lastMove = now;
+  post('mouse', { type: 'mouseMoved', button: e.buttons & 1 ? 'left' : 'none', modifiers: mods(e), ...pos(e) });
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); post('mouse', { type: 'mouseWheel', deltaX: e.deltaX, deltaY: e.deltaY, modifiers: mods(e), ...pos(e) }); }, { passive: false });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// --- keyboard -----------------------------------------------------------------
+// Printable chars go as keyDown with text; everything else as rawKeyDown
+// with the Windows virtual key code Chromium needs for editing/navigation.
+const VK = { Backspace:8, Tab:9, Enter:13, Shift:16, Control:17, Alt:18, Escape:27, ' ':32, PageUp:33, PageDown:34, End:35, Home:36,
+  ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Delete:46 };
+const vk = e => VK[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase().charCodeAt(0) : 0);
+canvas.addEventListener('keydown', e => {
+  e.preventDefault();
+  const base = { key: e.key, code: e.code, modifiers: mods(e), windowsVirtualKeyCode: vk(e), nativeVirtualKeyCode: vk(e) };
+  const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
+  if (printable) post('key', { type: 'keyDown', text: e.key, unmodifiedText: e.key, ...base });
+  else post('key', { type: 'rawKeyDown', ...base, ...(e.key === 'Enter' ? { text: '\r' } : {}) });
+});
+canvas.addEventListener('keyup', e => { e.preventDefault(); post('key', { type: 'keyUp', key: e.key, code: e.code, modifiers: mods(e), windowsVirtualKeyCode: vk(e), nativeVirtualKeyCode: vk(e) }); });
+canvas.addEventListener('paste', e => { const t = e.clipboardData.getData('text'); if (t) post('insert', { text: t }); });
+canvas.focus();
+</script>
+</body>
+</html>

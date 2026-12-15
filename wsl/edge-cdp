@@ -27,6 +27,8 @@ usage: edge-cdp <command> [args]
   eval <js> [match]  evaluate js in tab, print result (JSON for non-strings)
   devtools [match]   print Edge DevTools URL for tab (needs a Chromium view)
   inspect [match]    open that DevTools in the preview window
+  view [match]       page-only viewer of tab in the preview window (frames +
+                     mouse/keyboard via a token-guarded local relay)
   mcp          print Playwright MCP args for this endpoint
 
 env: EDGE_CDP_PORT (default 9222), EDGE_CDP_PROFILE (default pw-edge)
@@ -130,6 +132,17 @@ case "${1:-}" in
             f="${XDG_RUNTIME_DIR:-/tmp}/edge-cdp-devtools.html"
             printf '<!doctype html><meta charset="utf-8"><title>Edge DevTools</title><meta http-equiv="refresh" content="0;url=%s">\n' \
               "$(devtools_url "${2:-}")" > "$f"
+            preview show "$f" ;;
+  view)     up || { echo "edge-cdp: down (run: edge-cdp start)" >&2; exit 1; }
+            # Relay exits on its own 15s after the viewer disconnects.
+            dir="$(dirname "$(readlink -f "$0")")/edge-cdp-view"
+            out="${XDG_RUNTIME_DIR:-/tmp}/edge-cdp-view.url"; : > "$out"
+            EDGE_CDP_BASE="$BASE" setsid node "$dir/server.mjs" "${2:-}" > "$out" 2>&1 < /dev/null &
+            for _ in $(seq 1 40); do grep -q '^http' "$out" && break; sleep 0.25; done
+            grep -q '^http' "$out" || { cat "$out" >&2; exit 1; }
+            f="${XDG_RUNTIME_DIR:-/tmp}/edge-cdp-view.html"
+            printf '<!doctype html><meta charset="utf-8"><title>Edge View</title><meta http-equiv="refresh" content="0;url=%s">\n' \
+              "$(head -1 "$out")" > "$f"
             preview show "$f" ;;
   mcp)      echo "npx @playwright/mcp@latest --cdp-endpoint $BASE" ;;
   -h|--help|help|"") usage ;;
