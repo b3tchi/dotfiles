@@ -78,7 +78,8 @@
     "wiki-oxide@dotfiles": true,
     "clangd-lsp@claude-plugins-official": true,
     "infinifu@dotfiles": true,
-    "gopls-lsp@claude-plugins-official": true
+    "gopls-lsp@claude-plugins-official": true,
+    "canvas-apps@power-platform-skills": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
@@ -107,6 +108,7 @@
     }
   },
   "theme": "dark",
+  "autoCompactEnabled": false,
   "switchModelsOnFlag": false,
   "remoteControlAtStartup": false,
   "agentPushNotifEnabled": true,
