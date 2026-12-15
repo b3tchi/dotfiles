@@ -124,7 +124,8 @@ t3run() { # <bg stub> [term]  -> runs the verb; term "" = unset QS_CMDLINE_TERM
     QS_CMDLINE_TERM="$2" QS_CMDLINE_LAUNCH="$T3/launch" QS_CMDLINE_BACKGROUND_CMD="$T3/$1" \
       sh "$CMD" terminal 2>"$T3/err"
   else
-    env -u QS_CMDLINE_TERM PATH="$T3/fakebin:$PATH" QS_CMDLINE_LAUNCH="$T3/launch" \
+    env -u QS_CMDLINE_TERM WAYLAND_DISPLAY="${T3_WL-wayland-t}" XDG_SESSION_TYPE="${T3_ST-wayland}" \
+      PATH="$T3/fakebin:$PATH" QS_CMDLINE_LAUNCH="$T3/launch" \
       QS_CMDLINE_BACKGROUND_CMD="$T3/$1" sh "$CMD" terminal 2>"$T3/err"
   fi
 }
@@ -147,6 +148,15 @@ else fail terminal-idle-main-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
 t3run bg-idle ""; _rc=$?
 if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "foot --session cmdline:0" ]; then ok terminal-default-foot
 else fail terminal-default-foot "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+# terminal-x11-st: foot is Wayland-only; from X11 on WSL it would open on the
+# Windows desktop (WSLg's wayland-0). No WAYLAND_DISPLAY, or a leaked one in
+# an x11 session: st, though foot is on PATH
+printf '#!/bin/sh\nexit 0\n' > "$T3/fakebin/st"; chmod +x "$T3/fakebin/st"
+T3_WL= T3_ST=x11; t3run bg-idle ""; _a="$(cat "$T3/launch.log")"
+T3_WL=wayland-0; t3run bg-idle ""; _b="$(cat "$T3/launch.log")"
+unset T3_WL T3_ST
+if [ "$_a|$_b" = "st --session cmdline:0|st --session cmdline:0" ]; then ok terminal-x11-st
+else fail terminal-x11-st "unset=[$_a] leaked=[$_b]"; fi
 t3run bg-job qs-no-such-terminal-$$; _rc=$?
 if [ $_rc -ne 0 ] && grep -q 'no terminal' "$T3/err" && [ ! -s "$T3/launch.log" ]; then ok terminal-missing-binary
 else fail terminal-missing-binary "rc=$_rc err=[$(cat "$T3/err")] log=[$(cat "$T3/launch.log")]"; fi
@@ -406,7 +416,7 @@ import QtQuick
 import "./Common"
 
 ShellRoot {
-  Cmdline { id: dlg }
+  Cmdline { id: dlg; maxCols: 1000 }   // uncapped: the layout tests use the full width
   IpcHandler {
     target: "cmdlinetest"
     function out(): string { return dlg.outputHtml }
@@ -432,6 +442,7 @@ ShellRoot {
     function tabbtn(): string { return [dlg.tabBtnX, dlg.tabBtnY, dlg.tabBtnW, dlg.tabBtnH, dlg.tabBtnVisible ? 1 : 0].join(" ") }
     function inputright(): string { return String(dlg.inputRight) }
     function panelright(): string { return String(dlg.panelRight) }
+    function maxcols(n: int): string { dlg.maxCols = n; return String(DialogTheme.textLeftMargin) }
     function charw(): string { return String(dlg.charW) }
     function statusbox(): string { return [dlg.statusTop, dlg.statusH].join(" ") }
     function wrapsplits(): string { return dlg.outWordSplits() }
@@ -457,6 +468,14 @@ if [ -z "$DPY" ]; then
     sleep 0.25; _i=$((_i+1))
   done
   [ -n "$_n" ] && DPY=":$_n"
+  # WSLg mounts /tmp/.X11-unix read-only: no socket file can be made there, so
+  # retry on the abstract socket only, at a number no session uses
+  _n=90
+  while [ -z "$DPY" ] && [ $_n -lt 100 ]; do
+    "$XVFB" ":$_n" -nolisten unix -screen 0 1080x2400x24 >"$DT/xvfb.log" 2>&1 &
+    XVFB_PID=$!; sleep 1
+    if kill -0 "$XVFB_PID" 2>/dev/null; then DPY=":$_n"; else _n=$((_n+1)); fi
+  done
 fi
 if [ -z "$DPY" ]; then fail dialog-xvfb "no display"; else
 env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY DISPLAY="$DPY" QT_QPA_PLATFORM=xcb \
@@ -612,6 +631,15 @@ else fail panel-margins-equal "left=[$_il] right=[$_rm]"; fi
 _cw="$(qipc call cmdlinetest charw)"; _m2=$(awk -v c="$_cw" 'BEGIN{v=2*c; i=int(v); if (v>i) i++; print i}')
 if [ -n "$_cw" ] && [ "$_il" = "$_m2" ] && [ "$_rm" = "$_m2" ]; then ok panel-margins-two-chars
 else fail panel-margins-two-chars "left=[$_il] right=[$_rm] want=[$_m2] charW=[$_cw]"; fi
+# panel-width-cap (user 2026-12-15): at most maxCols characters plus the text
+# padding, still centred (1 px for an odd remainder)
+_tm="$(qipc call cmdlinetest maxcols 60)"; sleep 0.2
+_il="$(qipc call cmdlinetest inputleft)"; _pr="$(qipc call cmdlinetest panelright)"
+_want=$(awk -v c="$_cw" -v m="$_tm" 'BEGIN{v=60*c; i=int(v); if (v>i) i++; print i+2*m}')
+[ "$SELFTEST" = 1 ] && _want=0
+if [ -n "$_il" ] && [ $(( _pr - _il )) = "$_want" ] && [ "$(absd "$_il" $(( 1080 - _pr )))" -le 1 ]; then ok panel-width-cap
+else fail panel-width-cap "left=[$_il] right=[$_pr] want width=[$_want]"; fi
+qipc call cmdlinetest maxcols 1000 >/dev/null; sleep 0.2
 
 # ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
 # output-hidden-on-open: fresh show() = no panel above the input row

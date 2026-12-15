@@ -218,14 +218,19 @@ cmd_toggle() {
 # the window INDEX: the finish hook (init.nu) renames job-N to job-N-done,
 # which would break a name target before the terminal attaches.
 # Launch is argv-only: wm-launch-terminal <term> --session <target>.
-# QS_CMDLINE_TERM        terminal binary (default: foot if on PATH, else st)
+# QS_CMDLINE_TERM        terminal binary (default: foot in a Wayland session
+#                        when on PATH, else st). foot is Wayland-only: from an
+#                        X11 session on WSL it finds WSLg's wayland-0 and opens
+#                        on the Windows desktop instead of this display.
 # QS_CMDLINE_LAUNCH      launcher (default ~/.local/bin/wm-launch-terminal)
 # QS_CMDLINE_BACKGROUND_CMD  command printing the job window name (tests stub
 #                        it; default: this script's `background` verb)
 cmd_terminal() {
   _term="${QS_CMDLINE_TERM:-}"
   if [ -z "$_term" ]; then
-    if command -v foot >/dev/null 2>&1; then _term=foot; else _term=st; fi
+    _term=st
+    if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != x11 ] \
+       && command -v foot >/dev/null 2>&1; then _term=foot; fi
   fi
   command -v "$_term" >/dev/null 2>&1 || die "no terminal ($_term not found)"
   _launch="${QS_CMDLINE_LAUNCH:-$HOME/.local/bin/wm-launch-terminal}"

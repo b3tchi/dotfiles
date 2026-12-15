@@ -50,6 +50,7 @@ import "Common/OutBlock.js" as OutBlock
 Scope {
     id: root
 
+    property int maxCols: 60     // widest output line, in characters
     readonly property string cmdSh:
         Quickshell.env("QS_CMDLINE_SH") ?? (Quickshell.env("HOME") + "/.dotfiles/quickshell/qs-cmdline.sh")
     readonly property string runDir: Quickshell.env("XDG_RUNTIME_DIR") ?? ""
@@ -550,6 +551,44 @@ Scope {
         cursor: combo.masked ? 0 : combo.cursorPosition
     }
 
+    // ── X11 shape: only the panel is part of the window ──
+    // Bare X11 without a compositor (WSL / xrdp run none on purpose,
+    // i3/config.d/wsl.conf) draws the transparent full-screen window below as
+    // solid black. qs-shape.py cuts its X bounding shape to panelRect, so the
+    // desktop shows through around the panel; it leaves the window alone while
+    // a compositor runs. Wayland (phone, tablet) composites: no helper there.
+    // A click outside the panel then goes to the window behind it, never to
+    // this one: the helper watches for it and prints `outside`.
+    readonly property string shapePy:
+        Quickshell.env("QS_SHAPE_PY") ?? (Quickshell.env("HOME") + "/.dotfiles/quickshell/qs-shape.py")
+    readonly property string _shapeRect: Math.round(panelRect.x) + " " + Math.round(panelRect.y) + " "
+        + Math.ceil(panelRect.width) + " " + Math.max(1, Math.ceil(panelRect.height))
+    on_ShapeRectChanged: _pushShape()
+    function _tapOutside() { if (combo.masked) root._answer(""); else root.hide() }
+    function _pushShape() {
+        if (shaper.running) shaper.write(root._shapeRect + "\n")
+    }
+    // Started from onCompleted, not a `running:` binding: a binding may start
+    // the process before stdinEnabled is set, and a closed stdin is EOF - the
+    // helper exits at once.
+    Process {
+        id: shaper
+        command: ["python3", root.shapePy, "qs-cmdline"]
+        stdinEnabled: true
+        onStarted: root._pushShape()
+        stdout: SplitParser {
+            onRead: data => { if (data === "outside" && win.visible) root._tapOutside() }
+        }
+        onExited: (code, st) => console.warn("qs-cmdline: qs-shape.py exited " + code)
+    }
+    // also on every show: a helper that died comes back with the next open
+    function _startShaper() { if (Qt.platform.pluginName === "xcb" && !shaper.running) shaper.running = true }
+    Component.onCompleted: _startShaper()
+    Connections {                               // a new map may be a new X window
+        target: win
+        function onVisibleChanged() { if (win.visible) { root._startShaper(); root._pushShape() } }
+    }
+
     // ── window ──
     // The window spans the whole screen (transparent); the visible panel is
     // drawn inside it. The input row sits on the grid row nearest the screen centre
@@ -594,13 +633,17 @@ Scope {
         // Wide panel, centred: 2 characters of the dialog font on each side
         // (user 2026-12-12; replaces "input at the other dialogs' x" and the
         // 960 px cap). Size first (whole grid cells), then centre it.
+        // Capped at root.maxCols characters of output text plus its side padding
+        // (user 2026-12-15); a narrower screen still gets the full width.
+        readonly property int maxPanelW: Math.ceil(root.maxCols * outFm.averageCharacterWidth)
+            + 2 * DialogTheme.textLeftMargin
         readonly property int sideMargin: Math.ceil(2 * outFm.averageCharacterWidth)
-        readonly property int panelW: DialogTheme.wholeCellsW(win.width - 2 * win.sideMargin)
+        readonly property int panelW: DialogTheme.wholeCellsW(Math.min(win.maxPanelW, win.width - 2 * win.sideMargin))
         readonly property int panelX: DialogTheme.panelX(win.width, win.panelW)
 
         MouseArea {                             // outside the panel = Esc
             anchors.fill: parent
-            onClicked: { if (combo.masked) root._answer(""); else root.hide() }
+            onClicked: root._tapOutside()
         }
 
         // the visible panel: output + input + dropdown (+ status line)
