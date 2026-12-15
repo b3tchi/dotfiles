@@ -73,11 +73,6 @@ Scope {
     readonly property string statusText:
         root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
     property string _exitText: ""      // "exit N" of the last finished command, N != 0
-    // run time of the shown finished command ("1sec 207ms"), from its end
-    // stamp; "" while it runs and for raw output. Shown dark gray, aligned
-    // right, on a line under the output (as the shell's end stamp,
-    // nushell/scripts/cmd-anchor.nu)
-    property string durationText: ""
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
@@ -92,10 +87,52 @@ Scope {
 
     // ── history (oldest first; walk index counts back from the newest) ──
     property var history: []
+
+    // ── Ctrl+R: fuzzy search over the history (as the mod+d launcher) ──
+    // Each distinct command, ranked like the launcher (Overlay.qml): with a
+    // query, Fuzzy.fzf score + a capped frecency boost (<= 24, about 1.5
+    // matched chars, so a clearly better match still wins), then the newer;
+    // with none, the most frecent first, then the newer. Frecency: each use
+    // counts 4 (among the newest 20 commands), 2 (100), 1 (300), else 0.5:
+    // the history has no times, so recency is its place from the newest.
+    property bool histSearch: true       // the dropdown's default (Ctrl+R: completions)
+    // the found history command into the input, to edit, and the dropdown
+    // to the completions (Tab, a tap)
+    function _pickHistory(row) {
+        root.histSearch = false
+        combo.setText(row.display)
+    }
+    readonly property var histFrecency: {
+        var h = root.history, n = h.length, fr = Object.create(null), order = []
+        for (var i = n - 1; i >= 0; i--) {
+            var k = n - 1 - i, line = h[i].trim()   // (older entries kept a trailing space)
+            if (line === "") continue
+            if (!(line in fr)) { fr[line] = 0; order.push(line) }   // order: newest first
+            fr[line] += k < 20 ? 4 : k < 100 ? 2 : k < 300 ? 1 : 0.5
+        }
+        return { fr: fr, order: order }
+    }
+    readonly property var histFiltered: {
+        if (!root.histSearch) return []
+        var q = combo.search, fr = root.histFrecency.fr, order = root.histFrecency.order, out = []
+        for (var i = 0; i < order.length; i++) {
+            var name = order[i], m = Fuzzy.fzf(name, q)
+            if (!m.matched) continue
+            out.push({ display: name, description: "", indices: m.indices, f: fr[name], rank: i,
+                       score: q ? m.score + Math.min(Math.round(fr[name] * 3), 24) : 0 })
+        }
+        out.sort(function (a, b) {
+            if (q && b.score !== a.score) return b.score - a.score
+            if (!q && b.f !== a.f) return b.f - a.f
+            return a.rank - b.rank
+        })
+        return out
+    }
     property int _histPos: -1        // -1 = not walking
     property string _draft: ""
 
     function _pushHistory(line) {
+        line = line.trim()   // "x" and "x " (a completion's trailing space) are one command
         if (line === "") return
         var h = root.history
         if (h.length > 0 && h[h.length - 1] === line) return
@@ -223,13 +260,11 @@ Scope {
             root._blockId = r.id
             root.blockRunning = r.running
             root._exitText = (!r.running && r.exit !== null && r.exit !== 0 && r.id !== root._exitAckId) ? "exit " + r.exit : ""
-            root.durationText = (!r.running && r.ms !== null) ? OutBlock.fmtDuration(r.ms) : ""
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         } else {
             root._blockId = ""
             root.blockRunning = false
             root._exitText = ""
-            root.durationText = ""
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         }
     }
@@ -295,6 +330,7 @@ Scope {
         root.status = ""
         root._termErr = ""
         root._histPos = -1
+        root.histSearch = true
         win.visible = true
         combo.forceFocus()
         root._writeOwner()
@@ -379,12 +415,12 @@ Scope {
                 root._lastRaw = ""
                 root._outputHtml = ""
                 root._exitText = ""
-                root.durationText = ""
             }
         }
         sendComp.createObject(root, { line: text })
         root._histPos = -1
         combo.setText("")
+        root.histSearch = true      // the next line starts from the history again
     }
 
     // ── askpass (sp049 task 9, [[ft022]]) ──
@@ -460,6 +496,28 @@ Scope {
             if (combo.masked) root._answer("")      // cancel the prompt only
             else intProc.running = true
             return true
+        }
+        // The dropdown shows the history by default (fuzzy, the input is the
+        // query); Ctrl+R switches to the completions (carapace) and back.
+        // In the history the keys act on the found command, not the query:
+        // Enter runs it, Tab puts it in the input and switches to the
+        // completions (to edit it); Up/Down move in the list. No hints
+        // before the first character: on an empty input (and while walking
+        // with Up/Down) the keys walk the history line by line, as before.
+        // While a command runs, Enter sends the input as typed: it is a
+        // reply to the program (nu `input`, rm -i), not a search.
+        if (ctrl && event.key === Qt.Key_R) {
+            if (!combo.masked) { root.histSearch = !root.histSearch; combo.setIndex(0) }
+            return true
+        }
+        if (root.histSearch && !combo.masked && combo.search !== "" && root._histPos === -1) {
+            var r = combo.filtered[combo.index]
+            if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) return false
+            if (event.key === Qt.Key_Tab) { if (r) root._pickHistory(r.row); return true }
+            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && r && !root.blockRunning) {
+                root.submitLine(r.row.display); return true
+            }
+            return false
         }
         // masked: no history, no completion keys; Combo types the secret.
         if (combo.masked && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) return true
@@ -558,11 +616,11 @@ Scope {
             // half the space above the input (user 2026-12-12: long output
             // must not reach the top edge); longer output scrolls inside.
             visible: root.outputShown
-            height: root.outputShown ? Math.min(outText.height + durText.height, win.outputMaxH) : 0
+            height: root.outputShown ? Math.min(outText.height, win.outputMaxH) : 0
             y: win.inputY - height
             clip: true
             contentWidth: width
-            contentHeight: outText.height + durText.height
+            contentHeight: outText.height
             boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
             onHeightChanged: contentY = Math.max(0, contentHeight - height)
@@ -598,23 +656,6 @@ Scope {
                 font.pixelSize: DialogTheme.fontSize
                 renderType: Text.NativeRendering
             }
-            // run time line under the output: one output line high, so the
-            // line snap above stays on line boundaries
-            Text {
-                id: durText
-                x: outText.x
-                y: outText.height
-                width: outText.width
-                height: root.durationText === "" ? 0 : root.outLineH
-                visible: root.durationText !== ""
-                text: root.durationText
-                textFormat: Text.PlainText
-                horizontalAlignment: Text.AlignRight
-                verticalAlignment: Text.AlignVCenter
-                color: DialogTheme.ansi[8]      // dark gray (SGR 90)
-                font: outText.font
-                renderType: Text.NativeRendering
-            }
         }
         FontMetrics { id: outFm; font: outText.font }
 
@@ -632,9 +673,12 @@ Scope {
             maxVisibleRows: root.maxRowsFor(win.height)
             submitMode: true
             filterMode: "external"
-            // empty input offers nothing (else: every executable on PATH)
-            model: (combo.masked || combo.search === "") ? [] : carapace.rows
-            placeholder: "command"
+            // empty input offers nothing (no hints before the first character;
+            // completions: else every executable on PATH); the history by
+            // default (fuzzy, histFiltered), Ctrl+R: the completions; none
+            // while walking the history with Up/Down
+            model: (combo.masked || combo.search === "") ? [] : root.histSearch ? (root._histPos === -1 ? root.histFiltered : []) : carapace.rows
+            placeholder: root.histSearch ? "history" : "command"
             keyFilter: root._key
 
             delegate: Component {
@@ -652,8 +696,11 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: DialogTheme.textLeftMargin
-                        text: row.display
-                        textFormat: Text.PlainText      // a value like <b>x</b> shows literally
+                        // history search: the matched letters highlighted
+                        // (Fuzzy.highlight escapes the text); else plain, so
+                        // a value like <b>x</b> shows literally
+                        text: row.indices !== undefined ? Fuzzy.highlight(row.display, row.indices) : row.display
+                        textFormat: row.indices !== undefined ? Text.RichText : Text.PlainText
                         color: DialogTheme.fg
                         font.family: DialogTheme.font
                         font.pixelSize: DialogTheme.fontSize
@@ -683,7 +730,7 @@ Scope {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: { combo.setIndex(index); root._complete(row) }
+                        onClicked: { combo.setIndex(index); if (root.histSearch) root._pickHistory(row); else root._complete(row) }
                     }
                 }
             }
@@ -823,6 +870,7 @@ Scope {
         }
         return lines + " " + splits
     }
+    function rowCount() { return combo.filtered.length }   // rows listed now (tests)
     function rowText(i) { var r = root._rowInfo[i]; return r ? r.text : "" }
     function rowFormat(i) { var r = root._rowInfo[i]; return r ? r.fmt : "" }
 

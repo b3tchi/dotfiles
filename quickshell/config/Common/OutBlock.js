@@ -53,13 +53,3 @@ function extract(text) {
     return { mode: "block", id: id, body: body.replace(TAIL, ""), running: e < 0, exit: exit, ms: ms }
 }
 
-function fmtDuration(ms) {
-    var units = [["day", 86400000], ["hr", 3600000], ["min", 60000], ["sec", 1000], ["ms", 1]]
-    var out = []
-    for (var i = 0; i < units.length; i++) {
-        var n = Math.floor(ms / units[i][1])
-        ms -= n * units[i][1]
-        if (n > 0) out.push(n + units[i][0])
-    }
-    return out.length ? out.join(" ") : "0ms"
-}

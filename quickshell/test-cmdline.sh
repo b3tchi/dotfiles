@@ -416,7 +416,8 @@ ShellRoot {
     function activate(on: bool): string { dlg._focusChanged(on); return dlg.focusState }
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
-    function duration(): string { return dlg.durationText }
+    function histmode(): string { return dlg.histSearch ? "1" : "0" }
+    function rows(): string { return String(dlg.rowCount()) }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
     function geom(): string { return [dlg.inputRowY, dlg.inputRowH, dlg.resultsBottom, dlg.dropdownTop, dlg.screenH].join(" ") }
     function outvis(): string { return dlg.outputVisible ? "1" : "0" }
@@ -499,17 +500,46 @@ EXP_RUN="dlg-42"; [ "$SELFTEST" = 1 ] && EXP_RUN="dlg-43"
 if wait_out "$EXP_RUN" 2 && wait_inp ""; then ok enter-runs
 else fail enter-runs "output lacks $EXP_RUN or input not cleared"; fi
 
-# history-up: Up/Down walk history on an empty / unmatched line, Down restores draft
+# history-up: Up/Down walk history on an empty line, Down restores the draft
 typ 'zzqq'; key Return; sleep 0.3
+typ 'zzqq '; key Return; sleep 0.3   # ("zzqq " is "zzqq": stored once)
 key Up;   a=$(wait_inp 'zzqq' 2 && echo y)
 key Up;   b=$(wait_inp 'echo dlg-$((40+2))' 2 && echo y)
 key Down; c=$(wait_inp 'zzqq' 2 && echo y)
 key Down; d=$(wait_inp '' 2 && echo y)
 if [ "$a$b$c$d" = yyyy ]; then ok history-up; else fail history-up "steps=$a$b$c$d"; fi
 
+# history-no-hints-empty: no dropdown before the first character
+EXP_NH=0; [ "$SELFTEST" = 1 ] && EXP_NH=1
+if [ "$(qipc call cmdlinetest rows)" = "$EXP_NH" ]; then ok history-no-hints-empty
+else fail history-no-hints-empty "rows=[$(qipc call cmdlinetest rows)]"; fi
+
+# history-default: typing shows the history (each command once, most used
+# and newest first), fuzzy, the matched letters highlighted (rich text)
+typ 'zq'; sleep 0.3
+_h="$(qipc call cmdlinetest row 0)"; _h1="$(qipc call cmdlinetest row 1)"
+case "$_h" in *"<b>z</b>"*"<b>q</b>"*) _hok=1 ;; *) _hok= ;; esac
+if [ -n "$_hok" ] && [ "$(qipc call cmdlinetest rows)" -ge 1 ] && [ "$(qipc call cmdlinetest rowfmt 0)" = other ]; then ok history-default
+else fail history-default "row0=[$_h] rows=[$(qipc call cmdlinetest rows)] fmt=[$(qipc call cmdlinetest rowfmt 0)]"; fi
+for _k in 1 2; do dx key BackSpace; done; sleep 0.3
+
+# history-tab-picks: Tab puts the found command in the input, completions on
+typ 'dlg42'; sleep 0.3
+key Tab
+if wait_inp 'echo dlg-$((40+2))' 2 && [ "$(qipc call cmdlinetest histmode)" = 0 ]; then ok history-tab-picks
+else fail history-tab-picks "input=[$(qipc call cmdlinetest inp)] histmode=$(qipc call cmdlinetest histmode)"; fi
+for _k in $(seq 1 24); do dx key BackSpace; done; sleep 0.3
+key ctrl+r   # back to the history
+
+# history-enter-runs-found: Enter runs the found command, not the query
+typ 'dlg42'; key Return
+if wait_out 'dlg-42' 3 && wait_inp '' && [ "$(qipc call cmdlinetest histmode)" = 1 ]; then ok history-enter-runs-found
+else fail history-enter-runs-found "out=[$(qipc call cmdlinetest out)] input=[$(qipc call cmdlinetest inp)]"; fi
+
 # tab-completes: stub carapace -> `nmcli c` becomes `nmcli connection `
 # (dotfiles-rxt5: no fixed sleeps - under host load keystrokes and the
 # debounced carapace reply arrive late, so wait for the real state)
+key ctrl+r   # the completions (the dropdown shows the history by default)
 _tc=0
 while [ $_tc -lt 3 ]; do
   typ 'nmcli c'
@@ -594,6 +624,7 @@ if [ "$(qipc call cmdlinetest outvis)" = "$EXP_OV" ]; then ok empty-enter-keeps-
 else fail empty-enter-keeps-hidden "outvis=$(qipc call cmdlinetest outvis)"; fi
 
 # dropdown below the input; input stays centered with rows showing
+key ctrl+r   # the completions
 typ 'nmcli c'; sleep 1.0
 IY=$(gf 1); IH=$(gf 2); DT_=$(gf 4); SH_=$(gf 5)
 if [ -n "$IY" ] && [ "$(absd "$DT_" $(( IY + IH )))" -le 1 ] \
@@ -857,18 +888,11 @@ if command -v nu >/dev/null 2>&1; then
   case "$_o" in *"❯"*|*"&gt; "*|*print*|*[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*|*QSB*|*QSE*|*"$MK"*) _bad=1 ;; esac
   if [ -n "$_o" ] && [ -z "$_bad" ]; then ok no-prompt-lines; else fail no-prompt-lines "out=[$_o]"; fi
 
-  # duration-shown: a finished command shows its run time ("<n>ms" or
-  # "<n>sec ...") under the output; running ones show none
-  typ 'sleep 1100ms; print dur-ccc'; key Return
-  _d=; _t=0; while [ $_t -lt 40 ]; do _d="$(qipc call cmdlinetest duration)"; [ -n "$_d" ] && break; sleep 0.1; _t=$((_t+1)); done
-  case "$_d" in "1sec "*ms) ok duration-shown ;; *) fail duration-shown "duration=[$_d] out=[$(qipc call cmdlinetest out)]" ;; esac
-
   # streaming-live: partial output visible while the command runs
   typ 'for i in 1..4 { print $"tick-($i)"; sleep 1sec }'; key Return
   _live=; wait_out tick-1 3 && { _o="$(qipc call cmdlinetest out)"; case "$_o" in *tick-4*) ;; *) [ "$(qipc call cmdlinetest running)" = 1 ] && _live=1 ;; esac; }
-  _dl="$(qipc call cmdlinetest duration)"
-  if [ -n "$_live" ] && [ -z "$_dl" ] && wait_out tick-4 6; then ok streaming-live
-  else fail streaming-live "live=$_live duration-while-running=[$_dl] out=[$(qipc call cmdlinetest out)]"; fi
+  if [ -n "$_live" ] && wait_out tick-4 6; then ok streaming-live
+  else fail streaming-live "live=$_live out=[$(qipc call cmdlinetest out)]"; fi
   sleep 0.5
 
   # empty-output-exit-code: `false` -> status "exit 1", area empty
