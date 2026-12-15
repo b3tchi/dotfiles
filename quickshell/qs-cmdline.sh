@@ -8,7 +8,7 @@
 #        qs-cmdline.sh capture     print the pane (with SGR) + 500 lines of history
 #                                  (the dialog cuts out the last command's block
 #                                  by the init.nu marker lines: Common/OutBlock.js)
-#        qs-cmdline.sh background  move a RUNNING command (unfinished QSB block in
+#        qs-cmdline.sh background  move a RUNNING command (unfinished block in
 #                                  cmdline:0.0) to a new window job-N; a fresh shell
 #                                  becomes cmdline:0.0. Prints job-N; idle = no-op.
 #        qs-cmdline.sh toggle      open/close the dialog in the live quickshell
@@ -48,11 +48,18 @@ tm() { tmux ${QS_CMDLINE_TMUX:-} "$@"; }
 need_tmux() { command -v tmux >/dev/null 2>&1 || die "tmux not found in PATH"; }
 
 # ---------------------------------------------------------------- session ---
-# Idempotent. Detached, fixed size so wrapping is stable whatever client
-# attaches. window-size manual keeps the size when `tmux attach` comes and goes.
+# Idempotent. Detached, fixed size so wrapping is stable for the dialog's
+# capture. A terminal attached (`terminal`, `tmux attach`) gets the window
+# at its own size instead (window-size latest), not a 160x48 crop of it;
+# detached, the window is back at 160x48 (manual). The hooks are (re)set
+# on every call, so a session made before them gets them too.
+fit_hooks() {
+  tm set-hook -t "$SESSION" client-attached "set-option -w window-size latest" >/dev/null 2>&1
+  tm set-hook -t "$SESSION" client-detached "set-option -w window-size manual ; resize-window -x 160 -y 48" >/dev/null 2>&1
+}
 cmd_session() {
   need_tmux
-  tm has-session -t "=$SESSION" 2>/dev/null && return 0
+  if tm has-session -t "=$SESSION" 2>/dev/null; then fit_hooks; return 0; fi
   if ! tm new-session -d -s "$SESSION" -x 160 -y 48 "$SHELL_CMD" 2>/dev/null; then
     # Lost a race with a concurrent creator? Then it exists and we are done.
     tm has-session -t "=$SESSION" 2>/dev/null && return 0
@@ -61,6 +68,7 @@ cmd_session() {
   tm set-option -t "$SESSION" history-limit 10000 >/dev/null 2>&1
   tm set-option -t "$SESSION" @qs_shell "$SHELL_CMD" >/dev/null 2>&1  # for background
   tm set-option -w -t "$SESSION" window-size manual >/dev/null 2>&1
+  fit_hooks
   return 0
 }
 
@@ -93,16 +101,14 @@ cmd_capture() {
 # swapped OUT of cmdline:0.0, so the dialog target never changes and the job is
 # never signalled. Only after the swap does the job window exist with the
 # command in it; the dialog keeps talking to cmdline:0.0 (the fresh shell).
-# Unfinished block = the last QSB id has no QSE with the same id after it
-# (same rule as Common/OutBlock.js). MARK is passed in as bytes: gawk's
-# sprintf("%c") in a UTF-8 locale would build the wrong string.
-MARK="$(printf '\357\243\277')"   # U+F8FF, init.nu's marker prefix
+# Unfinished block = the last start stamp ("<HH:MM:SS> <id>" ending a line,
+# nushell/scripts/cmd-anchor.nu) has no line ending in an end stamp with the
+# same id after it (same rule as Common/OutBlock.js).
 block_running() {
-  tm capture-pane -p -J -S -500 -t "$TARGET" 2>/dev/null | awk -v m="$MARK" '
-    BEGIN { b = m "QSB "; id = ""; run = 0 }
-    { i = index($0, b)
-      if (i > 0) { id = substr($0, i + length(b)); sub(/[ \t].*$/, "", id); run = (id != ""); next }
-      if (run && index($0, m "QSE " id " ") > 0) run = 0 }
+  tm capture-pane -p -J -S -500 -t "$TARGET" 2>/dev/null | awk '
+    BEGIN { id = ""; run = 0 }
+    NF >= 2 && $(NF-1) ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && length($NF) == 13 && $NF ~ /^[0-9a-z]+$/ { id = $NF; run = 1; next }
+    run && NF >= 2 && $NF == id { run = 0 }
     END { exit run ? 0 : 1 }'
 }
 

@@ -73,10 +73,10 @@ Scope {
     readonly property string statusText:
         root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
     property string _exitText: ""      // "exit N" of the last finished command, N != 0
-    // run time of the shown finished command ("1sec 207ms"), from its QSE
-    // marker; "" while it runs, for raw output and old sessions. Shown dark
-    // gray, aligned right, on a line under the output (as the normal
-    // shell's end anchor, nushell/config.nu)
+    // run time of the shown finished command ("1sec 207ms"), from its end
+    // stamp; "" while it runs and for raw output. Shown dark gray, aligned
+    // right, on a line under the output (as the shell's end stamp,
+    // nushell/scripts/cmd-anchor.nu)
     property string durationText: ""
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks

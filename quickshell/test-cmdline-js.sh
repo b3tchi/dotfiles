@@ -150,35 +150,30 @@ ShellRoot {
 
   // ---------- BEGIN OutBlock.js (dotfiles-nb9s.11) ----------
   function emit_outblock() {
-    var M = "\uf8ff", E = "\u001b"
-    function b(id) { return M + "QSB " + id + "\n" }
-    function e(code) { return M + "QSE " + code + "\n" }
-    emit("ob-no-markers",     j(OutBlock.extract("a\nb")))
+    // the command stamps (nushell/scripts/cmd-anchor.nu): start at the right
+    // of the typed line, end at the right of the next prompt's first row
+    var E = "\u001b", A = "1l9udeuadgqym", B = "1l9udn4knyngc", C = "1l9udn9fbv1vg"
+    function st(id, cmd) { return "❯ : " + (cmd || "x") + "      " + E + "[90m12:00:00 " + id + E + "[0m\n" }
+    function en(id, dur, code) { return "\nmain  main     " + E + "[90m" + (code ? "exit " + code + " " : "") + (dur || "8ms") + " " + id + E + "[0m\n❯ : " }
+    emit("ob-no-stamps",      j(OutBlock.extract("a\nb")))
     emit("ob-empty-raw",      j(OutBlock.extract("")))
-    emit("ob-finished",       j(OutBlock.extract("> echo hi\n" + b(111) + "hi\n" + e(0) + "> ")))
-    emit("ob-running",        j(OutBlock.extract("> seq\n" + b(112) + "1\n2\n")))
-    emit("ob-last-block-wins", j(OutBlock.extract("> a\n" + b(1) + "one\n" + e(0) + "> b\n" + b(2) + "two\n" + e(0) + "> ")))
-    emit("ob-running-after-old", j(OutBlock.extract(b(1) + "old\n" + e(0) + "> x\n" + b(2) + "live\n")))
-    emit("ob-exit-nonzero",   j(OutBlock.extract(b(3) + "boom\n" + e(127) + "> ")))
-    emit("ob-empty-body",     j(OutBlock.extract(b(4) + e(1) + "> ")))
-    emit("ob-marker-partial", j(OutBlock.extract("> x\n" + M + "QSB 7")))
-    emit("ob-no-newline-output", j(OutBlock.extract(b(8) + "abc" + M + "QSE 0\n> ")))
-    emit("ob-sgr-prefix",     j(OutBlock.extract(E + "[0m" + b(9) + E + "[31mred" + E + "[0m\n" + E + "[0m" + e(0))))
-    emit("ob-trim-trailing",  j(OutBlock.extract(b(10) + "x  \n\n\n" + e(0))))
-    emit("ob-keeps-leading-blank", j(OutBlock.extract(b(11) + "\nx\n" + e(0))))
-    emit("ob-qse-partial",    j(OutBlock.extract(b(12) + "x\n" + M + "QSE")))
-    function ei(id, code) { return M + "QSE " + id + " " + code + "\n" }
-    emit("ob-id-pairs",       j(OutBlock.extract(b(20) + "hi\n" + ei(20, 3) + "> ")))
-    emit("ob-spoof-no-id",    j(OutBlock.extract(ei(0, 0) + "> x\n" + b(21) + "spoof\n" + M + "QSE 0\nhidden\n" + ei(21, 0) + "> ")))
-    emit("ob-spoof-wrong-id", j(OutBlock.extract(ei(0, 0) + b(22) + "a\n" + M + "QSE 5 0\nb\n" + ei(22, 0) + "> ")))
-    emit("ob-legacy-no-id",   j(OutBlock.extract(b(23) + "old\n" + e(2) + "> ")))
-    emit("ob-running-after-spoof", j(OutBlock.extract(ei(0, 0) + b(24) + "a\n" + M + "QSE 0\nstill\n")))
-    emit("ob-running-wrong-id-only", j(OutBlock.extract(ei(0, 0) + b(25) + "a\n" + ei(9, 0) + "b\n")))
-    emit("ob-id-partial-exit", j(OutBlock.extract(ei(0, 0) + b(26) + "a\n" + M + "QSE 26 ")))
-    emit("ob-duration", j(OutBlock.extract(ei("0", 0) + b("k1") + "a\n" + M + "QSE k1 2 1207\n> ")))
-    emit("ob-duration-old", j(OutBlock.extract(b("k2") + "a\n" + M + "QSE k2 0\n> ")))
+    emit("ob-finished",       j(OutBlock.extract("main\n" + st(A, "echo hi") + "hi\n" + en(A))))
+    emit("ob-running",        j(OutBlock.extract(st(A, "seq") + "1\n2\n")))
+    emit("ob-last-block-wins", j(OutBlock.extract(st(A) + "one\n" + en(A) + "a\n" + st(B) + "two\n" + en(B))))
+    emit("ob-running-after-old", j(OutBlock.extract(st(A) + "old\n" + en(A) + "b\n" + st(B) + "live\n")))
+    emit("ob-exit-nonzero",   j(OutBlock.extract(st(C) + "boom\n" + en(C, "20ms", 127))))
+    emit("ob-empty-body",     j(OutBlock.extract(st(C, "^false") + en(C, "12ms", 1))))
+    emit("ob-sgr-body",       j(OutBlock.extract(st(A) + E + "[31mred" + E + "[0m\n" + en(A))))
+    emit("ob-trim-trailing",  j(OutBlock.extract(st(A) + "x  \n\n\n" + en(A))))
+    emit("ob-keeps-leading-blank", j(OutBlock.extract(st(A) + "\nx\n" + en(A))))
+    // a long command: the start stamp on a line of its own after it
+    emit("ob-own-line-start", j(OutBlock.extract("❯ : verylongcommand\n" + "        " + E + "[90m12:00:00 " + A + E + "[0m\nout\n" + en(A))))
+    // an end stamp with another id is output, not the end
+    emit("ob-wrong-id-end",   j(OutBlock.extract(st(A) + "a\nmain   8ms " + B + "\nb\n" + en(A))))
+    emit("ob-duration",       j(OutBlock.extract(st(A) + "a\n" + en(A, "1min 15sec 3ms", 2))))
+    // a shell without the user's prompt: the end stamp alone on its line
+    emit("ob-bare-prompt",    j(OutBlock.extract(st(A) + "hi\n        " + E + "[90m8ms " + A + E + "[0m\n❯ : ")))
     emit("fmt-duration", JSON.stringify([0, 12, 1207, 75000, 7505000].map(OutBlock.fmtDuration)))
-    emit("ob-base36-id", j(OutBlock.extract(ei("1l9rwfzevp2fa", 0) + b("1l9rwfzevp2fc") + "a\n" + ei("1l9rwfzevp2fa", 0) + "b\n" + ei("1l9rwfzevp2fc", 3) + "> ")))
   }
   // ---------- END OutBlock.js ----------
 
@@ -323,34 +318,26 @@ check_shellline() {
 
 # ---------- BEGIN OutBlock.js (dotfiles-nb9s.11) ----------
 check_outblock() {
-  scenario "OutBlock.extract — last command's output only"
-  assert_case "ob-no-markers"   '{"mode":"raw","id":"","body":"a\nb","running":false,"exit":null,"ms":null}'
+  scenario "OutBlock.extract — last command's output only (by the command stamps)"
+  local A=1l9udeuadgqym B=1l9udn4knyngc C=1l9udn9fbv1vg
+  assert_case "ob-no-stamps"    '{"mode":"raw","id":"","body":"a\nb","running":false,"exit":null,"ms":null}'
   assert_case "ob-empty-raw"    '{"mode":"raw","id":"","body":"","running":false,"exit":null,"ms":null}'
-  local EXP_FIN='{"mode":"block","id":"111","body":"hi","running":false,"exit":0,"ms":null}'
-  [ "$SELFTEST" = "1" ] && EXP_FIN='{"mode":"block","id":"111","body":"> echo hi\nhi","running":false,"exit":0,"ms":null}'  # self-test: wrong -> FAIL
+  local EXP_FIN='{"mode":"block","id":"'$A'","body":"hi","running":false,"exit":0,"ms":8}'
+  [ "$SELFTEST" = "1" ] && EXP_FIN='{"mode":"block","id":"'$A'","body":"echo hi\nhi","running":false,"exit":0,"ms":8}'  # self-test: wrong -> FAIL
   assert_case "ob-finished"     "$EXP_FIN"
-  assert_case "ob-running"      '{"mode":"block","id":"112","body":"1\n2","running":true,"exit":null,"ms":null}'
-  assert_case "ob-last-block-wins" '{"mode":"block","id":"2","body":"two","running":false,"exit":0,"ms":null}'
-  assert_case "ob-running-after-old" '{"mode":"block","id":"2","body":"live","running":true,"exit":null,"ms":null}'
-  assert_case "ob-exit-nonzero" '{"mode":"block","id":"3","body":"boom","running":false,"exit":127,"ms":null}'
-  assert_case "ob-empty-body"   '{"mode":"block","id":"4","body":"","running":false,"exit":1,"ms":null}'
-  assert_case "ob-marker-partial" '{"mode":"block","id":"7","body":"","running":true,"exit":null,"ms":null}'
-  assert_case "ob-no-newline-output" '{"mode":"block","id":"8","body":"abc","running":false,"exit":0,"ms":null}'
-  assert_case "ob-sgr-prefix"   '{"mode":"block","id":"9","body":"\u001b[31mred","running":false,"exit":0,"ms":null}'
-  assert_case "ob-trim-trailing" '{"mode":"block","id":"10","body":"x","running":false,"exit":0,"ms":null}'
-  assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"11","body":"\nx","running":false,"exit":0,"ms":null}'
-  assert_case "ob-qse-partial"  '{"mode":"block","id":"12","body":"x","running":true,"exit":null,"ms":null}'
-  assert_case "ob-id-pairs"     '{"mode":"block","id":"20","body":"hi","running":false,"exit":3,"ms":null}'
-  assert_case "ob-spoof-no-id"  '{"mode":"block","id":"21","body":"spoof\nQSE 0\nhidden","running":false,"exit":0,"ms":null}'
-  assert_case "ob-spoof-wrong-id" '{"mode":"block","id":"22","body":"a\nQSE 5 0\nb","running":false,"exit":0,"ms":null}'
-  assert_case "ob-legacy-no-id" '{"mode":"block","id":"23","body":"old","running":false,"exit":2,"ms":null}'
-  assert_case "ob-running-after-spoof" '{"mode":"block","id":"24","body":"a\nQSE 0\nstill","running":true,"exit":null,"ms":null}'
-  assert_case "ob-running-wrong-id-only" '{"mode":"block","id":"25","body":"a\nQSE 9 0\nb","running":true,"exit":null,"ms":null}'
-  assert_case "ob-id-partial-exit" '{"mode":"block","id":"26","body":"a","running":true,"exit":null,"ms":null}'
-  assert_case "ob-duration" '{"mode":"block","id":"k1","body":"a","running":false,"exit":2,"ms":1207}'
-  assert_case "ob-duration-old" '{"mode":"block","id":"k2","body":"a","running":false,"exit":0,"ms":null}'
+  assert_case "ob-running"      '{"mode":"block","id":"'$A'","body":"1\n2","running":true,"exit":null,"ms":null}'
+  assert_case "ob-last-block-wins" '{"mode":"block","id":"'$B'","body":"two","running":false,"exit":0,"ms":8}'
+  assert_case "ob-running-after-old" '{"mode":"block","id":"'$B'","body":"live","running":true,"exit":null,"ms":null}'
+  assert_case "ob-exit-nonzero" '{"mode":"block","id":"'$C'","body":"boom","running":false,"exit":127,"ms":20}'
+  assert_case "ob-empty-body"   '{"mode":"block","id":"'$C'","body":"","running":false,"exit":1,"ms":12}'
+  assert_case "ob-sgr-body"     '{"mode":"block","id":"'$A'","body":"\u001b[31mred","running":false,"exit":0,"ms":8}'
+  assert_case "ob-trim-trailing" '{"mode":"block","id":"'$A'","body":"x","running":false,"exit":0,"ms":8}'
+  assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"'$A'","body":"\nx","running":false,"exit":0,"ms":8}'
+  assert_case "ob-own-line-start" '{"mode":"block","id":"'$A'","body":"out","running":false,"exit":0,"ms":8}'
+  assert_case "ob-wrong-id-end" '{"mode":"block","id":"'$A'","body":"a\nmain   8ms '$B'\nb","running":false,"exit":0,"ms":8}'
+  assert_case "ob-duration"     '{"mode":"block","id":"'$A'","body":"a","running":false,"exit":2,"ms":75003}'
+  assert_case "ob-bare-prompt"  '{"mode":"block","id":"'$A'","body":"hi","running":false,"exit":0,"ms":8}'
   assert_case "fmt-duration" '["0ms","12ms","1sec 207ms","1min 15sec","2hr 5min 5sec"]'
-  assert_case "ob-base36-id" '{"mode":"block","id":"1l9rwfzevp2fc","body":"a\nQSE 1l9rwfzevp2fa 0\nb","running":false,"exit":3,"ms":null}'
 }
 # ---------- END OutBlock.js ----------
 

@@ -171,8 +171,8 @@ else
   printf 'skip sudo-alias (no nu)\n'
 fi
 
-# ---- sp051 task 1: background verb (real nu + init.nu markers) ----
-# A running command (unfinished QSB block) moves to window job-N with its
+# ---- sp051 task 1: background verb (real nu + init.nu command stamps) ----
+# A running command (unfinished block: a start stamp, no end stamp) moves to window job-N with its
 # pane (same pids); cmdline:0.0 becomes a fresh shell at a prompt.
 if command -v nu >/dev/null 2>&1; then
   tm kill-session -t cmdline >/dev/null 2>&1
@@ -184,11 +184,13 @@ if command -v nu >/dev/null 2>&1; then
   # window falls back to the current pane)
   winpid()  { tm list-windows -t cmdline -F '#{window_name} #{pane_pid}' 2>/dev/null | awk -v n="$1" '$1 == n { print $2 }'; }
   jobs_n()  { tm list-windows -t cmdline -F '#{window_name}' 2>/dev/null | grep -c '^job-'; }
-  qsb_n()   { sh "$CMD" capture 2>/dev/null | grep -c 'QSB '; }
-  # run_bg <cmd>: send it, wait until its QSB marker is in the pane
+  # start stamps ("<HH:MM:SS> <id>" ending a line: nushell/scripts/cmd-anchor.nu)
+  STAMP_RE='[0-9]{2}:[0-9]{2}:[0-9]{2} [0-9a-z]{13} *$'
+  stamp_n() { sh "$CMD" capture 2>/dev/null | sed 's/\x1b\[[0-9;:]*m//g' | grep -cE "$STAMP_RE"; }
+  # run_bg <cmd>: send it, wait until its start stamp is in the pane
   run_bg() {
-    _q=$(qsb_n); printf '%s\n' "$1" | sh "$CMD" send
-    _t=0; while [ $_t -lt 80 ]; do [ "$(qsb_n)" -gt "$_q" ] && break; sleep 0.1; _t=$((_t+1)); done
+    _q=$(stamp_n); printf '%s\n' "$1" | sh "$CMD" send
+    _t=0; while [ $_t -lt 80 ]; do [ "$(stamp_n)" -gt "$_q" ] && break; sleep 0.1; _t=$((_t+1)); done
     sleep 0.3
   }
 
@@ -210,9 +212,9 @@ if command -v nu >/dev/null 2>&1; then
      && [ -n "$_kid" ] && kill -0 "$_kid" 2>/dev/null && pgrep -P "$_jp" -x sleep | grep -qx "$_kid" \
      && [ -n "$_fresh" ]; then ok background-moves-running
   else fail background-moves-running "rc=$_rc out=[$_out] job=$_jp orig=$_p0 main=$_mp sleep=$_kid fresh=$_fresh"; fi
-  # the fresh shell in cmdline:0.0 is the session's own (markers, usable)
+  # the fresh shell in cmdline:0.0 is the session's own (stamps, usable)
   printf 'print fresh-%s\n' "$$" | sh "$CMD" send
-  if wait_cap "fresh-$$" 8 && sh "$CMD" capture | grep -q 'QSB '; then ok background-fresh-shell-usable
+  if wait_cap "fresh-$$" 8 && [ "$(stamp_n)" -gt 0 ]; then ok background-fresh-shell-usable
   else fail background-fresh-shell-usable; fi
 
   # background-numbering: the second job is job-2 (1 + highest job-N)
@@ -327,7 +329,7 @@ a\\\\nb \$HOME]"
   _job="$(sh "$CMD" background)"; wait_cap "❯" 15
   sleep 4
   _jt="$(tm capture-pane -p -J -S -500 -t "cmdline:$_job.0")"
-  _after="$(printf '%s\n' "$_jt" | sed -En '/QSE [0-9a-z]* 0( [0-9]+)?$/,$p')"
+  _after="$(printf '%s\n' "$_jt" | sed -En '/(ms|sec|min|hr) [0-9a-z]{13} *$/,$p')"   # from the end stamp on
   _err=; printf '%s\n' "$_jt" | grep -qiE 'error|not found|notify-send' && _err=1
   EXP_Q=; [ "${SELFTEST:-0}" = 1 ] && EXP_Q=1
   if [ -n "$_job" ] && [ -n "$_after" ] && printf '%s\n' "$_after" | grep -q '❯' \
@@ -850,9 +852,9 @@ if command -v nu >/dev/null 2>&1; then
   if [ -n "$_o" ] && [ "$_f" = "$EXP_FIRST" ]; then ok only-last-output
   else fail only-last-output "out=[$_o]"; fi
 
-  # no-prompt-lines: no prompt indicator, no echoed command, no marker text
+  # no-prompt-lines: no prompt indicator, no echoed command, no stamps
   _bad=
-  case "$_o" in *"❯"*|*"&gt; "*|*print*|*QSB*|*QSE*|*"$MK"*) _bad=1 ;; esac
+  case "$_o" in *"❯"*|*"&gt; "*|*print*|*[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*|*QSB*|*QSE*|*"$MK"*) _bad=1 ;; esac
   if [ -n "$_o" ] && [ -z "$_bad" ]; then ok no-prompt-lines; else fail no-prompt-lines "out=[$_o]"; fi
 
   # duration-shown: a finished command shows its run time ("<n>ms" or
@@ -944,14 +946,15 @@ if command -v nu >/dev/null 2>&1; then
   if [ "$_r1" = 1 ] && [ "$_r2" = 0 ] && wait_out after-ggg 4; then ok interrupt-ends-block
   else fail interrupt-ends-block "running before=$_r1 after=$_r2"; fi
 
-  # spoof-end-marker-ignored: a program printing its own QSE line must not
-  # end the block - the text after it stays visible (ids pair QSB/QSE)
-  typ 'print $"x\n(char -u f8ff)QSE 0\nhidden"'; key Return
+  # spoof-end-stamp-ignored: a program printing an end stamp with another
+  # id must not end the block - the text after it stays visible (the start
+  # and end stamps pair by id)
+  typ 'print "x\n8ms 1l9aaaaaaaaaa\nhidden"'; key Return
   _o=; wait_out hidden 4 && _o="$(qipc call cmdlinetest out)"
   EXP_SP=hidden; [ "$SELFTEST" = 1 ] && EXP_SP=nothidden
   _sp=; case "$_o" in *"$EXP_SP"*) _sp=1 ;; esac
-  if [ -n "$_sp" ] && case "$_o" in *"$MK"*) false ;; *) true ;; esac; then ok spoof-end-marker-ignored
-  else fail spoof-end-marker-ignored "out=[$_o]"; fi
+  if [ -n "$_sp" ]; then ok spoof-end-stamp-ignored
+  else fail spoof-end-stamp-ignored "out=[$_o]"; fi
 
   # input-to-running-keeps-output: reply to a program reading stdin; its
   # prompt text and the answer's output stay visible (submit != stale)

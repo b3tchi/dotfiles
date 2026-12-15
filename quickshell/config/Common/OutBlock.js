@@ -3,88 +3,56 @@
 // Last-command output extraction for the Cmdline dialog (dotfiles-nb9s.11,
 // sp049, [[ft021]]). Pure function, tested headless by test-cmdline-js.sh.
 //
-// cmdline/init.nu makes the pane's nushell print two marker lines around every
-// command (pre_execution / pre_prompt hooks):
-//     <MARK>QSB <id>        before the command's output   (id: [0-9a-z]+;
-//                           base36 pid + ms now, unix ns digits in old sessions)
-//     <MARK>QSE <id> <exit> <ms>
-//                           after it, before the next prompt (same id as QSB);
-//                           ms = run time, absent in older sessions
-// A block closes only at the QSE with its own id; other QSE lines in the
-// output (spoofs) are text. A capture with no id-bearing QSE (old session)
-// accepts the legacy id-less "QSE <exit>".
-// MARK is U+F8FF (private use): tmux capture-pane strips control characters
-// such as \u001e, but keeps this one. extract() cuts the capture down to the
-// text between the LAST QSB line and the QSE that follows it (or the end of
-// the capture while the command still runs). Everything before it - prompt
-// lines, the echoed command line, earlier commands - never reaches the dialog.
+// The pane's nushell writes the command stamps every shell here has
+// (nushell/scripts/cmd-anchor.nu, sourced by cmdline/init.nu), dark gray at
+// the right of a line:
+//     <HH:MM:SS> <id>                start: on the line the command was typed
+//                                    on (or a line of its own after it)
+//     [exit <n> ]<duration> <id>     end: on the next prompt's first row
+// id: 13 base36 chars (pid + unix ms), the same in both. extract() cuts the
+// capture down to the lines after the LAST start stamp's line, up to the
+// line with the end stamp of the same id (or the end of the capture while
+// the command still runs). Everything else - prompt lines, the typed
+// command, earlier commands - never reaches the dialog.
 //
-// With no QSB marker at all (init.nu not sourced yet, a TUI program on the
-// alternate screen, or the block scrolled out of the capture) mode is "raw"
-// and the caller shows the whole pane.
-//
-// Marker detection is a substring search (not line-anchored) because the
-// capture may carry an SGR reset before the marker and a command that prints
-// no trailing newline puts QSE on its own output's line.
-
-var MARK = ""
-var BEGIN = MARK + "QSB "
-var END = MARK + "QSE "
-var HAS_ID = new RegExp(END + "[0-9a-z]+ -?\\d")
+// With no start stamp at all (a TUI program on the alternate screen, the
+// block scrolled out of the capture, a shell without the stamps) mode is
+// "raw" and the caller shows the whole pane.
 
 // trailing whitespace and bare SGR sequences carry no content
 var TAIL = /(?:\s|\u001b\[[0-9;:]*m)+$/
+var SGR = /\u001b\[[0-9;:]*m/g
+var START = /(?:^|\s)\d\d:\d\d:\d\d ([0-9a-z]{13})\s*$/
+var UNIT_MS = { wk: 604800000, day: 86400000, hr: 3600000, min: 60000, sec: 1000, ms: 1, "\u00b5s": 0.001, us: 0.001, ns: 0.000001 }
+var DUR = "((?:\\d+(?:wk|day|hr|min|sec|ms|\u00b5s|us|ns) ?)+)"
 
 function raw(text) {
     return { mode: "raw", id: "", body: text, running: false, exit: null, ms: null }
 }
 
-// -> { mode: "raw"|"block", id, body (SGR text), running, exit (int|null),
-//      ms (int|null: run time of a finished block, when its QSE carries it) }
-function extract(text) {
-    var b = text.lastIndexOf(BEGIN)
-    if (b < 0) return raw(text)
-    var idStart = b + BEGIN.length
-    var nl = text.indexOf("\n", idStart)
-    if (nl < 0)                      // marker line still arriving
-        return { mode: "block", id: text.slice(idStart).trim(), body: "", running: true, exit: null, ms: null }
-    var id = text.slice(idStart, nl).trim()
-    var start = nl + 1
-    // A block ends only at the QSE carrying its own id (QSE <id> <exit>).
-    // Any other QSE inside the output (forged by the program, or another
-    // id) is plain text. Legacy session (init.nu without ids): no
-    // id-bearing QSE anywhere in the capture -> id-less "QSE <exit>" ends it.
-    var legacy = !HAS_ID.test(text)
-    var body, running = true, exit = null, ms = null
-    var from = start
-    var endAt = -1
-    for (;;) {
-        var e = text.indexOf(END, from)
-        if (e < 0) break
-        var tail = text.slice(e + END.length)
-        var m = /^([0-9a-z]+) (-?\d+)(?: (\d+)(?=\s|$))?/.exec(tail)
-        if (m) {
-            if (m[1] === id) {
-                endAt = e; running = false; exit = parseInt(m[2], 10)
-                if (m[3] !== undefined) ms = parseInt(m[3], 10)
-                break
-            }
-        } else if (legacy) {
-            var l = /^-?\d+/.exec(tail)
-            if (l) { endAt = e; running = false; exit = parseInt(l[0], 10); break }
-        }
-        from = e + END.length
-    }
-    body = endAt >= 0 ? text.slice(start, endAt) : text.slice(start)
-    // a half-written marker at the very end is not output
-    var p = body.lastIndexOf(MARK)
-    if (p >= 0 && body.indexOf("\n", p) < 0) body = body.slice(0, p)
-    body = body.split(MARK).join("")      // forged / foreign markers: plain text
-    return { mode: "block", id: id, body: body.replace(TAIL, ""), running: running, exit: exit, ms: ms }
+// "1sec 207ms" -> 1207 (whole ms)
+function durMs(t) {
+    var re = /(\d+)(wk|day|hr|min|sec|ms|\u00b5s|us|ns)/g, m, ms = 0
+    while ((m = re.exec(t)) !== null) ms += parseInt(m[1], 10) * UNIT_MS[m[2]]
+    return Math.round(ms)
 }
 
-// run time as nushell writes a duration, to whole ms: "12ms", "1sec 207ms",
-// "1min 15sec", "2hr 5min" (zero units left out; 0 -> "0ms")
+// -> { mode: "raw"|"block", id, body (SGR text), running, exit (int|null),
+//      ms (int|null: run time of a finished block) }
+function extract(text) {
+    var lines = String(text).split("\n"), plain = lines.map(function (l) { return l.replace(SGR, "") })
+    var s = -1, id = "", m
+    for (var i = lines.length - 1; i >= 0; i--)
+        if ((m = START.exec(plain[i])) !== null) { s = i; id = m[1]; break }
+    if (s < 0) return raw(text)
+    var end = new RegExp("(?:^|\\s)(?:exit (-?\\d+) )?" + DUR + " " + id + "\\s*$")
+    var e = -1, exit = null, ms = null
+    for (var j = s + 1; j < lines.length; j++)
+        if ((m = end.exec(plain[j])) !== null) { e = j; exit = m[1] !== undefined ? parseInt(m[1], 10) : 0; ms = durMs(m[2]); break }
+    var body = lines.slice(s + 1, e >= 0 ? e : lines.length).join("\n")
+    return { mode: "block", id: id, body: body.replace(TAIL, ""), running: e < 0, exit: exit, ms: ms }
+}
+
 function fmtDuration(ms) {
     var units = [["day", 86400000], ["hr", 3600000], ["min", 60000], ["sec", 1000], ["ms", 1]]
     var out = []

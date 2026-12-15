@@ -9,33 +9,22 @@ $env.QS_CMDLINE = "1"
 $env.SUDO_ASKPASS = ($env.HOME | path join ".dotfiles" "quickshell" "cmdline" "qs-askpass.nu")
 alias sudo = ^sudo -A
 
-# ── output boundary markers (dotfiles-nb9s.11, sp049) ──
-# The dialog shows ONLY the last command's output. The hooks print one marker
-# line before a command's output and one after it; Common/OutBlock.js cuts the
-# tmux capture between them. U+F8FF (private use) is the marker prefix: tmux
-# capture-pane strips control chars (\u{1e} does not survive), but keeps this.
-#   <U+F8FF>QSB <id>        pre_execution: after the typed line is echoed, before output
-#                           (id = cmd-anchor-id from nushell/config.nu: 13 base36
-#                           chars, pid + unix ms; also kept in $env.QS_BLOCK)
-#   <U+F8FF>QSE <id> <exit> <ms>
-#                           pre_prompt: command finished (also after Ctrl+C); id is the
-#                           last QSB's, so a program printing a fake QSE line cannot
-#                           end the block (OutBlock.js pairs by id). "0" before any command.
-#                           ms = how long it ran ($env.CMD_DURATION_MS), shown by the dialog.
-# `tmux attach -t cmdline` shows the marker lines as a stray glyph + text;
-# that is accepted.
-source ../../nushell/scripts/cmd-anchor-id.nu
-let qs_mark = (char -u f8ff)
-$env.QS_MARK = $qs_mark
-$env.QS_BLOCK = "0"
-$env.config.hooks.pre_execution = (
-    ($env.config.hooks.pre_execution? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
-    | append {|| $env.QS_BLOCK = (cmd-anchor-id (date now)); print $"($env.QS_MARK)QSB ($env.QS_BLOCK)" }
-)
-$env.config.hooks.pre_prompt = (
-    ($env.config.hooks.pre_prompt? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
-    | append {|| print $"($env.QS_MARK)QSE ($env.QS_BLOCK) ($env.LAST_EXIT_CODE) ($env.CMD_DURATION_MS? | default '0')" }
-)
+# ── command stamps (the dialog's output blocks) ──
+# The dialog shows ONLY the last command's output, cut out of the tmux capture
+# by the command stamps any shell here has (nushell/scripts/cmd-anchor.nu):
+# after the line ending in the start stamp "<HH:MM:SS> <id>", up to the line
+# ending in the end stamp "[exit <n> ]<duration> <id>" with the same id
+# (Common/OutBlock.js). Sourced here as well: this shell may run without the
+# user config (sourcing twice adds the hooks once). Without the user's
+# prompt, a bare one carrying the end stamp.
+source ../../nushell/scripts/cmd-anchor.nu
+if ($env.CMD_ANCHOR_PROMPT? | is-empty) {
+    $env.PROMPT_COMMAND = {|| cmd-anchor-row "" }
+    $env.PROMPT_COMMAND_RIGHT = {|| "" }
+    $env.PROMPT_INDICATOR = "❯ : "
+    $env.PROMPT_INDICATOR_VI_INSERT = "❯ : "
+    $env.PROMPT_INDICATOR_VI_NORMAL = "❮ : "
+}
 
 # ── finished job notification (sp051 task 2) ──
 # A command moved to a job-N window (qs-cmdline.sh background) reports when it
@@ -43,7 +32,8 @@ $env.config.hooks.pre_prompt = (
 # Commands finishing in cmdline:0.0 never notify. argv only, no shell string.
 # Once per job: the window is then renamed job-N-done, so commands typed there
 # later (attached terminal) stay silent.
-# Runs after the QSE hook above, so the block in the pane is closed.
+# Runs after the end stamp is set (cmd-anchor.nu's hook comes first); the
+# prompt with it is not drawn yet, so the block runs to the end of the pane.
 def --env qs-notify [code: int] {
     let cmd = ($env.QS_CMD? | default "")
     $env.QS_CMD = ""    # once per command (an empty Enter repeats pre_prompt)
@@ -52,19 +42,10 @@ def --env qs-notify [code: int] {
     let window = (^tmux display -p -t $env.TMUX_PANE '#W' | str trim)
     if not ($window | str starts-with "job-") or ($window | str ends-with "-done") { return }
     let lines = (^tmux capture-pane -p -J -S -500 -t $env.TMUX_PANE | lines)
-    # this block: after its QSB line, up to its QSE (output without a final
-    # newline shares that line)
-    let qsb = $"($env.QS_MARK)QSB ($env.QS_BLOCK)"
-    let qse = $"($env.QS_MARK)QSE ($env.QS_BLOCK) "
-    let from = ($lines | enumerate | where item =~ $qsb | get index | if ($in | is-empty) { 0 } else { ($in | last) + 1 })
-    let rest = ($lines | skip $from)
-    let to = ($rest | enumerate | where {|r| $r.item | str contains $qse } | get index)
-    let block = if ($to | is-empty) { $rest } else {
-        let i = ($to | first)
-        $rest | first $i | append ($rest | get $i | split row $env.QS_MARK | first)
-    }
-    let tail = ($block | each {|l| $l | ansi strip | str trim --right }
-        | where {|l| ($l | is-not-empty) and not ($l | str contains $env.QS_MARK) } | last 3)
+    # this block: after the line ending in its start stamp
+    let id = ($env.CMD_ID? | default "")
+    let from = ($lines | enumerate | where {|r| ($id | is-not-empty) and ($r.item | str trim --right | str ends-with $" ($id)") } | get index | if ($in | is-empty) { 0 } else { ($in | last) + 1 })
+    let tail = ($lines | skip $from | each {|l| $l | ansi strip | str trim --right } | where {|l| $l | is-not-empty } | last 3)
     # nu reports death by signal N as -N; show the shell's 128+N (Ctrl+C = 130)
     let head = if $code == 0 { "done" } else { $"exit (if $code < 0 { 128 - $code } else { $code })" }
     # notify-send unescapes the body (g_strcompress): keep backslashes literal
@@ -78,11 +59,6 @@ $env.QS_CMD = ""
 $env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {|| $env.QS_CMD = (commandline) })
 $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {|| qs-notify $env.LAST_EXIT_CODE })
 
-# Minimal one-line prompt: the dialog never shows it, `tmux attach` stays tidy
-# (no starship, no right prompt).
-$env.PROMPT_COMMAND = {|| "" }
-$env.PROMPT_COMMAND_RIGHT = {|| "" }
-$env.PROMPT_INDICATOR = "❯ "
-$env.PROMPT_INDICATOR_VI_INSERT = "❯ "
-$env.PROMPT_INDICATOR_VI_NORMAL = "❮ "
-$env.PROMPT_MULTILINE_INDICATOR = "… "
+# The prompt is the user config's (starship, the command stamps on the
+# typed line and the prompt row): `tmux attach` looks like any other shell.
+# The dialog never shows it (only the block between the markers).

@@ -690,49 +690,9 @@ $env.config = {
 #last command
 # alias _ = echo $env.LAST
 
-# command anchors: dark gray, aligned right, around each command's output.
-#   start (pre_execution): "<HH:MM:SS> <id>" after the command, on the line
-#     typed (its last; a line of its own when the command leaves no room)
-#   end   (pre_prompt):    "<duration> <id>" on the next prompt row's right
-#     (CMD_END, written there by starship: nushell/starship.toml)
-# id: cmd-anchor-id (13 base36 chars, pid + unix ms), in scripts/cmd-anchor-id.nu,
-# shared with quickshell/cmdline/init.nu. Kept in $env.CMD_ID until the next
-# command. Skipped in the cmdline session (QS_CMDLINE), which prints its own
-# marker lines (quickshell/cmdline/init.nu).
-source cmd-anchor-id.nu
-# (all stamps end one column short of the edge, as the prompt row's must)
-def cmd-anchor-print [text: string] {
-    let width = (try { (term size).columns } catch { 80 })
-    print $"(ansi dark_gray)($text | fill --alignment right --width ($width - 1))(ansi reset)"
-}
-# text right-aligned on the line just typed (the cursor is on the next):
-# up one, write, back; a line of its own when the command leaves no room
-# (its last row, wrapped, after the "❯ : " indicator)
-def cmd-anchor-after [text: string] {
-    let width = (try { (term size).columns } catch { 80 })
-    let last = (commandline | lines | default [""] | last)
-    let used = (4 + ($last | str length -g)) mod $width
-    let n = ($text | str length -g)
-    if $used + 3 + $n > $width { cmd-anchor-print $text; return }
-    print -n $"(ansi -e 's')(ansi -e '1A')(ansi -e $'($width - $n)G')(ansi dark_gray)($text)(ansi reset)(ansi -e 'u')"
-}
-$env.CMD_ID = ""
-$env.CMD_START = null
-$env.CMD_END = ""   # the last command's end stamp, for the right prompt
-$env.config.hooks.pre_execution = ($env.config.hooks.pre_execution | append {||
-    if ($env.QS_CMDLINE? | is-not-empty) or ((commandline) | str trim | is-empty) { return }
-    let now = (date now)
-    $env.CMD_START = $now
-    $env.CMD_ID = (cmd-anchor-id $now)
-    cmd-anchor-after $"($now | format date '%H:%M:%S') ($env.CMD_ID)"
-})
-$env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | append {||
-    if ($env.CMD_START == null) { $env.CMD_END = ""; return }   # (an empty line: no stamp)
-    let took = ((date now) - $env.CMD_START)
-    $env.CMD_START = null
-    # whole ms: "12ms", "1sec 234ms", "1min 15sec"
-    $env.CMD_END = $"($took // 1ms * 1ms | into string) ($env.CMD_ID)"
-})
+# command stamps (start after the typed command, end on the next prompt's
+# first row): scripts/cmd-anchor.nu, shared with quickshell/cmdline/init.nu
+source cmd-anchor.nu
 
 #Applications parts
 
