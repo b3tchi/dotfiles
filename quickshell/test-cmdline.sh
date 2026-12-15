@@ -88,6 +88,19 @@ printf 'echo again-%s\n' "$$" | sh "$CMD" send
 if wait_cap "again-$$" && [ "$(windows)" = 1 ]; then ok recreate-after-kill
 else fail recreate-after-kill; fi
 
+# recreate-main-window (dotfiles-okm8): the main shell exited but a finished job
+# window keeps the session alive: window 0 comes back at 160x48, the job stays
+tm new-window -d -t cmdline:1 -n job-1-done sh
+tm kill-window -t cmdline:0
+sh "$CMD" session; _rc=$?
+_w0="$(tm list-windows -t cmdline -F '#{window_index} #{window_width}x#{window_height}' 2>/dev/null | grep '^0 ')"
+printf 'echo main-%s\n' "$$" | sh "$CMD" send 2>/dev/null
+if [ $_rc -eq 0 ] && [ "$_w0" = "0 160x48" ] && wait_cap "main-$$" 3 && [ "$(windows)" = 2 ] \
+   && tm list-windows -t cmdline -F '#{window_name}' | grep -qx job-1-done; then ok recreate-main-window
+else fail recreate-main-window "rc=$_rc w0=[$_w0] windows=$(windows)"; fi
+tm kill-window -t cmdline:1 >/dev/null 2>&1
+tm has-session -t =cmdline 2>/dev/null || sh "$CMD" session
+
 # no-tmux: session logs one line, non-zero, no hang
 _nb="$(mktemp -d)"; ln -s "$(command -v dirname)" "$_nb/dirname"
 _out="$(PATH="$_nb" /bin/sh "$CMD" session 2>&1)"; _rc=$?; rm -rf "$_nb"

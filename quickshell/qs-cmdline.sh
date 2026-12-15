@@ -57,9 +57,22 @@ fit_hooks() {
   tm set-hook -t "$SESSION" client-attached "set-option -w window-size latest" >/dev/null 2>&1
   tm set-hook -t "$SESSION" client-detached "set-option -w window-size manual ; resize-window -x 160 -y 48" >/dev/null 2>&1
 }
+# The session can outlive its main window: the shell in it exits while a job
+# window keeps the session up. Window 0 is then made again (dotfiles-okm8).
+has_main() { tm list-windows -t "=$SESSION" -F '#{window_index}' 2>/dev/null | grep -qx 0; }
+main_window() {
+  has_main && return 0
+  if ! tm new-window -d -t "=$SESSION:0" "$SHELL_CMD" 2>/dev/null; then
+    has_main && return 0         # lost a race with another caller
+    die "cannot create the main window of tmux session '$SESSION'"
+  fi
+  tm set-option -w -t "=$SESSION:0" window-size manual >/dev/null 2>&1
+  tm resize-window -t "=$SESSION:0" -x 160 -y 48 >/dev/null 2>&1
+  return 0
+}
 cmd_session() {
   need_tmux
-  if tm has-session -t "=$SESSION" 2>/dev/null; then fit_hooks; return 0; fi
+  if tm has-session -t "=$SESSION" 2>/dev/null; then fit_hooks; main_window; return; fi
   if ! tm new-session -d -s "$SESSION" -x 160 -y 48 "$SHELL_CMD" 2>/dev/null; then
     # Lost a race with a concurrent creator? Then it exists and we are done.
     tm has-session -t "=$SESSION" 2>/dev/null && return 0
