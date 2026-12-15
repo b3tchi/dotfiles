@@ -327,7 +327,7 @@ a\\\\nb \$HOME]"
   _job="$(sh "$CMD" background)"; wait_cap "❯" 15
   sleep 4
   _jt="$(tm capture-pane -p -J -S -500 -t "cmdline:$_job.0")"
-  _after="$(printf '%s\n' "$_jt" | sed -n '/QSE [0-9a-z]* 0$/,$p')"
+  _after="$(printf '%s\n' "$_jt" | sed -En '/QSE [0-9a-z]* 0( [0-9]+)?$/,$p')"
   _err=; printf '%s\n' "$_jt" | grep -qiE 'error|not found|notify-send' && _err=1
   EXP_Q=; [ "${SELFTEST:-0}" = 1 ] && EXP_Q=1
   if [ -n "$_job" ] && [ -n "$_after" ] && printf '%s\n' "$_after" | grep -q '❯' \
@@ -414,6 +414,7 @@ ShellRoot {
     function activate(on: bool): string { dlg._focusChanged(on); return dlg.focusState }
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
+    function duration(): string { return dlg.durationText }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
     function geom(): string { return [dlg.inputRowY, dlg.inputRowH, dlg.resultsBottom, dlg.dropdownTop, dlg.screenH].join(" ") }
     function outvis(): string { return dlg.outputVisible ? "1" : "0" }
@@ -854,11 +855,18 @@ if command -v nu >/dev/null 2>&1; then
   case "$_o" in *"❯"*|*"&gt; "*|*print*|*QSB*|*QSE*|*"$MK"*) _bad=1 ;; esac
   if [ -n "$_o" ] && [ -z "$_bad" ]; then ok no-prompt-lines; else fail no-prompt-lines "out=[$_o]"; fi
 
+  # duration-shown: a finished command shows its run time ("<n>ms" or
+  # "<n>sec ...") under the output; running ones show none
+  typ 'sleep 1100ms; print dur-ccc'; key Return
+  _d=; _t=0; while [ $_t -lt 40 ]; do _d="$(qipc call cmdlinetest duration)"; [ -n "$_d" ] && break; sleep 0.1; _t=$((_t+1)); done
+  case "$_d" in "1sec "*ms) ok duration-shown ;; *) fail duration-shown "duration=[$_d] out=[$(qipc call cmdlinetest out)]" ;; esac
+
   # streaming-live: partial output visible while the command runs
   typ 'for i in 1..4 { print $"tick-($i)"; sleep 1sec }'; key Return
   _live=; wait_out tick-1 3 && { _o="$(qipc call cmdlinetest out)"; case "$_o" in *tick-4*) ;; *) [ "$(qipc call cmdlinetest running)" = 1 ] && _live=1 ;; esac; }
-  if [ -n "$_live" ] && wait_out tick-4 6; then ok streaming-live
-  else fail streaming-live "live=$_live out=[$(qipc call cmdlinetest out)]"; fi
+  _dl="$(qipc call cmdlinetest duration)"
+  if [ -n "$_live" ] && [ -z "$_dl" ] && wait_out tick-4 6; then ok streaming-live
+  else fail streaming-live "live=$_live duration-while-running=[$_dl] out=[$(qipc call cmdlinetest out)]"; fi
   sleep 0.5
 
   # empty-output-exit-code: `false` -> status "exit 1", area empty

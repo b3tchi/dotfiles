@@ -17,9 +17,11 @@ alias sudo = ^sudo -A
 #   <U+F8FF>QSB <id>        pre_execution: after the typed line is echoed, before output
 #                           (id = cmd-anchor-id from nushell/config.nu: 13 base36
 #                           chars, pid + unix ms; also kept in $env.QS_BLOCK)
-#   <U+F8FF>QSE <id> <exit> pre_prompt: command finished (also after Ctrl+C); id is the
+#   <U+F8FF>QSE <id> <exit> <ms>
+#                           pre_prompt: command finished (also after Ctrl+C); id is the
 #                           last QSB's, so a program printing a fake QSE line cannot
 #                           end the block (OutBlock.js pairs by id). "0" before any command.
+#                           ms = how long it ran ($env.CMD_DURATION_MS), shown by the dialog.
 # `tmux attach -t cmdline` shows the marker lines as a stray glyph + text;
 # that is accepted.
 source ../../nushell/scripts/cmd-anchor-id.nu
@@ -32,7 +34,7 @@ $env.config.hooks.pre_execution = (
 )
 $env.config.hooks.pre_prompt = (
     ($env.config.hooks.pre_prompt? | default [] | if ($in | describe) =~ '^list' { $in } else { [$in] })
-    | append {|| print $"($env.QS_MARK)QSE ($env.QS_BLOCK) ($env.LAST_EXIT_CODE)" }
+    | append {|| print $"($env.QS_MARK)QSE ($env.QS_BLOCK) ($env.LAST_EXIT_CODE) ($env.CMD_DURATION_MS? | default '0')" }
 )
 
 # ── finished job notification (sp051 task 2) ──

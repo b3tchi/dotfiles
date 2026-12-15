@@ -175,6 +175,9 @@ ShellRoot {
     emit("ob-running-after-spoof", j(OutBlock.extract(ei(0, 0) + b(24) + "a\n" + M + "QSE 0\nstill\n")))
     emit("ob-running-wrong-id-only", j(OutBlock.extract(ei(0, 0) + b(25) + "a\n" + ei(9, 0) + "b\n")))
     emit("ob-id-partial-exit", j(OutBlock.extract(ei(0, 0) + b(26) + "a\n" + M + "QSE 26 ")))
+    emit("ob-duration", j(OutBlock.extract(ei("0", 0) + b("k1") + "a\n" + M + "QSE k1 2 1207\n> ")))
+    emit("ob-duration-old", j(OutBlock.extract(b("k2") + "a\n" + M + "QSE k2 0\n> ")))
+    emit("fmt-duration", JSON.stringify([0, 12, 1207, 75000, 7505000].map(OutBlock.fmtDuration)))
     emit("ob-base36-id", j(OutBlock.extract(ei("1l9rwfzevp2fa", 0) + b("1l9rwfzevp2fc") + "a\n" + ei("1l9rwfzevp2fa", 0) + "b\n" + ei("1l9rwfzevp2fc", 3) + "> ")))
   }
   // ---------- END OutBlock.js ----------
@@ -321,30 +324,33 @@ check_shellline() {
 # ---------- BEGIN OutBlock.js (dotfiles-nb9s.11) ----------
 check_outblock() {
   scenario "OutBlock.extract — last command's output only"
-  assert_case "ob-no-markers"   '{"mode":"raw","id":"","body":"a\nb","running":false,"exit":null}'
-  assert_case "ob-empty-raw"    '{"mode":"raw","id":"","body":"","running":false,"exit":null}'
-  local EXP_FIN='{"mode":"block","id":"111","body":"hi","running":false,"exit":0}'
-  [ "$SELFTEST" = "1" ] && EXP_FIN='{"mode":"block","id":"111","body":"> echo hi\nhi","running":false,"exit":0}'  # self-test: wrong -> FAIL
+  assert_case "ob-no-markers"   '{"mode":"raw","id":"","body":"a\nb","running":false,"exit":null,"ms":null}'
+  assert_case "ob-empty-raw"    '{"mode":"raw","id":"","body":"","running":false,"exit":null,"ms":null}'
+  local EXP_FIN='{"mode":"block","id":"111","body":"hi","running":false,"exit":0,"ms":null}'
+  [ "$SELFTEST" = "1" ] && EXP_FIN='{"mode":"block","id":"111","body":"> echo hi\nhi","running":false,"exit":0,"ms":null}'  # self-test: wrong -> FAIL
   assert_case "ob-finished"     "$EXP_FIN"
-  assert_case "ob-running"      '{"mode":"block","id":"112","body":"1\n2","running":true,"exit":null}'
-  assert_case "ob-last-block-wins" '{"mode":"block","id":"2","body":"two","running":false,"exit":0}'
-  assert_case "ob-running-after-old" '{"mode":"block","id":"2","body":"live","running":true,"exit":null}'
-  assert_case "ob-exit-nonzero" '{"mode":"block","id":"3","body":"boom","running":false,"exit":127}'
-  assert_case "ob-empty-body"   '{"mode":"block","id":"4","body":"","running":false,"exit":1}'
-  assert_case "ob-marker-partial" '{"mode":"block","id":"7","body":"","running":true,"exit":null}'
-  assert_case "ob-no-newline-output" '{"mode":"block","id":"8","body":"abc","running":false,"exit":0}'
-  assert_case "ob-sgr-prefix"   '{"mode":"block","id":"9","body":"\u001b[31mred","running":false,"exit":0}'
-  assert_case "ob-trim-trailing" '{"mode":"block","id":"10","body":"x","running":false,"exit":0}'
-  assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"11","body":"\nx","running":false,"exit":0}'
-  assert_case "ob-qse-partial"  '{"mode":"block","id":"12","body":"x","running":true,"exit":null}'
-  assert_case "ob-id-pairs"     '{"mode":"block","id":"20","body":"hi","running":false,"exit":3}'
-  assert_case "ob-spoof-no-id"  '{"mode":"block","id":"21","body":"spoof\nQSE 0\nhidden","running":false,"exit":0}'
-  assert_case "ob-spoof-wrong-id" '{"mode":"block","id":"22","body":"a\nQSE 5 0\nb","running":false,"exit":0}'
-  assert_case "ob-legacy-no-id" '{"mode":"block","id":"23","body":"old","running":false,"exit":2}'
-  assert_case "ob-running-after-spoof" '{"mode":"block","id":"24","body":"a\nQSE 0\nstill","running":true,"exit":null}'
-  assert_case "ob-running-wrong-id-only" '{"mode":"block","id":"25","body":"a\nQSE 9 0\nb","running":true,"exit":null}'
-  assert_case "ob-id-partial-exit" '{"mode":"block","id":"26","body":"a","running":true,"exit":null}'
-  assert_case "ob-base36-id" '{"mode":"block","id":"1l9rwfzevp2fc","body":"a\nQSE 1l9rwfzevp2fa 0\nb","running":false,"exit":3}'
+  assert_case "ob-running"      '{"mode":"block","id":"112","body":"1\n2","running":true,"exit":null,"ms":null}'
+  assert_case "ob-last-block-wins" '{"mode":"block","id":"2","body":"two","running":false,"exit":0,"ms":null}'
+  assert_case "ob-running-after-old" '{"mode":"block","id":"2","body":"live","running":true,"exit":null,"ms":null}'
+  assert_case "ob-exit-nonzero" '{"mode":"block","id":"3","body":"boom","running":false,"exit":127,"ms":null}'
+  assert_case "ob-empty-body"   '{"mode":"block","id":"4","body":"","running":false,"exit":1,"ms":null}'
+  assert_case "ob-marker-partial" '{"mode":"block","id":"7","body":"","running":true,"exit":null,"ms":null}'
+  assert_case "ob-no-newline-output" '{"mode":"block","id":"8","body":"abc","running":false,"exit":0,"ms":null}'
+  assert_case "ob-sgr-prefix"   '{"mode":"block","id":"9","body":"\u001b[31mred","running":false,"exit":0,"ms":null}'
+  assert_case "ob-trim-trailing" '{"mode":"block","id":"10","body":"x","running":false,"exit":0,"ms":null}'
+  assert_case "ob-keeps-leading-blank" '{"mode":"block","id":"11","body":"\nx","running":false,"exit":0,"ms":null}'
+  assert_case "ob-qse-partial"  '{"mode":"block","id":"12","body":"x","running":true,"exit":null,"ms":null}'
+  assert_case "ob-id-pairs"     '{"mode":"block","id":"20","body":"hi","running":false,"exit":3,"ms":null}'
+  assert_case "ob-spoof-no-id"  '{"mode":"block","id":"21","body":"spoof\nQSE 0\nhidden","running":false,"exit":0,"ms":null}'
+  assert_case "ob-spoof-wrong-id" '{"mode":"block","id":"22","body":"a\nQSE 5 0\nb","running":false,"exit":0,"ms":null}'
+  assert_case "ob-legacy-no-id" '{"mode":"block","id":"23","body":"old","running":false,"exit":2,"ms":null}'
+  assert_case "ob-running-after-spoof" '{"mode":"block","id":"24","body":"a\nQSE 0\nstill","running":true,"exit":null,"ms":null}'
+  assert_case "ob-running-wrong-id-only" '{"mode":"block","id":"25","body":"a\nQSE 9 0\nb","running":true,"exit":null,"ms":null}'
+  assert_case "ob-id-partial-exit" '{"mode":"block","id":"26","body":"a","running":true,"exit":null,"ms":null}'
+  assert_case "ob-duration" '{"mode":"block","id":"k1","body":"a","running":false,"exit":2,"ms":1207}'
+  assert_case "ob-duration-old" '{"mode":"block","id":"k2","body":"a","running":false,"exit":0,"ms":null}'
+  assert_case "fmt-duration" '["0ms","12ms","1sec 207ms","1min 15sec","2hr 5min 5sec"]'
+  assert_case "ob-base36-id" '{"mode":"block","id":"1l9rwfzevp2fc","body":"a\nQSE 1l9rwfzevp2fa 0\nb","running":false,"exit":3,"ms":null}'
 }
 # ---------- END OutBlock.js ----------
 

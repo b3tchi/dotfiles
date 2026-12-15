@@ -73,6 +73,11 @@ Scope {
     readonly property string statusText:
         root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : (root._termErr !== "" ? root._termErr : root._exitText))
     property string _exitText: ""      // "exit N" of the last finished command, N != 0
+    // run time of the shown finished command ("1sec 207ms"), from its QSE
+    // marker; "" while it runs, for raw output and old sessions. Shown dark
+    // gray, aligned right, on a line under the output (as the normal
+    // shell's end anchor, nushell/config.nu)
+    property string durationText: ""
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
@@ -218,11 +223,13 @@ Scope {
             root._blockId = r.id
             root.blockRunning = r.running
             root._exitText = (!r.running && r.exit !== null && r.exit !== 0 && r.id !== root._exitAckId) ? "exit " + r.exit : ""
+            root.durationText = (!r.running && r.ms !== null) ? OutBlock.fmtDuration(r.ms) : ""
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         } else {
             root._blockId = ""
             root.blockRunning = false
             root._exitText = ""
+            root.durationText = ""
             root._outputHtml = Sgr.toHtml(r.body, DialogTheme.ansi)
         }
     }
@@ -372,6 +379,7 @@ Scope {
                 root._lastRaw = ""
                 root._outputHtml = ""
                 root._exitText = ""
+                root.durationText = ""
             }
         }
         sendComp.createObject(root, { line: text })
@@ -550,11 +558,11 @@ Scope {
             // half the space above the input (user 2026-12-12: long output
             // must not reach the top edge); longer output scrolls inside.
             visible: root.outputShown
-            height: root.outputShown ? Math.min(outText.height, win.outputMaxH) : 0
+            height: root.outputShown ? Math.min(outText.height + durText.height, win.outputMaxH) : 0
             y: win.inputY - height
             clip: true
             contentWidth: width
-            contentHeight: outText.height
+            contentHeight: outText.height + durText.height
             boundsBehavior: Flickable.StopAtBounds
             onContentHeightChanged: contentY = Math.max(0, contentHeight - height)
             onHeightChanged: contentY = Math.max(0, contentHeight - height)
@@ -588,6 +596,23 @@ Scope {
                 color: DialogTheme.fg
                 font.family: DialogTheme.font
                 font.pixelSize: DialogTheme.fontSize
+                renderType: Text.NativeRendering
+            }
+            // run time line under the output: one output line high, so the
+            // line snap above stays on line boundaries
+            Text {
+                id: durText
+                x: outText.x
+                y: outText.height
+                width: outText.width
+                height: root.durationText === "" ? 0 : root.outLineH
+                visible: root.durationText !== ""
+                text: root.durationText
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+                color: DialogTheme.ansi[8]      // dark gray (SGR 90)
+                font: outText.font
                 renderType: Text.NativeRendering
             }
         }
