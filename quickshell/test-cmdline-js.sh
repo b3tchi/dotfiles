@@ -64,6 +64,7 @@ import "./Common"
 import "./Common/Sgr.js" as Sgr
 import "./Common/ShellLine.js" as ShellLine
 import "./Common/OutBlock.js" as OutBlock
+import "./Common/ReplyHistory.js" as ReplyHistory
 
 ShellRoot {
   function emit(name, payload) { console.log("CASE " + name + " " + payload) }
@@ -177,10 +178,38 @@ ShellRoot {
   }
   // ---------- END OutBlock.js ----------
 
+  // ---------- BEGIN ReplyHistory.js (sp052 Task 2) ----------
+  function emit_replyhistory() {
+    var R = ReplyHistory
+    function keys(a) { return j(a.map(R.key)) }
+    emit("reply-key-flags",    keys(["gh pr create", "gh pr create --draft", "gh pr create -t 'x y'", "  gh  pr create "]))
+    emit("reply-key-distinct", keys(["gh pr create", "gh pr merge"]))
+    emit("reply-key-max",      keys(["gh pr create now"]))
+    emit("reply-key-sudo",     keys(["sudo apt install x", "sudo -u bob apt install", "sudo", "^sudo apt install x"]))
+    emit("reply-key-path",     keys(["/usr/bin/gh pr create", "./setup.sh", "^ssh host", "~/bin/a.b c"]))
+    emit("reply-key-nonword",  keys(["rm -i a.txt", "ssh me@host x", "python x.py", "input 'name: '"]))
+    emit("reply-key-pipe",     keys(["gh pr | less", "apt update; ls", "gh pr|less"]))
+    emit("reply-key-empty",    keys(["", "   ", "| x"]))
+    emit("reply-roundtrip-tab", j(R.parse(R.format([{ key: "a b", reply: "x\ty" }, { key: "c", reply: " s " }]))))
+    emit("reply-malformed",    j(R.parse("no tab\n\tno key\na\t\n\nk\tv\n")))
+    var h = R.add(R.add(R.add([], "a", "1", 9), "a", "2", 9), "a", "1", 9)
+    emit("reply-dedup-newest", j(h))
+    var orig = [{ key: "a", reply: "1" }]; R.add(orig, "a", "2", 9)
+    emit("reply-add-copies",   j(orig))
+    emit("reply-add-ignores",  j([R.add([], "", "x", 9), R.add([], "a", "", 9), R.add([], "a", "x\ny", 9)]))
+    emit("reply-cap",          j(R.add([{ key: "a", reply: "1" }, { key: "b", reply: "2" }], "c", "3", 2)))
+    var m = [{ key: "a", reply: "yes" }, { key: "b", reply: "yes" }, { key: "a", reply: "no" }, { key: "__proto__", reply: "p" }]
+    function names(k, q) { return R.forKey(m, k, q, Fuzzy.fzf).map(function (r) { return r.display }) }
+    emit("reply-isolated-by-key", j([names("a", ""), names("b", ""), names("zz", ""), names("", ""), names("__proto__", "")]))
+    emit("reply-query",        j([names("a", "ye"), names("a", "q"), R.forKey(m, "a", "ye", Fuzzy.fzf)[0].indices]))
+  }
+  // ---------- END ReplyHistory.js ----------
+
   Component.onCompleted: {
     emit_sgr()
     emit_shellline()
     emit_outblock()
+    emit_replyhistory()
     emit("DONE", "1")
     quitTimer.start()
   }
@@ -341,9 +370,36 @@ check_outblock() {
 }
 # ---------- END OutBlock.js ----------
 
+# ---------- BEGIN ReplyHistory.js (sp052 Task 2) ----------
+check_replyhistory() {
+  scenario "ReplyHistory.key — same command: program + up to two subcommand words"
+  local EXP_K='["gh pr create","gh pr create","gh pr create","gh pr create"]'
+  [ "$SELFTEST" = "1" ] && EXP_K='["gh"]'   # self-test: wrong -> FAIL
+  assert_case "reply-key-flags"    "$EXP_K"
+  assert_case "reply-key-distinct" '["gh pr create","gh pr merge"]'
+  assert_case "reply-key-max"      '["gh pr create"]'
+  assert_case "reply-key-sudo"     '["apt install x","sudo","sudo","apt install x"]'
+  assert_case "reply-key-path"     '["gh pr create","setup.sh","ssh host","a.b c"]'
+  assert_case "reply-key-nonword"  '["rm","ssh","python","input"]'
+  assert_case "reply-key-pipe"     '["gh pr","apt update","gh pr"]'
+  assert_case "reply-key-empty"    '["","",""]'
+
+  scenario "ReplyHistory — file format, add, lookup"
+  assert_case "reply-roundtrip-tab" '[{"key":"a b","reply":"x\ty"},{"key":"c","reply":" s "}]'
+  assert_case "reply-malformed"    '[{"key":"k","reply":"v"}]'
+  assert_case "reply-dedup-newest" '[{"key":"a","reply":"2"},{"key":"a","reply":"1"}]'
+  assert_case "reply-add-copies"   '[{"key":"a","reply":"1"}]'
+  assert_case "reply-add-ignores"  '[[],[],[]]'
+  assert_case "reply-cap"          '[{"key":"b","reply":"2"},{"key":"c","reply":"3"}]'
+  assert_case "reply-isolated-by-key" '[["no","yes"],["yes"],[],[],["p"]]'
+  assert_case "reply-query"        '[["yes"],[],[0,1]]'
+}
+# ---------- END ReplyHistory.js ----------
+
 check_sgr
 check_shellline
 check_outblock
+check_replyhistory
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
