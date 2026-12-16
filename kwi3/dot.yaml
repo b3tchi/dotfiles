@@ -98,6 +98,45 @@ linux:
       # The phone (postmarketOS/Nura, apk) runs kwi3 on KWin, not the X11
       # host below: kwi3/install-nura.sh, and nothing else in this script.
       if command -v apk >/dev/null 2>&1; then
+        # The Nothing Phone's session stack. postmarketos-ui-sxmo-de-sway
+        # used to pull all of it in; with sxmo dropped (2026-12-16) these are
+        # world entries of their own: tinydm starts the session
+        # (kwi3-phone-session via ~/.profile), wvkbd is kwin's
+        # --inputmethod, swayidle drives spacewar-idle-suspend, wl-clipboard
+        # the clip-loop, foot/grim/slurp are hwctl's and kwi3-shot's, the
+        # rest are the network, modem, bluetooth and audio services the
+        # session runs on. Spacewar only: the pipa tablet's greeter and
+        # packages come from nothing-pmos's pipa/install.sh.
+        if apk info -e device-nothing-spacewar >/dev/null 2>&1; then
+          missing=""
+          for p in tinydm tinydm-systemd wvkbd wvkbd-mobintl swayidle \
+              wl-clipboard foot grim slurp iproute2 ncurses ncurses-terminfo \
+              brightnessctl brightnessctl-udev upower upower-systemd \
+              xdg-user-dirs xdg-user-dirs-systemd xdg-desktop-portal \
+              xdg-document-portal xdg-desktop-portal-gtk \
+              font-dejavu font-dejavu-sans-mono-nerd \
+              postmarketos-base-ui postmarketos-base-ui-audio \
+              postmarketos-base-ui-audio-backend-pipewire \
+              postmarketos-base-ui-alsa-utils alsa-utils alsa-utils-systemd \
+              alsa-utils-udev pipewire-alsa pipewire-spa-bluez \
+              pipewire-spa-libcamera soc-qcom-pulseaudio-systemd \
+              bluez bluez-systemd \
+              postmarketos-base-ui-networkmanager networkmanager \
+              networkmanager-systemd networkmanager-wifi networkmanager-wwan \
+              networkmanager-bluetooth networkmanager-cli networkmanager-tui \
+              postmarketos-config-nftables \
+              postmarketos-config-nftables-networkmanager dnsmasq \
+              postmarketos-base-ui-wifi-wpa_supplicant wpa_supplicant \
+              wpa_supplicant-systemd \
+              postmarketos-base-ui-modemmanager \
+              postmarketos-base-ui-modemmanager-systemd modemmanager \
+              modemmanager-systemd modemmanager-udev \
+              mobile-broadband-provider-info routewrangler \
+              routewrangler-systemd; do
+            apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
+          done
+          [ -z "$missing" ] || doas apk add $missing || exit 1
+        fi
         sh "$HOME/.dotfiles/kwi3/install-nura.sh"
         exit $?
       fi
