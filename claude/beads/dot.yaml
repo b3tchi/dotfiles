@@ -1,4 +1,7 @@
 linux:
+  links:
+    beads-dolt.service: ~/.config/systemd/user/beads-dolt.service
+
   installs:
     cmd: |
       # bd tooling stack: dolt + bd + perles (kept together — bd uses dolt as
@@ -81,6 +84,22 @@ linux:
       if ! command -v perles >/dev/null 2>&1 && [ -x "$HOME/go/bin/perles" ]; then
         mkdir -p "$HOME/.local/bin"
         ln -sf "$HOME/go/bin/perles" "$HOME/.local/bin/perles"
+      fi
+
+      # Shared dolt server at login (beads-dolt.service, linked above): bd
+      # never auto-starts it. A server bd itself started holds port 3308,
+      # so that one is stopped first, then the unit takes over. Matched by
+      # its command line, not bd's pid file: bd can lose that file while
+      # the server keeps running, and `bd dolt stop` then says "not
+      # running". No systemd user session (Termux): skipped, `bd dolt
+      # start` by hand there.
+      if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+        systemctl --user daemon-reload
+        if ! systemctl --user is-active --quiet beads-dolt.service; then
+          pkill -f "dolt sql-server --config $HOME/.beads/shared-server/dolt-server-config.yaml" && sleep 2
+          systemctl --user enable --now beads-dolt.service ||
+            echo "WARNING: beads-dolt.service did not start (no ~/.beads/shared-server yet? run 'bd dolt start' once)"
+        fi
       fi
 
       # bd repo hygiene — only run if invoked from a repo with .beads/.

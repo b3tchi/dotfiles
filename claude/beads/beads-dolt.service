@@ -1,0 +1,19 @@
+# beads' shared dolt sql-server (127.0.0.1:3308, every repo's .beads).
+# bd >= 1.3 never auto-starts a server ("nothing is auto-started"), so
+# after a reboot every bd call failed with "connection refused" until
+# someone ran `bd dolt start`. This runs the exact command bd dolt start
+# runs, from the state bd keeps in ~/.beads/shared-server (created by the
+# first `bd dolt start` on a machine). Linked + enabled by the
+# claude/beads dot.
+[Unit]
+Description=beads shared dolt sql-server (127.0.0.1:3308)
+ConditionPathExists=%h/.beads/shared-server/dolt-server-config.yaml
+
+[Service]
+WorkingDirectory=%h/.beads/shared-server/dolt
+ExecStart=%h/.local/bin/dolt sql-server --config %h/.beads/shared-server/dolt-server-config.yaml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
