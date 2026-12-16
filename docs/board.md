@@ -21,10 +21,9 @@ sections when status flips.
 
 ## spec
 
-- [[sp052|cmdline-reply-input]]
-
 ## ready
 
+- [[sp052|cmdline-reply-input]]
 - [[sp048|us031-photo-gallery]]
 - [[sp046|camera-switch-carry-over]]
 - [[sp044|us028-ultrawide-lens-focus-control]]
