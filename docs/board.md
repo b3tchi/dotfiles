@@ -21,6 +21,8 @@ sections when status flips.
 
 ## spec
 
+- [[sp052|cmdline-reply-input]]
+
 ## ready
 
 - [[sp048|us031-photo-gallery]]
