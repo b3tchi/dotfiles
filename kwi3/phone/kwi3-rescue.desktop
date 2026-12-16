@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=kwi3 rescue console
+Comment=tinydm fallback when kwi3 does not start (kwi3 dot)
+Exec=/usr/local/bin/kwi3-rescue
+Type=Application

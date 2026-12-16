@@ -136,6 +136,19 @@ linux:
             apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
           done
           [ -z "$missing" ] || doas apk add $missing || exit 1
+
+          # tinydm's fallback session: kwi3/phone/kwi3-rescue (see its
+          # header), in place of sxmo's swmo.desktop. tinydm only accepts
+          # sessions under /usr/share/wayland-sessions or xsessions.
+          # Written only when changed, so a re-run needs no doas.
+          RESCUE="$HOME/.dotfiles/kwi3/phone"
+          RESCUE_DESKTOP=/usr/share/wayland-sessions/kwi3-rescue.desktop
+          cmp -s "$RESCUE/kwi3-rescue" /usr/local/bin/kwi3-rescue ||
+            doas install -Dm755 "$RESCUE/kwi3-rescue" /usr/local/bin/kwi3-rescue || exit 1
+          cmp -s "$RESCUE/kwi3-rescue.desktop" "$RESCUE_DESKTOP" ||
+            doas install -Dm644 "$RESCUE/kwi3-rescue.desktop" "$RESCUE_DESKTOP" || exit 1
+          [ "$(readlink -f /var/lib/tinydm/default-session.desktop)" = "$RESCUE_DESKTOP" ] ||
+            doas tinydm-set-session -f -s "$RESCUE_DESKTOP" || exit 1
         fi
         sh "$HOME/.dotfiles/kwi3/install-nura.sh"
         exit $?

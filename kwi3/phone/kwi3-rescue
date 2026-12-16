@@ -1,0 +1,23 @@
+#!/bin/sh
+# kwi3-rescue - tinydm's configured session on the Nothing Phone, which only
+# runs when kwi3 does not: ~/.profile's kwi3-phone-session line execs kwi3
+# when `want` says yes, so tinydm reaches this file only on a no (crash
+# guard after the password, `stop`, or `disable`). It replaced SXMO
+# (swmo.desktop) as that fallback when sxmo was dropped (2026-12-16).
+#
+# A console, not a compositor: the usual reason to land here is a KWin or
+# kwi3 that will not start, so the fallback must not need either. It is a
+# shell on tty1 (the Clicks keyboard types into it). Leaving the shell ends
+# the session, tinydm (Restart=always) starts again and kwi3 gets its next
+# try; `kwi3-phone-session disable` first keeps this console instead.
+#
+# tinydm-run-session points stdout/stderr at ~/.local/state/tinydm.log;
+# stdin is still tty1 (StandardInput=tty-fail), so both go back to it.
+# Not a login shell: that would source ~/.profile, and so ask
+# kwi3-phone-session again from inside its own fallback.
+exec >/dev/tty 2>&1
+echo "kwi3-rescue: kwi3 is not running on this screen."
+echo "  last tries:  tail ~/.local/state/kwi3-phone.log"
+echo "  session log: ~/.local/state/tinydm.log"
+echo "  exit         ends this console; tinydm starts kwi3 again"
+exec /bin/sh -i
