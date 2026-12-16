@@ -81,6 +81,7 @@ Scope {
     property string _askErr: ""        // survives capture ticks (they reset `status`)
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
+    property string _askPrompt: ""     // its placeholder ("Password: (sudo ls)")
     property string _lastSent: ""      // last line sent (shown in the prompt)
 
     property bool blockRunning: false  // the shown block has no end marker yet
@@ -480,7 +481,6 @@ Scope {
             root.outputShown = false
         }
         combo.masked = false
-        combo.placeholder = "command"
         combo.setText("")
         root._histPos = -1
         secretComp.createObject(root, { fifo: fifo, secret: text })
@@ -491,7 +491,7 @@ Scope {
         root._answer("")                 // a still-pending older request fails
         if (!win.visible) root.show()
         root._askFifo = fifo
-        combo.placeholder = prompt + " (" + root._lastSent + ")"
+        root._askPrompt = prompt + " (" + root._lastSent + ")"
         combo.masked = true              // clears any typed text
         combo.forceFocus()
     }
@@ -743,7 +743,9 @@ Scope {
             // default (fuzzy, histFiltered), Ctrl+R: the completions; none
             // while walking the history with Up/Down
             model: (combo.masked || combo.search === "") ? [] : root.histSearch ? (root._histPos === -1 ? root.histFiltered : []) : carapace.rows
-            placeholder: root.histSearch ? "history" : "command"
+            // declarative only: an assignment elsewhere would break the
+            // binding and freeze it (Ctrl+R then looks dead)
+            placeholder: root._askFifo !== "" ? root._askPrompt : root.histSearch ? "history" : "command"
             keyFilter: root._key
 
             delegate: Component {

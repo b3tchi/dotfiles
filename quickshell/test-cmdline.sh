@@ -440,6 +440,7 @@ ShellRoot {
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
     function histmode(): string { return dlg.histSearch ? "1" : "0" }
+    function placeholder(): string { return dlg.placeholderText }
     function rows(): string { return String(dlg.rowCount()) }
     function exitline(): string { return dlg.exitLineText }
     // sp050 task 2 layout probes (window coords == screen coords under Xvfb)
@@ -876,6 +877,15 @@ EXP_SHOWN=1; [ "$SELFTEST" = 1 ] && EXP_SHOWN=0
 if [ "$_m0" = 1 ] && [ "$_cat" = done ] && [ "$_ans" = 0 ] && [ "$(qipc call cmdlinetest masked)" = 0 ] \
    && [ "$(qipc call cmdlinetest shown)" = "$EXP_SHOWN" ]; then ok tap-outside-masked-cancels
 else fail tap-outside-masked-cancels "masked before=$_m0 reader=$_cat ans=${_ans}B masked=$(qipc call cmdlinetest masked) shown=$(qipc call cmdlinetest shown)"; fi
+
+# askpass-placeholder-follows-mode: after a password prompt ends, the
+# placeholder follows the dropdown mode again ("history" by default, Ctrl+R
+# "command"), not a fixed string left by the prompt
+_p0="$(qipc call cmdlinetest placeholder)"
+key ctrl+r; sleep 0.2; _p1="$(qipc call cmdlinetest placeholder)"
+key ctrl+r; sleep 0.2; _p2="$(qipc call cmdlinetest placeholder)"
+if [ "$_p0" = history ] && [ "$_p1" = command ] && [ "$_p2" = history ]; then ok askpass-placeholder-follows-mode
+else fail askpass-placeholder-follows-mode "placeholder after=[$_p0] ctrl+r=[$_p1] ctrl+r=[$_p2]"; fi
 
 # tap-inside-stays: a tap on the panel (input row, output area) keeps it shown
 IY=$(gf 1); IH=$(gf 2)
