@@ -1,0 +1,15 @@
+# WSL exposes libcuda.so.1 as a plain file, so every ldconfig run warns
+# "libcuda.so.1 is not a symbolic link". The lib dir is an overlay that WSL
+# rebuilds on restart, so relink before each transaction. Must be
+# PreTransaction: pacman runs its own ldconfig before post hooks.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Fixing WSL libcuda symlink...
+When = PreTransaction
+Exec = /bin/sh -c 'cd /usr/lib/wsl/lib 2>/dev/null || exit 0; if [ -f libcuda.so.1.1 ] && [ ! -L libcuda.so.1 ]; then ln -sf libcuda.so.1.1 libcuda.so.1; fi; exit 0'

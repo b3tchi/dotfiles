@@ -20,6 +20,11 @@ linux:
             echo 0 | sudo tee /proc/sys/fs/binfmt_misc/DOSWin > /dev/null
           fi
         fi
+        # Silence ldconfig's "libcuda.so.1 is not a symbolic link" on every
+        # pacman transaction (details in the hook file).
+        if command -v pacman >/dev/null; then
+          sudo install -Dm644 ~/.dotfiles/wsl/00-wsl-libcuda.hook /etc/pacman.d/hooks/00-wsl-libcuda.hook
+        fi
       fi
 
 windows:
