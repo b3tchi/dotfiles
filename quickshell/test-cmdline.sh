@@ -369,6 +369,99 @@ else
   printf 'skip background cases (no nu)\n'
 fi
 
+# ---- sp052 task 1: `state` and `reply` verbs (real nu + init.nu) ----
+# state = what cmdline:0.0 is doing: idle | reply | secret. reply = one stdin
+# line to the running command; prints the state it acted on. Dummy secrets only.
+if command -v nu >/dev/null 2>&1; then
+  tm kill-session -t cmdline >/dev/null 2>&1
+  RD="$(mktemp -d /tmp/qs-cmdline-reply.XXXXXX)"
+  EXP_IDLE=idle; [ "${SELFTEST:-0}" = 1 ] && EXP_IDLE=wrong
+
+  # state-no-session: idle, creates nothing
+  _out="$(sh "$CMD" state 2>&1)"; _rc=$?
+  if [ $_rc -eq 0 ] && [ "$_out" = "$EXP_IDLE" ] && ! tm has-session -t =cmdline 2>/dev/null; then ok state-no-session
+  else fail state-no-session "rc=$_rc out=[$_out]"; fi
+
+  QS_CMDLINE_SHELL="nu --no-config-file -e 'source $HERE/cmdline/init.nu'"; export QS_CMDLINE_SHELL
+  sh "$CMD" session
+  wait_cap "❯" 15 || fail state-prompt "nu never showed a prompt"
+  sleep 0.5
+  # wait_state <want>: poll up to 8 s, leaves the last answer in $_st
+  wait_state() { _t=0; while [ $_t -lt 80 ]; do _st="$(sh "$CMD" state 2>&1)"; [ "$_st" = "$1" ] && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
+  # st_case <name> <command> <want>: run it, check the state once it has asked
+  # (its prompt, "Q>" style text given as $4, is on screen), end it with Ctrl+C
+  st_case() {
+    printf '%s\n' "$2" | sh "$CMD" send
+    _t=0; while [ $_t -lt 80 ]; do sh "$CMD" capture | sed 's/\x1b\[[0-9;:]*m//g' | grep -q "^$4" && break; sleep 0.1; _t=$((_t+1)); done
+    sleep 0.4; _st="$(sh "$CMD" state 2>&1)"
+    if [ "$_st" = "$3" ]; then ok "$1"; else fail "$1" "got=[$_st] want=$3"; fi
+    sh "$CMD" interrupt; wait_state idle || fail "$1-ends" "state=[$_st]"
+    tm clear-history -t cmdline:0.0
+  }
+
+  if wait_state "$EXP_IDLE"; then ok state-idle; else fail state-idle "got=[$_st]"; fi
+  st_case state-reply-read       "bash -c 'read -p \"name1: \" x'"          reply  'name1: '
+  st_case state-secret-read-s    "bash -c 'read -s -p \"hidden2: \" x'"     secret 'hidden2: '
+  st_case state-plain-nu-input   'input "name3: "'                          reply  'name3: '
+  st_case state-secret-nu-input-s 'input -s "Password: "'                   secret 'Password: '
+  st_case state-secret-text-user "bash -c 'read -e -p \"[x] password for jo: \" x'" secret '\[x\] password for jo: '
+  st_case state-text-not-prompt  "bash -c 'echo Password changed; sleep 20'" reply 'Password changed'
+  st_case state-text-whole-word  "bash -c 'read -p \"spinning: \" x'"       reply  'spinning: '
+  st_case state-scrolled-out     "bash -c 'seq 700; read -s -p \"hidden4: \" x'" secret 'hidden4: '
+
+  # rd_case <name> <reader command> <prompt> <text> <want state>: the program
+  # must read exactly <text>
+  rd_case() {
+    rm -f "$RD/out"
+    printf '%s\n' "$2" | sh "$CMD" send
+    wait_cap "$3" 8; sleep 0.4
+    _st="$(printf '%s\n' "$4" | sh "$CMD" reply 2>&1)"; _rc=$?
+    _t=0; while [ $_t -lt 50 ] && [ ! -e "$RD/out" ]; do sleep 0.1; _t=$((_t+1)); done
+    sleep 0.2
+    printf '[%s]' "$4" > "$RD/want"
+    if [ $_rc -eq 0 ] && [ "$_st" = "$5" ] && cmp -s "$RD/out" "$RD/want"; then ok "$1"
+    else fail "$1" "rc=$_rc state=[$_st] out=[$(cat "$RD/out" 2>/dev/null)]"; fi
+    wait_state idle
+  }
+  rd_case reply-byte-exact  "bash -c 'read -rp \"r1: \" x; printf \"[%s]\" \"\$x\" > $RD/out'"  "r1: " "-n; it's \"q\" \\t é \$HOME" reply
+  rd_case reply-secret      "bash -c 'read -rsp \"r2: \" x; printf \"[%s]\" \"\$x\" > $RD/out'" "r2: " "dummy; s3" secret
+  rd_case reply-empty       "bash -c 'read -rp \"r3: \" x; printf \"[%s]\" \"\$x\" > $RD/out'"  "r3: " "" reply
+
+  # reply-idle-sends-nothing: never runs as a command
+  _n0=$(tm capture-pane -p -t cmdline:0.0 | cksum)
+  _st="$(printf 'touch %s/ran\n' "$RD" | sh "$CMD" reply 2>&1)"; _rc=$?; sleep 1
+  if [ $_rc -eq 0 ] && [ "$_st" = idle ] && [ ! -e "$RD/ran" ] && [ "$(tm capture-pane -p -t cmdline:0.0 | cksum)" = "$_n0" ]; then
+    ok reply-idle-sends-nothing
+  else fail reply-idle-sends-nothing "rc=$_rc state=[$_st]"; fi
+
+  # reply-not-in-argv / reply-no-buffer-left / reply-paste-fails-clean: a tmux
+  # wrapper logs every argv; with PASTE_FAIL its paste-buffer fails
+  mkdir -p "$RD/bin"
+  cat > "$RD/bin/tmux" <<SH
+#!/bin/sh
+printf '%s\\n' "\$*" >> "$RD/argv"
+case " \$* " in *' paste-buffer '*) [ -n "\${PASTE_FAIL:-}" ] && exit 1 ;; esac
+exec $(command -v tmux) "\$@"
+SH
+  chmod +x "$RD/bin/tmux"; : > "$RD/argv"
+  printf '%s\n' "bash -c 'read -rsp \"r4: \" x; read -rsp \"r5: \" y; sleep 1'" | sh "$CMD" send
+  wait_cap "r4: " 8; sleep 0.4
+  _st="$(printf 'dummy-Zq9\n' | PASTE_FAIL=1 PATH="$RD/bin:$PATH" sh "$CMD" reply 2>/dev/null)"; _rc=$?
+  if [ $_rc -ne 0 ] && [ -z "$_st" ] && grep -q paste-buffer "$RD/argv" && [ -z "$(tm list-buffers 2>/dev/null)" ]; then ok reply-paste-fails-clean
+  else fail reply-paste-fails-clean "rc=$_rc state=[$_st] buffers=$(tm list-buffers 2>/dev/null | wc -l)"; fi
+  printf 'dummy-Zq9\n' | PATH="$RD/bin:$PATH" sh "$CMD" reply >/dev/null 2>&1; _rc=$?
+  if [ $_rc -eq 0 ] && wait_cap "r5: " 5 && ! grep -q 'Zq9' "$RD/argv"; then ok reply-not-in-argv
+  else fail reply-not-in-argv "rc=$_rc"; fi
+  if [ $_rc -eq 0 ] && [ -z "$(tm list-buffers 2>/dev/null)" ]; then ok reply-no-buffer-left
+  else fail reply-no-buffer-left "rc=$_rc"; fi
+
+  rm -rf "$RD"
+  tm kill-session -t cmdline >/dev/null 2>&1
+  QS_CMDLINE_SHELL=sh; export QS_CMDLINE_SHELL
+else
+  printf 'skip state/reply cases (no nu)\n'
+fi
+
 # ===================================================== DIALOG (task 8) =====
 # Cmdline.qml hosted by a private quickshell under Xvfb, driven with xdotool;
 # private tmux socket (QS_CMDLINE_TMUX above) behind a call-counting tmux stub.
