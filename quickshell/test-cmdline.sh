@@ -15,6 +15,11 @@ CMD="$HERE/qs-cmdline.sh"
 SOCK="qs-test-$$"
 export QS_CMDLINE_TMUX="-L$SOCK"
 export QS_CMDLINE_INIT="$HERE/cmdline/init.nu"
+# Run as if started from the user's nushell: it exports its cmd-anchor guards
+# (CMD_ANCHOR_HOOKS from scripts/cmd-anchor.nu, CMD_ANCHOR_PROMPT from
+# apps/starship.nu). A fresh nu must still add its own stamp hooks and the
+# init.nu prompt, so the whole suite runs with the inherited values set.
+export CMD_ANCHOR_HOOKS=1 CMD_ANCHOR_PROMPT=1
 PASS=0; FAIL=0
 
 # notify-send stub for the WHOLE suite (sp051 task 2): a finished job-N command
@@ -120,7 +125,7 @@ exit 0
 SH
 cat > "$T3/bg-job" <<'SH'
 #!/bin/sh
-tmux $QS_CMDLINE_TMUX new-window -d -t cmdline:7 -n job-1 sh
+tmux $QS_CMDLINE_TMUX new-window -d -t cmdline:7 -n job-1 sh 2>>"${0%/*}/bg.err"
 echo job-1
 SH
 # the job finished and was renamed before the verb resolved it
@@ -145,7 +150,7 @@ t3run() { # <bg stub> [term]  -> runs the verb; term "" = unset QS_CMDLINE_TERM
 EXP_T3J="cmdline:7"; [ "${SELFTEST:-0}" = 1 ] && EXP_T3J="cmdline:job-1"
 t3run bg-job sh; _rc=$?
 if [ $_rc -eq 0 ] && [ "$(cat "$T3/launch.log")" = "sh --session $EXP_T3J" ]; then ok terminal-running-job-argv
-else fail terminal-running-job-argv "rc=$_rc log=[$(cat "$T3/launch.log")]"; fi
+else fail terminal-running-job-argv "rc=$_rc log=[$(cat "$T3/launch.log")] windows=[$(tm list-windows -t cmdline -F '#{window_index}:#{window_name}' 2>&1 | tr '\n' ' ')] stub=[$(cat "$T3/bg.err" 2>/dev/null)]"; fi
 # terminal-target-survives-rename: the target is the window index, so the
 # finish hook's job-1 -> job-1-done rename cannot break the attach
 tm kill-window -t cmdline:7 >/dev/null 2>&1

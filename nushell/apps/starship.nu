@@ -44,7 +44,9 @@ $env.STARSHIP_SESSION_KEY = (random chars -l 16)
 
 # The last command's end stamp on the prompt's first row: cmd-anchor-row
 # (scripts/cmd-anchor.nu, sourced by config.nu before this file).
-$env.CMD_ANCHOR_PROMPT = "1"   # (quickshell/cmdline/init.nu: the prompt has the stamp)
+# (quickshell/cmdline/init.nu: the prompt has the stamp). This shell's pid:
+# a nu started from this one inherits the variable, not the prompt.
+$env.CMD_ANCHOR_PROMPT = ($nu.pid | into string)
 $env.PROMPT_COMMAND = {||
 	let width = (try { (term size).columns } catch { 0 })
 	cmd-anchor-row (

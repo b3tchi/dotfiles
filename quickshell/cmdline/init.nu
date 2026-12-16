@@ -18,7 +18,9 @@ alias sudo = ^sudo -A
 # user config (sourcing twice adds the hooks once). Without the user's
 # prompt, a bare one carrying the end stamp.
 source ../../nushell/scripts/cmd-anchor.nu
-if ($env.CMD_ANCHOR_PROMPT? | is-empty) {
+# (CMD_ANCHOR_PROMPT is the pid of the shell whose prompt has the stamp; an
+# inherited value from a parent nu does not count)
+if ($env.CMD_ANCHOR_PROMPT? | default "") != ($nu.pid | into string) {
     $env.PROMPT_COMMAND = {|| cmd-anchor-row "" }
     $env.PROMPT_COMMAND_RIGHT = {|| "" }
     $env.PROMPT_INDICATOR = "❯ : "

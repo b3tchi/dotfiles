@@ -51,8 +51,10 @@ def cmd-anchor-row [p: string] {
     $rows | update $i $"($row)('' | fill --width $pad)(ansi dark_gray)($stamp)(ansi reset)" | str join "\n"
 }
 
-if ($env.CMD_ANCHOR_HOOKS? | is-empty) {
-    $env.CMD_ANCHOR_HOOKS = "1"
+# The guard holds this shell's pid: $env is exported, so a nu started from
+# this one inherits the variable but not the hooks, and must add its own.
+if ($env.CMD_ANCHOR_HOOKS? | default "") != ($nu.pid | into string) {
+    $env.CMD_ANCHOR_HOOKS = ($nu.pid | into string)
     $env.CMD_ID = ""
     $env.CMD_START = null
     $env.CMD_END = ""   # the last command's end stamp, for the prompt's first row
