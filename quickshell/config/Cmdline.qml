@@ -30,12 +30,15 @@
 // Keys (Combo submitMode): Enter -> send; Tab -> complete; Up/Down walk the
 // dialog history when there are no completion rows (else Combo navigates the
 // rows); Ctrl+C -> interrupt; Ctrl+T -> continue in terminal; Esc -> hide.
+// While a command runs the line is a reply to it (inputMode, sp052): see
+// "input mode" below.
 //
 // Env knobs (all optional; tests set them):
 //   QS_CMDLINE_SH   path to qs-cmdline.sh (default ~/.dotfiles/quickshell/qs-cmdline.sh)
 //   QS_CMDLINE_TMUX read by qs-cmdline.sh itself (inherited by the children)
 //   XDG_RUNTIME_DIR owner pid file: $XDG_RUNTIME_DIR/qs-cmdline/owner (dir 0700)
-//   XDG_STATE_HOME  history: $XDG_STATE_HOME/quickshell/cmdline-history
+//   XDG_STATE_HOME  history: $XDG_STATE_HOME/quickshell/cmdline-history,
+//                   replies: cmdline-replies beside it (0600)
 //
 // Test: quickshell/test-cmdline.sh (DIALOG section; Xvfb + xdotool + a
 // private tmux socket).
@@ -46,6 +49,7 @@ import QtQuick.Window
 import "Common"
 import "Common/Sgr.js" as Sgr
 import "Common/OutBlock.js" as OutBlock
+import "Common/ReplyHistory.js" as ReplyHistory
 
 Scope {
     id: root
@@ -72,7 +76,8 @@ Scope {
         ? outText.contentHeight / outText.lineCount : outFm.height
     readonly property string placeholderText: combo.placeholder
     readonly property string statusText:
-        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr : root._termErr)
+        root.status !== "" ? root.status : (root._askErr !== "" ? root._askErr
+            : root._replyErr !== "" ? root._replyErr : root._termErr)
     // "exit N <run time>" of the last finished command ("exit 0 302ms"): on a
     // line of its own at the bottom of the output, above the input (not the
     // status row); red when N != 0, else dark gray. "" while it runs.
@@ -82,7 +87,8 @@ Scope {
     property string _termErr: ""       // "no terminal" etc.; survives capture ticks
     property string _askFifo: ""       // FIFO of the pending askpass; "" = none
     property string _askPrompt: ""     // its placeholder ("Password: (sudo ls)")
-    property string _lastSent: ""      // last line sent (shown in the prompt)
+    property string _lastSent: ""      // last COMMAND sent (shown in the prompt); "" = not ours
+    property string _replyErr: ""      // "command finished, reply not sent"; survives capture ticks
 
     property bool blockRunning: false  // the shown block has no end marker yet
     property string _blockId: ""       // id of the block shown ("" = raw pane / none)
@@ -191,6 +197,113 @@ Scope {
         combo.setText(root._walkText)
     }
 
+    // ── input mode (sp052) ──
+    // command  nothing runs: the line is a command (history / completions)
+    // reply    a command runs: the line answers it. Offers only past replies to
+    //          the same command; Enter sends what is typed, Tab / a tap fills in
+    // secret   it asks for a password: nothing offered, nothing stored
+    // `qs-cmdline.sh state` decides (_paneState); an unfinished block counts as
+    // running before the first answer is in.
+    property string _paneState: "idle"
+    readonly property string inputMode: root._paneState === "secret" ? "secret"
+        : (root._paneState === "reply" || root.blockRunning) ? "reply" : "command"
+    onInputModeChanged: { root._histPos = -1; combo.setIndex(0) }
+
+    // Asked after a submit, on open, when the capture changed, and on every
+    // tick while not idle (a prompt can turn echo off without any output). An
+    // idle dialog with unchanged output asks nothing.
+    property bool _stateDue: false
+    property int _stateGen: 0          // a hide makes an answer on its way stale
+    Process {
+        id: stateProc
+        property int gen: 0
+        running: false
+        command: ["sh", root.cmdSh, "state"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var t = text.trim()
+                if (stateProc.gen === root._stateGen && /^(idle|reply|secret)$/.test(t)) root._paneState = t
+            }
+        }
+    }
+    function _pollState() {
+        if (stateProc.running || bgProc.running) return
+        if (root._paneState === "idle" && !root._stateDue) return
+        root._stateDue = false
+        stateProc.gen = root._stateGen
+        stateProc.running = true
+    }
+
+    // ── past replies (Common/ReplyHistory.js), newest last, own file (0600) ──
+    readonly property string repliesPath: root.historyPath.replace(/cmdline-history$/, "cmdline-replies")
+    property var replies: []
+    property string _cmdBlock: ""      // block id of _lastSent; "" = not seen yet
+    readonly property string replyKey: ReplyHistory.key(root._lastSent)
+    readonly property var replyRows: root.inputMode === "reply"
+        ? ReplyHistory.forKey(root.replies, root.replyKey, combo.search, Fuzzy.fzf) : []
+    Process {
+        running: true
+        command: ["cat", root.repliesPath]
+        stdout: StdioCollector {
+            onStreamFinished: root.replies = ReplyHistory.parse(text).concat(root.replies).slice(-root.historyCap)
+        }
+    }
+    // the content goes in on stdin, never in an argv
+    Process {
+        id: replyWriter
+        property bool again: false
+        running: false
+        stdinEnabled: true
+        command: ["sh", "-c",
+            'umask 077; mkdir -p "$(dirname "$1")" && cat > "$1.new" && mv -f "$1.new" "$1"', "sh", root.repliesPath]
+        onStarted: { write(ReplyHistory.format(root.replies)); stdinEnabled = false }
+        onExited: { stdinEnabled = true; if (again) { again = false; running = true } }
+    }
+    function _storeReply(key, text) {
+        var next = ReplyHistory.add(root.replies, key, text, root.historyCap)
+        if (next === root.replies) return
+        root.replies = next
+        if (replyWriter.running) replyWriter.again = true
+        else replyWriter.running = true
+    }
+
+    // `qs-cmdline.sh reply`: the text goes in on stdin; the verb prints what
+    // the pane was doing when it was delivered, and only "reply" may be stored.
+    Component {
+        id: replyComp
+        Process {
+            id: rp
+            property string line: ""
+            property string key: ""
+            property bool hidden: false      // typed at a password prompt
+            property int code: -1
+            property bool exitDone: false
+            property bool outDone: false
+            running: true
+            stdinEnabled: true
+            command: ["sh", root.cmdSh, "reply"]
+            stdout: StdioCollector { onStreamFinished: { rp.outDone = true; rp._finish() } }
+            onStarted: { rp.write(rp.line + "\n") }
+            onExited: (c, st) => { rp.code = c; rp.exitDone = true; rp._finish() }
+            function _finish() {
+                if (!exitDone || !outDone) return
+                root._replied(code === 0 ? stdout.text.trim() : "", line, key, hidden)
+                line = ""
+                rp.destroy()
+            }
+        }
+    }
+    function _replied(state, text, key, hidden) {
+        root._stateDue = true
+        if (state === "reply" && !hidden) root._storeReply(key, text)
+        if (state === "reply" || state === "secret") return
+        if (state === "idle") root._paneState = "idle"
+        if (!win.visible) return
+        root._replyErr = state === "idle" ? "command finished, reply not sent" : "reply not sent"
+        // give the text back to edit or run, unless it was a secret
+        if (!hidden && combo.search === "") combo.setText(text)
+    }
+
     // Typing (anything but our own setText) ends a walk.
     property string _walkText: ""
     Connections {
@@ -259,10 +372,15 @@ Scope {
         var raw = text.replace(/\s+$/, "")      // drop the blank pane tail
         if (raw === root._lastRaw) return
         root._lastRaw = raw
+        root._stateDue = true
         var r = OutBlock.extract(raw)
         if (r.mode === "block") {
             if (r.id === root._staleId) return      // still the pre-submit command
             root._staleId = ""
+            // the first new block after a submit is that command's; any other
+            // was typed in an attached terminal: not ours, no replies for it
+            if (root._cmdBlock === "" && r.id !== root._blockId) root._cmdBlock = r.id
+            else if (root._cmdBlock !== r.id) root._lastSent = ""
             root._blockId = r.id
             root.blockRunning = r.running
             root._exitText = (!r.running && r.exit !== null && r.id !== root._exitAckId)
@@ -281,7 +399,7 @@ Scope {
         interval: 150
         repeat: true
         running: win.visible
-        onTriggered: root._capture()
+        onTriggered: { root._capture(); root._pollState() }
     }
 
     // `qs-cmdline.sh send`: the line goes in on stdin. One Process per send so
@@ -296,6 +414,7 @@ Scope {
             command: ["sh", root.cmdSh, "send"]
             onStarted: { sp.write(sp.line + "\n") }
             onExited: (code, st) => {
+                root._stateDue = true
                 if (code !== 0) root.status = "send failed (exit " + code + ")"
                 sp.destroy()
             }
@@ -339,6 +458,7 @@ Scope {
         root._termErr = ""
         root._histPos = -1
         root.histSearch = true
+        root._stateDue = true
         win.visible = true
         combo.forceFocus()
         root._writeOwner()
@@ -368,7 +488,12 @@ Scope {
         root._exitAckId = root._blockId
         root._exitText = ""
         root._askErr = ""
+        root._replyErr = ""
+        root._paneState = "idle"          // asked again on the next open
+        root._stateGen++
         if (bg) {
+            root._lastSent = ""
+            root._cmdBlock = ""
             if (!bgProc.running) bgProc.running = true
             // the block now belongs to the job: the dialog starts clean
             root.blockRunning = false
@@ -412,18 +537,23 @@ Scope {
             return
         }
         root._askErr = ""
+        root._replyErr = ""
+        if (root.inputMode !== "command") {
+            // an answer to the running command: its output stays visible
+            replyComp.createObject(root, { line: text, key: root.replyKey, hidden: root.inputMode === "secret" })
+            if (text !== "") root.outputShown = true
+            combo.setText("")
+            return
+        }
         root._pushHistory(text)
-        root._lastSent = text
         if (text !== "") {          // an empty line runs nothing: keep the output
+            root._lastSent = text
+            root._cmdBlock = ""
             root.outputShown = true
-            // Only a FINISHED block goes stale. A reply to a running command
-            // (nu `input`, rm -i) must keep that command's output visible.
-            if (!root.blockRunning) {
-                root._staleId = root._blockId
-                root._lastRaw = ""
-                root._outputHtml = ""
-                root._exitText = ""
-            }
+            root._staleId = root._blockId
+            root._lastRaw = ""
+            root._outputHtml = ""
+            root._exitText = ""
         }
         sendComp.createObject(root, { line: text })
         root._histPos = -1
@@ -491,7 +621,7 @@ Scope {
         root._answer("")                 // a still-pending older request fails
         if (!win.visible) root.show()
         root._askFifo = fifo
-        root._askPrompt = prompt + " (" + root._lastSent + ")"
+        root._askPrompt = prompt + (root._lastSent !== "" ? " (" + root._lastSent + ")" : "")
         combo.masked = true              // clears any typed text
         combo.forceFocus()
     }
@@ -511,17 +641,24 @@ Scope {
         // completions (to edit it); Up/Down move in the list. No hints
         // before the first character: on an empty input (and while walking
         // with Up/Down) the keys walk the history line by line, as before.
-        // While a command runs, Enter sends the input as typed: it is a
-        // reply to the program (nu `input`, rm -i), not a search.
+        // While a command runs the line is a reply to it (inputMode): Enter
+        // sends it as typed, Tab fills in the selected past reply, Up/Down
+        // move in the list, Ctrl+R does nothing.
         if (ctrl && event.key === Qt.Key_R) {
-            if (!combo.masked) { root.histSearch = !root.histSearch; combo.setIndex(0) }
+            if (!combo.masked && root.inputMode === "command") { root.histSearch = !root.histSearch; combo.setIndex(0) }
+            return true
+        }
+        if (root.inputMode !== "command" && !combo.masked) {
+            if (event.key !== Qt.Key_Tab) return false
+            var p = combo.filtered[combo.index]
+            if (p) root._pickRow(p.row)
             return true
         }
         if (root.histSearch && !combo.masked && combo.search !== "" && root._histPos === -1) {
             var r = combo.filtered[combo.index]
             if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) return false
             if (event.key === Qt.Key_Tab) { if (r) root._pickHistory(r.row); return true }
-            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && r && !root.blockRunning) {
+            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && r) {
                 root.submitLine(r.row.display); return true
             }
             return false
@@ -546,9 +683,10 @@ Scope {
 
     CarapaceSource {
         id: carapace
-        // masked text is a secret: completion sees nothing, spawns nothing
-        line: combo.masked ? "" : combo.search
-        cursor: combo.masked ? 0 : combo.cursorPosition
+        // only a command completes: a reply or a secret spawns nothing
+        readonly property bool on: !combo.masked && root.inputMode === "command"
+        line: carapace.on ? combo.search : ""
+        cursor: carapace.on ? combo.cursorPosition : 0
     }
 
     // ── X11 shape: only the panel is part of the window ──
@@ -741,11 +879,14 @@ Scope {
             // empty input offers nothing (no hints before the first character;
             // completions: else every executable on PATH); the history by
             // default (fuzzy, histFiltered), Ctrl+R: the completions; none
-            // while walking the history with Up/Down
-            model: (combo.masked || combo.search === "") ? [] : root.histSearch ? (root._histPos === -1 ? root.histFiltered : []) : carapace.rows
+            // while walking the history with Up/Down. Reply mode: the past
+            // replies to this command, on an empty input too
+            model: root.inputMode !== "command" && !combo.masked ? root.replyRows
+                : (combo.masked || combo.search === "") ? [] : root.histSearch ? (root._histPos === -1 ? root.histFiltered : []) : carapace.rows
             // declarative only: an assignment elsewhere would break the
             // binding and freeze it (Ctrl+R then looks dead)
-            placeholder: root._askFifo !== "" ? root._askPrompt : root.histSearch ? "history" : "command"
+            placeholder: root._askFifo !== "" ? root._askPrompt
+                : root.inputMode !== "command" ? "reply" : root.histSearch ? "history" : "command"
             keyFilter: root._key
 
             delegate: Component {
@@ -797,7 +938,7 @@ Scope {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: { combo.setIndex(index); if (root.histSearch) root._pickHistory(row); else root._complete(row) }
+                        onClicked: { combo.setIndex(index); root._pickRow(row) }
                     }
                 }
             }
@@ -829,7 +970,7 @@ Scope {
         }
 
         // Tab button beside the input row's right edge (one input-row square):
-        // the same _complete(row) path as the Tab key (phone: no Tab key).
+        // the same _pickRow(row) path as the Tab key (phone: no Tab key).
         // Hidden while masked.
         Rectangle {
             id: tabBtn
@@ -851,7 +992,7 @@ Scope {
                 anchors.fill: parent
                 onClicked: {
                     if (combo.index >= 0 && combo.index < combo.filtered.length)
-                        root._complete(combo.filtered[combo.index].row)
+                        root._pickRow(combo.filtered[combo.index].row)
                 }
             }
         }
@@ -942,6 +1083,12 @@ Scope {
     function rowText(i) { var r = root._rowInfo[i]; return r ? r.text : "" }
     function rowFormat(i) { var r = root._rowInfo[i]; return r ? r.fmt : "" }
 
+    // a row goes into the input, never to the shell (Tab, ⇥, a tap)
+    function _pickRow(row) {
+        if (root.inputMode !== "command") combo.setText(row.display)
+        else if (root.histSearch) root._pickHistory(row)
+        else root._complete(row)
+    }
     function _complete(row) {
         var r = carapace.apply(row)
         combo.setText(r.line)

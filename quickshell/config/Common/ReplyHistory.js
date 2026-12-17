@@ -10,16 +10,19 @@
 
 var WORD = /^[A-Za-z][A-Za-z0-9_-]*$/
 var MAX_SUB = 2
+// leading NAME=value words; the value may be a secret and is never kept
+var ENV = /^(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)+/
 
 // The command a line runs: program name (no path, no nu `^`, no leading
 // `sudo`) + up to two subcommand words, up to the first flag or other
 // argument: "sudo /usr/bin/gh pr create -d" -> "gh pr create". Only the part
-// before the first | or ; counts. "" = no command.
+// before the first | or ; counts; NAME=value words in front are dropped.
+// "" = no command (or one not understood: quotes or = in the program name).
 function key(line) {
-    var t = String(line).split(/[|;]/)[0].trim().split(/\s+/)
-    if (t.length > 1 && t[0].replace(/^\^/, "") === "sudo" && t[1][0] !== "-") t.shift()
+    var l = String(line).trim().replace(ENV, "").replace(/^\^?sudo\s+(?!-)/, "").replace(ENV, "")
+    var t = l.split(/[|;]/)[0].trim().split(/\s+/)
     var prog = t[0].replace(/^\^/, "").replace(/^.*\//, "")
-    if (prog === "") return ""
+    if (prog === "" || /[="']/.test(prog)) return ""
     var out = [prog]
     for (var i = 1; i < t.length && i <= MAX_SUB && WORD.test(t[i]); i++) out.push(t[i])
     return out.join(" ")
