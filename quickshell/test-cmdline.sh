@@ -13,7 +13,9 @@ set -u
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 CMD="$HERE/qs-cmdline.sh"
 SOCK="qs-test-$$"
-export QS_CMDLINE_TMUX="-L$SOCK"
+# -f /dev/null: the user's tmux.conf hooks run tmux-cleanup on every window
+# switch, which kills unviewed windows - the main one too (dotfiles-dmkp).
+export QS_CMDLINE_TMUX="-L$SOCK -f /dev/null"
 export QS_CMDLINE_INIT="$HERE/cmdline/init.nu"
 # Run as if started from the user's nushell: it exports its cmd-anchor guards
 # (CMD_ANCHOR_HOOKS from scripts/cmd-anchor.nu, CMD_ANCHOR_PROMPT from
@@ -440,8 +442,12 @@ if command -v nu >/dev/null 2>&1; then
   cat > "$RD/bin/tmux" <<SH
 #!/bin/sh
 printf '%s\\n' "\$*" >> "$RD/argv"
-case " \$* " in *' paste-buffer '*) [ -n "\${PASTE_FAIL:-}" ] && exit 1 ;; esac
-exec $(command -v tmux) "\$@"
+if [ -n "\${PASTE_FAIL:-}" ]; then   # the paste target does not exist
+  for a in "\$@"; do shift; [ "\$a" = cmdline:0.0 ] && a=cmdline:99.9; set -- "\$@" "\$a"; done
+fi
+$(command -v tmux) "\$@"; rc=\$?
+case " \$* " in *' load-buffer '*) touch "$RD/loaded"; sleep "\${LOAD_LAG:-0}" ;; esac
+exit \$rc
 SH
   chmod +x "$RD/bin/tmux"; : > "$RD/argv"
   printf '%s\n' "bash -c 'read -rsp \"r4: \" x; read -rsp \"r5: \" y; sleep 1'" | sh "$CMD" send
@@ -454,6 +460,18 @@ SH
   else fail reply-not-in-argv "rc=$_rc"; fi
   if [ $_rc -eq 0 ] && [ -z "$(tm list-buffers 2>/dev/null)" ]; then ok reply-no-buffer-left
   else fail reply-no-buffer-left "rc=$_rc"; fi
+
+  # reply-killed-no-buffer: TERM right after the text reached tmux (quickshell
+  # stops the script) must not leave it in a buffer (dotfiles-zeod)
+  sh "$CMD" interrupt; wait_state idle; rm -f "$RD/loaded"
+  printf '%s\n' "bash -c 'read -rsp \"r6: \" x; sleep 1'" | sh "$CMD" send
+  wait_cap "r6: " 8; sleep 0.4
+  printf 'dummy-Zq9\n' > "$RD/in"
+  LOAD_LAG=2 PATH="$RD/bin:$PATH" sh "$CMD" reply < "$RD/in" >/dev/null 2>&1 & _rp=$!
+  _t=0; while [ $_t -lt 50 ] && [ ! -e "$RD/loaded" ]; do sleep 0.1; _t=$((_t+1)); done
+  kill -TERM "$_rp"; wait "$_rp" 2>/dev/null
+  if [ -e "$RD/loaded" ] && [ -z "$(tm list-buffers 2>/dev/null)" ]; then ok reply-killed-no-buffer
+  else fail reply-killed-no-buffer "buffers=$(tm list-buffers 2>/dev/null | wc -l)"; fi
 
   rm -rf "$RD"
   tm kill-session -t cmdline >/dev/null 2>&1

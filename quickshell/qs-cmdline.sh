@@ -181,9 +181,10 @@ cmd_reply() {
   _st="$(pane_state)"
   if [ "$_st" != idle ]; then
     _buf="qs-reply-$$"
-    # the newline is pasted as Enter
-    if ! printf '%s\n' "$_line" | tm load-buffer -b "$_buf" - 2>/dev/null \
-       || ! tm paste-buffer -d -b "$_buf" -t "$TARGET" 2>/dev/null; then
+    # one tmux call: the server pastes right after the load, so this script
+    # being killed cannot leave the text behind. The newline is pasted as Enter.
+    if ! printf '%s\n' "$_line" | tm load-buffer -b "$_buf" - \; \
+         paste-buffer -d -b "$_buf" -t "$TARGET" 2>/dev/null; then
       tm delete-buffer -b "$_buf" >/dev/null 2>&1
       die "reply not delivered"
     fi
