@@ -4,6 +4,10 @@
 #
 # usage: qs-cmdline.sh session     create the `cmdline` tmux session if absent
 #        qs-cmdline.sh send        read ONE line on stdin, run it in the pane
+#        qs-cmdline.sh state       print what the pane is doing: idle | reply | secret
+#        qs-cmdline.sh reply       read ONE line on stdin, give it to the RUNNING
+#                                  command; prints the state it acted on (idle =
+#                                  nothing sent)
 #        qs-cmdline.sh interrupt   send C-c to the pane
 #        qs-cmdline.sh capture     print the pane (with SGR) + 500 lines of history
 #                                  (the dialog cuts out the last command's block
@@ -20,6 +24,8 @@
 # server named by QS_CMDLINE_TMUX, and nothing else. Never a %pane/@window id.
 # `background` (sp051) adds lifecycle ops only on `job-N` windows:
 # new-window, swap-pane, list-windows, kill-window (its own unused window).
+# `state` / `reply` (sp052, [[adr0045]]) add list-panes (pid and tty of
+# cmdline:0.0) and load-buffer - / paste-buffer -d / delete-buffer into it.
 #
 # QS_CMDLINE_TMUX  tmux socket args prepended to every tmux call (e.g.
 #                  `-Lqs-test-123`); unset = the user's default server. The
@@ -123,6 +129,67 @@ block_running() {
     NF >= 2 && $(NF-1) ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && length($NF) == 13 && $NF ~ /^[0-9a-z]+$/ { id = $NF; run = 1; next }
     run && NF >= 2 && $NF == id { run = 0 }
     END { exit run ? 0 : 1 }'
+}
+
+# ---------------------------------------------------------- state, reply ---
+# sp052. What is cmdline:0.0 doing?
+#   idle    no command runs (or there is no session)
+#   reply   a command runs: typed text is a reply to it
+#   secret  a command runs and asks for a password
+# Running = an unfinished block, or the tty's foreground process group is not
+# the shell's own (an external program; also right when the start stamp has
+# scrolled out of the capture).
+# Secret = line mode with echo off (read -s, getpass, ssh, gpg), or the last
+# line on the screen reads like a password prompt: nu's `input -s` has the same
+# tty flags as its plain `input`, so only the text tells them apart.
+main_pane() { # -> "<pid> <tty>"
+  tm list-panes -t "=$SESSION:0" -F '#{pane_index} #{pane_pid} #{pane_tty}' 2>/dev/null | sed -n 's/^0 //p'
+}
+foreign_group() { # <shell pid>: another process group is in the foreground
+  _s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
+  # after the last ")" (comm may hold anything): state ppid pgrp session tty tpgid
+  # shellcheck disable=SC2086  # split into fields on purpose
+  set -- ${_s##*) }
+  [ "${6:-0}" -gt 0 ] && [ "$6" != "$3" ]
+}
+hidden_input() { # <tty>: line mode, echo off
+  _f=" $(stty -F "$1" -a 2>/dev/null | tr ';\n' '  ') "
+  case "$_f" in *' icanon '*) ;; *) return 1 ;; esac
+  case "$_f" in *' -echo '*) return 0 ;; esac
+  return 1
+}
+secret_text() {
+  tm capture-pane -p -J -t "$TARGET" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 1 \
+    | grep -qiE '(^|[^[:alnum:]])(password|passphrase|passcode|pin|token|secret|otp)([^[:alnum:]].*)?[:?>][[:space:]]*$'
+}
+pane_state() {
+  _p="$(main_pane)"
+  if [ -z "$_p" ]; then echo idle
+  elif ! block_running && ! foreign_group "${_p%% *}"; then echo idle
+  elif hidden_input "${_p#* }" || secret_text; then echo secret
+  else echo reply; fi
+}
+cmd_state() { need_tmux; pane_state; }
+
+# The line may be a password: it goes to tmux on stdin (printf is a shell
+# builtin), never in an argv, and its buffer is gone after the paste, or after
+# a failed one. The state is read here again, right before the paste, so the
+# caller knows what the text was used for, whatever it last saw.
+cmd_reply() {
+  IFS= read -r _line || [ -n "$_line" ] || _line=""
+  need_tmux
+  _st="$(pane_state)"
+  if [ "$_st" != idle ]; then
+    _buf="qs-reply-$$"
+    # one tmux call: the server pastes right after the load, so this script
+    # being killed cannot leave the text behind. The newline is pasted as Enter.
+    if ! printf '%s\n' "$_line" | tm load-buffer -b "$_buf" - \; \
+         paste-buffer -d -b "$_buf" -t "$TARGET" 2>/dev/null; then
+      tm delete-buffer -b "$_buf" >/dev/null 2>&1
+      die "reply not delivered"
+    fi
+  fi
+  printf '%s\n' "$_st"
 }
 
 cmd_background() {
@@ -266,10 +333,12 @@ cmd_terminal() {
 case "${1:-toggle}" in
   session)   cmd_session ;;
   send)      cmd_send ;;
+  state)     cmd_state ;;
+  reply)     cmd_reply ;;
   interrupt) cmd_interrupt ;;
   capture)   cmd_capture ;;
   background) cmd_background ;;
   toggle)    cmd_toggle ;;
   terminal)  cmd_terminal ;;
-  *)         die "usage: $PROG [session|send|interrupt|capture|background|toggle|terminal]" ;;
+  *)         die "usage: $PROG [session|send|state|reply|interrupt|capture|background|toggle|terminal]" ;;
 esac
