@@ -189,6 +189,7 @@ ShellRoot {
     emit("reply-key-path",     keys(["/usr/bin/gh pr create", "./setup.sh", "^ssh host", "~/bin/a.b c"]))
     emit("reply-key-nonword",  keys(["rm -i a.txt", "ssh me@host x", "python x.py", "input 'name: '"]))
     emit("reply-key-pipe",     keys(["gh pr | less", "apt update; ls", "gh pr|less"]))
+    emit("reply-key-env",      keys(["TOKEN=abc ssh host", "A=1 B='x y' gh pr create", "sudo A=1 apt update", "TOKEN=abc", "A=\"x|y\" ssh h"]))
     emit("reply-key-empty",    keys(["", "   ", "| x"]))
     emit("reply-roundtrip-tab", j(R.parse(R.format([{ key: "a b", reply: "x\ty" }, { key: "c", reply: " s " }]))))
     emit("reply-malformed",    j(R.parse("no tab\n\tno key\na\t\n\nk\tv\n")))
@@ -382,6 +383,7 @@ check_replyhistory() {
   assert_case "reply-key-path"     '["gh pr create","setup.sh","ssh host","a.b c"]'
   assert_case "reply-key-nonword"  '["rm","ssh","python","input"]'
   assert_case "reply-key-pipe"     '["gh pr","apt update","gh pr"]'
+  assert_case "reply-key-env"      '["ssh host","gh pr create","apt update","","ssh h"]'   # a value is never stored
   assert_case "reply-key-empty"    '["","",""]'
 
   scenario "ReplyHistory — file format, add, lookup"

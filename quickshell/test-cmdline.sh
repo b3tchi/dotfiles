@@ -555,6 +555,8 @@ ShellRoot {
     function activate(on: bool): string { dlg._focusChanged(on); return dlg.focusState }
     function status(): string { return dlg.statusText }
     function running(): string { return dlg.blockRunning ? "1" : "0" }
+    function mode(): string { return dlg.inputMode }
+    function forcestate(v: string): string { dlg._paneState = v; return dlg.inputMode }
     function histmode(): string { return dlg.histSearch ? "1" : "0" }
     function placeholder(): string { return dlg.placeholderText }
     function rows(): string { return String(dlg.rowCount()) }
@@ -1167,6 +1169,112 @@ if command -v nu >/dev/null 2>&1; then
   EXP_IN=name-hhh; [ "$SELFTEST" = 1 ] && EXP_IN=gone-zzz
   if [ -n "$_pk" ] && case "$_o" in *"$EXP_IN"*got-iii*|*got-iii*"$EXP_IN"*) true ;; *) false ;; esac; then ok input-to-running-keeps-output
   else fail input-to-running-keeps-output "before=[$_before] after=[$_o]"; fi
+
+  # ---- sp052 task 3: reply mode (a command runs; the line answers it) ----
+  RF="$DSTATE/quickshell/cmdline-replies"; HF="$DSTATE/quickshell/cmdline-history"
+  ti() { qipc call cmdlinetest "$@"; }
+  wait_ti() { # <read-out> <want> [seconds]
+    _t=0; while [ $_t -lt $(( ${3:-5} * 10 )) ]; do [ "$(ti "$1")" = "$2" ] && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
+  clr() { for _k in $(seq 1 "${1:-12}"); do dx key BackSpace; done; sleep 0.3; }
+  cat > "$DBIN/asker" <<'SH'
+#!/bin/sh
+# asker <anything>: asks once, reports what it read
+printf 'ask-me: '; IFS= read -r x; printf 'heard[%s]\n' "$x"
+SH
+  cp "$DBIN/asker" "$DBIN/asker2"; chmod +x "$DBIN/asker" "$DBIN/asker2"
+  # the pane's nu was started without the stub dir on its PATH
+  ask() { typ "^$DBIN/$1"; key Return; wait_ti mode reply 6; }
+  wait_ti mode command 5
+
+  # reply-placeholder: the mode follows the command, both ways
+  _m0="$(ti mode)|$(ti placeholder)"
+  ask 'asker one'
+  _m1="$(ti mode)|$(ti placeholder)"
+  EXP_PM="reply|reply"; [ "$SELFTEST" = 1 ] && EXP_PM=wrong
+  if [ "$_m0" = "command|history" ] && [ "$_m1" = "$EXP_PM" ]; then ok reply-placeholder
+  else fail reply-placeholder "idle=[$_m0] running=[$_m1]"; fi
+
+  # reply-no-history-rows: text matching old commands offers nothing here
+  typ 'print'; _rw="$(ti rows)"; clr 6
+  if [ "$_rw" = 0 ]; then ok reply-no-history-rows; else fail reply-no-history-rows "rows=$_rw"; fi
+
+  # reply-stored / reply-not-in-history: given to the command, kept apart
+  typ 'blue-kkk'; key Return
+  _g=; wait_out 'heard[blue-kkk]' 5 && _g=1; sleep 0.5
+  if [ -n "$_g" ] && [ "$(tail -n 1 "$RF" 2>/dev/null)" = "$(printf 'asker one\tblue-kkk')" ] && [ "$(stat -c %a "$RF")" = 600 ]; then ok reply-stored
+  else fail reply-stored "heard=$_g file=[$(cat "$RF" 2>/dev/null)] mode=$(stat -c %a "$RF" 2>/dev/null)"; fi
+  if ! grep -q 'blue-kkk' "$HF" && grep -q 'asker one' "$HF"; then ok reply-not-in-history; else fail reply-not-in-history; fi
+
+  # command-history-after-reply: back to commands, the reply is not one
+  wait_ti mode command 5
+  key Up; _u="$(ti inp)"; key Down
+  if [ "$_u" = "^$DBIN/asker one" ] && [ "$(ti placeholder)" = history ]; then ok command-history-after-reply
+  else fail command-history-after-reply "up=[$_u] ph=[$(ti placeholder)]"; fi
+
+  # reply-offered-same-command: on an empty input too
+  ask 'asker one -v'
+  _rw="$(ti rows)"; _r0="$(ti row 0)"
+  if [ "$_rw" = 1 ] && case "$_r0" in *blue-kkk*) true ;; *) false ;; esac; then ok reply-offered-same-command
+  else fail reply-offered-same-command "rows=$_rw row0=[$_r0]"; fi
+
+  # reply-tab-picks-not-sends: Tab fills the input; the command still waits
+  key Tab; sleep 0.6
+  if [ "$(ti inp)" = blue-kkk ] && [ "$(ti mode)" = reply ]; then ok reply-tab-picks-not-sends
+  else fail reply-tab-picks-not-sends "inp=[$(ti inp)] mode=$(ti mode)"; fi
+  clr 10
+
+  # reply-enter-sends-typed: "blue" matches the past reply, Enter sends "blue"
+  typ 'blue'; key Return
+  if wait_out 'heard[blue]' 5; then ok reply-enter-sends-typed; else fail reply-enter-sends-typed "out=[$(ti out)]"; fi
+  wait_ti mode command 5
+
+  # reply-empty-enter: an empty line accepts a default, never a listed row
+  ask 'asker one'; key Return
+  if wait_out 'heard[]' 5; then ok reply-empty-enter; else fail reply-empty-enter "out=[$(ti out)]"; fi
+  wait_ti mode command 5
+
+  # reply-not-offered-other-command
+  ask 'asker2 one'; _rw="$(ti rows)"
+  EXP_OC=0; [ "$SELFTEST" = 1 ] && EXP_OC=1
+  if [ "$_rw" = "$EXP_OC" ]; then ok reply-not-offered-other-command; else fail reply-not-offered-other-command "rows=$_rw"; fi
+  typ 'green'; key Return; wait_ti mode command 5
+
+  # reply-ctrl-r-ignored: the next command line starts from the history
+  ask 'asker2 one'; key ctrl+r; _hm="$(ti histmode)"; key Return; wait_ti mode command 5
+  if [ "$_hm" = 1 ]; then ok reply-ctrl-r-ignored; else fail reply-ctrl-r-ignored "histmode=$_hm"; fi
+
+  # reply-secret-not-stored: a hidden prompt's answer reaches no file
+  typ "bash -c 'read -rsp \"hid-me: \" x; echo len=\${#x}'"; key Return
+  wait_ti mode secret 6; _ms="$(ti mode)"
+  typ 'dummyZq9'; key Return
+  _g=; wait_out 'len=8' 5 && _g=1; sleep 0.5
+  if [ "$_ms" = secret ] && [ -n "$_g" ] && ! grep -rq 'dummyZq9' "$DSTATE" "$DRUN" "$STUB_DIR" "$DT/qs.out"; then ok reply-secret-not-stored
+  else fail reply-secret-not-stored "mode=$_ms got=$_g files=[$(grep -rl dummyZq9 "$DSTATE" "$DRUN" "$STUB_DIR" "$DT/qs.out" 2>/dev/null)]"; fi
+  wait_ti mode command 5
+
+  # reply-idle-keeps-text: the command ended between the poll and Enter (the
+  # state stub says reply, the verb itself sees an idle pane)
+  ti forcestate reply >/dev/null; sleep 0.1
+  _lc="$(wc -l < "$RF")"
+  typ 'touch /nonexistent/qq'; ti forcestate reply >/dev/null; dx key Return; sleep 0.8
+  if [ "$(ti inp)" = 'touch /nonexistent/qq' ] && [ "$(ti status)" = "command finished, reply not sent" ] \
+     && [ "$(wc -l < "$RF")" = "$_lc" ] && ! grep -q nonexistent "$HF"; then ok reply-idle-keeps-text
+  else fail reply-idle-keeps-text "inp=[$(ti inp)] status=[$(ti status)]"; fi
+  clr 24
+
+  # reply-foreign-block: typed in an attached terminal, so the dialog does not
+  # know the command: nothing offered, nothing stored
+  wait_ti mode command 5
+  printf '^%s/asker one\n' "$DBIN" | sh "$CMD" send; wait_ti mode reply 6; sleep 0.3
+  _rw="$(ti rows)"; _lc="$(cksum < "$RF")"
+  typ 'alien'; key Return; _g=; wait_out 'heard[alien]' 5 && _g=1; sleep 0.5
+  if [ "$_rw" = 0 ] && [ -n "$_g" ] && [ "$(cksum < "$RF")" = "$_lc" ]; then ok reply-foreign-block
+  else fail reply-foreign-block "rows=$_rw heard=$_g"; fi
+  wait_ti mode command 5; sleep 0.6
+
+  # state-no-poll-idle: an idle dialog with unchanged output asks no state
+  _n0=$(grep -c 'list-panes' "$STUB_DIR/tmux.log"); sleep 1.2; _n1=$(grep -c 'list-panes' "$STUB_DIR/tmux.log")
+  if [ "$_n0" -gt 0 ] && [ "$_n0" = "$_n1" ]; then ok state-no-poll-idle; else fail state-no-poll-idle "$_n0 -> $_n1"; fi
 
   # hide-while-running-backgrounds (sp051 task 1): hiding while a command
   # runs moves it to window job-1 (still running); reopen = output hidden,

@@ -301,13 +301,21 @@ if [ -z "$DPY" ]; then
     sleep 0.25; _i=$((_i+1))
   done
   [ -n "$_n" ] && DPY=":$_n"
+  # WSLg: /tmp/.X11-unix is read-only, so retry on the abstract socket only
+  # (as in test-cmdline.sh)
+  _n=90
+  while [ -z "$DPY" ] && [ $_n -lt 100 ]; do
+    "${XVFB:-Xvfb}" ":$_n" -nolisten unix -screen 0 1080x2400x24 >"$DT/xvfb.log" 2>&1 &
+    XVFB_PID=$!; sleep 1
+    if kill -0 "$XVFB_PID" 2>/dev/null; then DPY=":$_n"; else _n=$((_n+1)); fi
+  done
 fi
 if [ -z "$DPY" ]; then fail e2e-xvfb "no display"; else
 # ONE environment for quickshell, the tmux server (=> the pane) and ipc calls
 E2E_ENV() { env -u SWAYSOCK -u KWI3SOCK -u WAYLAND_DISPLAY \
   DISPLAY="$DPY" QT_QPA_PLATFORM=xcb PATH="$EBIN:$ORIG_PATH" HOME="$DT/home" \
   XDG_CONFIG_HOME="$DCFG" XDG_RUNTIME_DIR="$DRUN" XDG_CACHE_HOME="$DT/cache" \
-  XDG_STATE_HOME="$DSTATE" QS_CMDLINE_TMUX="-L$E2E_SOCK" \
+  XDG_STATE_HOME="$DSTATE" QS_CMDLINE_TMUX="-L$E2E_SOCK -f /dev/null" \
   QS_CMDLINE_SHELL="env ENV= PATH=$EBIN:$ORIG_PATH SUDO_ASKPASS=$ASK sh" \
   QS_CMDLINE_SH="$HERE/qs-cmdline.sh" SUDO_ASKPASS="$ASK" "$@"; }
 E2E_ENV sh "$HERE/qs-cmdline.sh" session   # tmux server starts with E2E env
@@ -326,7 +334,9 @@ wait_ipc() { _t=0; while [ $_t -lt $(( ${3:-5} * 10 )) ]; do
   [ "$(qipc call cmdlinetest "$1")" = "$2" ] && return 0; sleep 0.1; _t=$((_t+1)); done; return 1; }
 winid() { dx search --onlyvisible --name '^qs-cmdline$' | head -1; }
 # run a command line in the dialog, wait until it is sent
-run_line() { typ "$1"; key Return; }
+# (Ctrl+R first: in the default history search Enter runs the best match, not
+# the typed line)
+run_line() { key ctrl+r; typ "$1"; key Return; }
 
 _up=; _i=0
 while [ $_i -lt 60 ]; do qipc show | grep -q cmdlinetest && { _up=1; break; }; sleep 0.5; _i=$((_i+1)); done

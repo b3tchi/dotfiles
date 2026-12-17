@@ -73,6 +73,7 @@ Central hub for this PKM. Every typed zettel is reachable from here.
 - [[adr0034|every bus party is addressed by a minted, never-reused address; names are labels for display]]
 - [[adr0043|tmux send-keys ban binds agent workers only; the user-owned cmdline session is carved out]]
 - [[adr0044|cmdline tmux carve-out covers its job windows and self-pane introspection]]
+- [[adr0045|cmdline tmux carve-out covers paste-buffer replies and reading the pane's pid and tty]]
 
 ### [[cat002|display-platform]]
 
