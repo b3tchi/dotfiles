@@ -1276,6 +1276,70 @@ SH
   _n0=$(grep -c 'list-panes' "$STUB_DIR/tmux.log"); sleep 1.2; _n1=$(grep -c 'list-panes' "$STUB_DIR/tmux.log")
   if [ "$_n0" -gt 0 ] && [ "$_n0" = "$_n1" ]; then ok state-no-poll-idle; else fail state-no-poll-idle "$_n0 -> $_n1"; fi
 
+  # ---- sp052 task 4: a terminal password prompt masks the input ----
+  SEC='dummyZq7'
+  hid() { typ "bash -c 'read -rsp \"hid-me: \" x; echo len=\${#x}; $1'"; key Return; wait_ti mode secret 6; }
+  shut() { wait_ti mode command 6; }
+
+  # secret-masks: masked, says what it is for, offers nothing
+  hid ''; sleep 0.2
+  _m="$(ti masked)|$(ti placeholder)|$(ti rows)"
+  EXP_SM="1|password (bash -c 'read -rsp \"hid-me: \" x; echo len=\${#x}; ')|0"; [ "$SELFTEST" = 1 ] && EXP_SM=wrong
+  if [ "$_m" = "$EXP_SM" ]; then ok secret-masks; else fail secret-masks "got=[$_m]"; fi
+  # secret-delivered + secret-unmask-empty
+  typ "$SEC"; key Return
+  _g=; wait_out 'len=8' 5 && _g=1; shut
+  if [ -n "$_g" ] && [ "$(ti masked)|$(ti inp)" = "0|" ]; then ok secret-delivered; else fail secret-delivered "got=$_g state=[$(ti masked)|$(ti inp)]"; fi
+
+  # secret-unmask-empty: the prompt ends while typing: cleared, never shown
+  typ "bash -c 'read -rs -t 3 -p \"hid-me: \" x; sleep 4'"; key Return; wait_ti mode secret 6
+  typ 'half7'; _h="$(ti inp)"; wait_ti mode reply 6
+  if [ "$_h" = half7 ] && [ "$(ti masked)|$(ti inp)" = "0|" ]; then ok secret-unmask-empty
+  else fail secret-unmask-empty "typed=[$_h] after=[$(ti masked)|$(ti inp)]"; fi
+  key ctrl+c; shut
+
+  # secret-clears-typed: text typed before the prompt asks is not kept
+  typ "bash -c 'sleep 2; read -rsp \"hid-me: \" x; echo len=\${#x}'"; key Return; wait_ti mode reply 6
+  typ 'early'; _h="$(ti inp)"; wait_ti mode secret 6; sleep 0.2
+  if [ "$_h" = early ] && [ "$(ti masked)|$(ti inp)" = "1|" ]; then ok secret-clears-typed
+  else fail secret-clears-typed "typed=[$_h] after=[$(ti masked)|$(ti inp)]"; fi
+  key Return; shut
+
+  # secret-ctrl-c: interrupts the command (no askpass to cancel)
+  hid ''; typ 'abc'; key ctrl+c; shut
+  if [ "$(ti mode)|$(ti masked)|$(ti inp)|$(ti shown)" = "command|0||1" ]; then ok secret-ctrl-c
+  else fail secret-ctrl-c "[$(ti mode)|$(ti masked)|$(ti inp)|$(ti shown)]"; fi
+
+  # secret-user-then-password: the name is a reply, the password is not
+  typ "bash -c 'read -rp \"login: \" u; read -rsp \"hid-me: \" p; echo \$u len=\${#p}'"; key Return; wait_ti mode reply 6
+  typ 'joe-nnn'; key Return; wait_ti mode secret 6; sleep 0.2
+  typ "$SEC"; key Return; _g=; wait_out 'joe-nnn len=8' 5 && _g=1; shut; sleep 0.3
+  if [ -n "$_g" ] && grep -q 'joe-nnn' "$RF" && ! grep -q "$SEC" "$RF"; then ok secret-user-then-password
+  else fail secret-user-then-password "got=$_g"; fi
+
+  # secret-ctrl-t: continue in a terminal, as for any running command
+  hid 'sleep 1'; : > "$STUB_DIR/launch.log"; key ctrl+t; sleep 1
+  if [ -s "$STUB_DIR/launch.log" ] && [ "$(ti shown)" = 0 ]; then ok secret-ctrl-t
+  else fail secret-ctrl-t "launch=[$(cat "$STUB_DIR/launch.log")] shown=$(ti shown)"; fi
+  sleep 1
+  # (the hide above moved it to a job window already)
+  redlg() { [ "$(ti shown)" = 1 ] || qipc call cmdline toggle >/dev/null; _w="$(winid)"; [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.8; }
+  jobs_() { tm list-windows -t cmdline -F '#{window_name}' 2>/dev/null | grep -c '^job-'; }
+  redlg; shut
+
+  # secret-hide-backgrounds: Esc hides; the command waits on in a job window
+  hid ''; _j0=$(jobs_); typ 'abc'; key Escape; sleep 1.2; _sh="$(ti shown)"; _j1=$(jobs_)
+  redlg; _a="$(ti mode)|$(ti masked)|$(ti inp)"
+  EXP_HB=$((_j0 + 1)); [ "$SELFTEST" = 1 ] && EXP_HB=99
+  if [ "$_sh" = 0 ] && [ "$_j1" = "$EXP_HB" ] && [ "$_a" = "command|0|" ]; then ok secret-hide-backgrounds
+  else fail secret-hide-backgrounds "shown=$_sh jobs=$_j0->$_j1 reopened=[$_a]"; fi
+
+  # secret-nowhere-on-disk: all of the above left the password in no file, no
+  # argv log, no read-out
+  if ! grep -rqE "$SEC|half7" "$DSTATE" "$DRUN" "$STUB_DIR" "$DT/qs.out" && ! ti out | grep -q "$SEC"; then ok secret-nowhere-on-disk
+  else fail secret-nowhere-on-disk "$(grep -rlE "$SEC|half7" "$DSTATE" "$DRUN" "$STUB_DIR" "$DT/qs.out")"; fi
+  for _jw in $(tm list-windows -t cmdline -F '#{window_name}' | grep '^job-'); do tm kill-window -t "cmdline:$_jw"; done
+
   # hide-while-running-backgrounds (sp051 task 1): hiding while a command
   # runs moves it to window job-1 (still running); reopen = output hidden,
   # no status, and the next command runs in the fresh shell of cmdline:0.0

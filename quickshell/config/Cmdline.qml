@@ -201,13 +201,27 @@ Scope {
     // command  nothing runs: the line is a command (history / completions)
     // reply    a command runs: the line answers it. Offers only past replies to
     //          the same command; Enter sends what is typed, Tab / a tap fills in
-    // secret   it asks for a password: nothing offered, nothing stored
+    // secret   it asks for a password: masked, nothing offered, nothing stored
     // `qs-cmdline.sh state` decides (_paneState); an unfinished block counts as
     // running before the first answer is in.
     property string _paneState: "idle"
     readonly property string inputMode: root._paneState === "secret" ? "secret"
         : (root._paneState === "reply" || root.blockRunning) ? "reply" : "command"
-    onInputModeChanged: { root._histPos = -1; combo.setIndex(0) }
+    onInputModeChanged: { root._histPos = -1; combo.setIndex(0); root._syncMask() }
+
+    // Two masked prompts, told apart by askPending and never mixed up:
+    //   askpass (ft022)  sudo -A asks over IPC; the answer goes to its FIFO
+    //   terminal secret  the running command asks on its tty; the answer goes
+    //                    to the pane. A running command otherwise: hide moves
+    //                    it to the background, Ctrl+C interrupts it.
+    // Askpass wins while it is pending. Text never outlives a mask change.
+    readonly property bool askPending: root._askFifo !== ""
+    function _syncMask() {
+        var m = root.askPending || root.inputMode === "secret"
+        if (combo.masked === m) return
+        combo.setText("")
+        combo.masked = m
+    }
 
     // Asked after a submit, on open, when the capture changed, and on every
     // tick while not idle (a prompt can turn echo off without any output). An
@@ -440,7 +454,7 @@ Scope {
         }
     }
     function _continueInTerminal() {
-        if (combo.masked || termProc.running) return
+        if (root.askPending || termProc.running) return
         root._termErr = ""
         termProc.running = true
     }
@@ -475,12 +489,13 @@ Scope {
         onExited: (code, st) => { if (code !== 0) root.status = "background failed (exit " + code + ")" }
     }
 
-    // hide while masked counts as Esc: sudo gets an empty answer (= failure).
+    // hide while askpass is pending counts as Esc: sudo gets an empty answer (= failure).
     // Every hide path (Esc, tap outside, focus loss, toggle) comes here. A
     // command still running when the dialog hides keeps running in the
-    // background (sp051); while masked it is cancelled as before (no job).
+    // background (sp051), also one asking for a password on its terminal; with
+    // askpass pending it is cancelled as before (no job).
     function hide() {
-        var bg = root.blockRunning && !combo.masked
+        var bg = root.blockRunning && !root.askPending
         win.visible = false
         root.outputShown = false
         // Hiding dismisses the last command's error status (user 2026-12-12):
@@ -530,9 +545,9 @@ Scope {
     }
 
     function submitLine(text) {
-        // A masked line is a secret: it goes to the askpass FIFO only, never
-        // to history, `send`, a log or a status line.
-        if (combo.masked) {
+        // The askpass answer is a secret: it goes to its FIFO only, never to
+        // history, the pane, a log or a status line.
+        if (root.askPending) {
             root._answer(text)
             return
         }
@@ -540,7 +555,7 @@ Scope {
         root._replyErr = ""
         if (root.inputMode !== "command") {
             // an answer to the running command: its output stays visible
-            replyComp.createObject(root, { line: text, key: root.replyKey, hidden: root.inputMode === "secret" })
+            replyComp.createObject(root, { line: text, key: root.replyKey, hidden: combo.masked })
             if (text !== "") root.outputShown = true
             combo.setText("")
             return
@@ -610,8 +625,8 @@ Scope {
             root._exitText = ""
             root.outputShown = false
         }
-        combo.masked = false
         combo.setText("")
+        root._syncMask()                 // stays masked over a terminal prompt
         root._histPos = -1
         secretComp.createObject(root, { fifo: fifo, secret: text })
     }
@@ -622,7 +637,8 @@ Scope {
         if (!win.visible) root.show()
         root._askFifo = fifo
         root._askPrompt = prompt + (root._lastSent !== "" ? " (" + root._lastSent + ")" : "")
-        combo.masked = true              // clears any typed text
+        combo.setText("")                // also what was typed at a terminal prompt
+        root._syncMask()
         combo.forceFocus()
     }
 
@@ -630,7 +646,7 @@ Scope {
         var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         if (ctrl && event.key === Qt.Key_T) { root._continueInTerminal(); return true }
         if (ctrl && event.key === Qt.Key_C) {
-            if (combo.masked) root._answer("")      // cancel the prompt only
+            if (root.askPending) root._answer("")   // cancel the prompt only
             else intProc.running = true
             return true
         }
@@ -702,7 +718,7 @@ Scope {
     readonly property string _shapeRect: Math.round(panelRect.x) + " " + Math.round(panelRect.y) + " "
         + Math.ceil(panelRect.width) + " " + Math.max(1, Math.ceil(panelRect.height))
     on_ShapeRectChanged: _pushShape()
-    function _tapOutside() { if (combo.masked) root._answer(""); else root.hide() }
+    function _tapOutside() { if (root.askPending) root._answer(""); else root.hide() }
     function _pushShape() {
         if (shaper.running) shaper.write(root._shapeRect + "\n")
     }
@@ -733,7 +749,7 @@ Scope {
     // (sp050: thumb reach + room for the keyboard-less layout), the output
     // block grows UP from it, the completion dropdown hangs DOWN from it.
     // A tap outside the panel acts like Esc (phone: no Esc key): it hides the
-    // dialog, or while masked cancels the password prompt only. Taps on the
+    // dialog, or with askpass pending cancels that prompt only. Taps on the
     // panel are swallowed by the panel's own MouseArea.
     Window {
         id: win
@@ -886,7 +902,8 @@ Scope {
             // declarative only: an assignment elsewhere would break the
             // binding and freeze it (Ctrl+R then looks dead)
             placeholder: root._askFifo !== "" ? root._askPrompt
-                : root.inputMode !== "command" ? "reply" : root.histSearch ? "history" : "command"
+                : root.inputMode === "secret" ? "password" + (root._lastSent !== "" ? " (" + root._lastSent + ")" : "")
+                : root.inputMode === "reply" ? "reply" : root.histSearch ? "history" : "command"
             keyFilter: root._key
 
             delegate: Component {
@@ -945,18 +962,18 @@ Scope {
 
             onSubmit: text => root.submitLine(text)
             onComplete: row => root._complete(row)
-            onCancel: () => { if (combo.masked) root._answer(""); else root.hide() }   // Esc while masked cancels the prompt only
+            onCancel: () => { if (root.askPending) root._answer(""); else root.hide() }   // Esc with askpass pending cancels the prompt only
         }
 
         // ⤢ continue in terminal (sp051 task 3): between the input and ⇥,
-        // same square; hidden while masked.
+        // same square; hidden while askpass is pending.
         Rectangle {
             id: termBtn
             width: DialogTheme.inputHeight
             height: DialogTheme.inputHeight
             x: combo.x + combo.width
             y: combo.y
-            visible: !combo.masked
+            visible: !root.askPending
             color: DialogTheme.inputBg
             Text {
                 anchors.centerIn: parent

@@ -438,6 +438,28 @@ if [ "$a$b" = yy ] && [ "$ph1" = "[sudo] password for t: (FAKE_SUDO_MODE=retry s
    && [ "$ph2" = "$ph1" ] && wait_cap "GOT:9" 6; then ok retry-reprompts
 else fail retry-reprompts "a=$a b=$b ph1=[$ph1] ph2=[$ph2]"; fi
 
+# ---- askpass-over-tty-secret (sp052): an askpass request while a terminal
+# password prompt is masked. Askpass wins and the typed text is dropped; its
+# answer goes to the FIFO only; then the terminal prompt is masked again and
+# its answer goes to the pane only.
+run_line "bash -c 'read -rsp TTYASK x; echo TTYLEN=\${#x}'"
+wait_ipc placeholder "password (bash -c 'read -rsp TTYASK x; echo TTYLEN=\${#x}')" 6 && a=y || a=n
+typ "ttyhalf"
+AF="$DRUN/qs-cmdline/ask-888888"; mkfifo "$AF"; timeout 10 cat "$AF" > "$DT/af.out" & AFP=$!; PIDS="$PIDS $AFP"
+qipc call cmdline askpass "Over:" "$AF" >/dev/null; sleep 0.4
+b="$(qipc call cmdlinetest masked)|$(qipc call cmdlinetest inp)"; ph="$(qipc call cmdlinetest placeholder)"
+typ "over-pw"; key Return; wait "$AFP" 2>/dev/null
+c="$(cat "$DT/af.out")"; sleep 0.4
+d="$(qipc call cmdlinetest masked)|$(qipc call cmdlinetest inp)"
+cap | grep -q TTYLEN=[0-9] && e=early || e=waits
+typ "tty-pw-9c"; key Return
+EXP_D="1|"; [ "$SELFTEST" = 1 ] && EXP_D=wrong
+if [ "$a" = y ] && [ "$b" = "1|" ] && case "$ph" in "Over:"*) true ;; *) false ;; esac && [ "$c" = over-pw ] \
+   && [ "$d" = "$EXP_D" ] && [ "$e" = waits ] && wait_cap "TTYLEN=9" 5 \
+   && ! grep -rqE 'over-pw|tty-pw-9c|ttyhalf' "$DSTATE" "$STUB" "$DT/qs.out"; then ok askpass-over-tty-secret
+else fail askpass-over-tty-secret "a=$a b=[$b] ph=[$ph] fifo=[$c] d=[$d] e=$e"; fi
+rm -f "$AF"; wait_ipc masked 0 4
+
 # ---- fifo-gone: write fails, mode exits, one error line, secret in NO file.
 # The writer opens before it checks, so a vanished path may be left as an
 # EMPTY regular file (never the secret); askpass `rm -f`s it before mkfifo.
