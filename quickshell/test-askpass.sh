@@ -460,6 +460,14 @@ if [ "$a" = y ] && [ "$b" = "1|" ] && case "$ph" in "Over:"*) true ;; *) false ;
 else fail askpass-over-tty-secret "a=$a b=[$b] ph=[$ph] fifo=[$c] d=[$d] e=$e"; fi
 rm -f "$AF"; wait_ipc masked 0 4
 
+# ---- askpass-no-undo: typed, deleted, cancelled: Ctrl+Z brings nothing back
+run_line 'sudo'; wait_ipc masked 1 6
+typ "undo7"; for _k in 1 2 3 4 5; do dx key BackSpace; done; sleep 0.2
+key ctrl+c; wait_ipc masked 0 4; key ctrl+z; z="$(qipc call cmdlinetest inp)"; key ctrl+z; z="$z$(qipc call cmdlinetest inp)"
+EXP_Z=; [ "$SELFTEST" = 1 ] && EXP_Z=wrong
+[ "$z" = "$EXP_Z" ] && ok askpass-no-undo || fail askpass-no-undo "undo=[$z]"
+for _k in 1 2 3 4 5; do dx key BackSpace; done; sleep 1
+
 # ---- fifo-gone: write fails, mode exits, one error line, secret in NO file.
 # The writer opens before it checks, so a vanished path may be left as an
 # EMPTY regular file (never the secret); askpass `rm -f`s it before mkfifo.

@@ -509,6 +509,8 @@ REAL_TMUX="$(command -v tmux)"
 cat > "$DBIN/tmux" <<SH
 #!/bin/sh
 echo "\$*" >> "$STUB_DIR/tmux.log"
+# a slow delivery: the state is read, the text not yet in the pane
+[ -e "$STUB_DIR/load.lag" ] && case " \$* " in *' load-buffer '*) sleep 0.7 ;; esac
 exec "$REAL_TMUX" "\$@"
 SH
 cat > "$DBIN/carapace" <<'SH'
@@ -1333,6 +1335,32 @@ SH
   EXP_HB=$((_j0 + 1)); [ "$SELFTEST" = 1 ] && EXP_HB=99
   if [ "$_sh" = 0 ] && [ "$_j1" = "$EXP_HB" ] && [ "$_a" = "command|0|" ]; then ok secret-hide-backgrounds
   else fail secret-hide-backgrounds "shown=$_sh jobs=$_j0->$_j1 reopened=[$_a]"; fi
+
+  # secret-no-undo: Ctrl+Z after the prompt must not bring back a password the
+  # user typed and deleted (the input's undo history)
+  redlg
+  typ "bash -c 'read -rs -t 3 -p \"hid-me: \" x'"; key Return; wait_ti mode secret 6
+  typ 'half7'; for _k in 1 2 3 4 5; do dx key BackSpace; done; sleep 0.2; _h="$(ti inp)"
+  shut; key ctrl+z; _z1="$(ti inp)"; key ctrl+z; _z2="$(ti inp)"
+  if [ "$_h|$(ti masked)|$_z1$_z2" = "|0|" ]; then ok secret-no-undo
+  else fail secret-no-undo "deleted=[$_h] masked=$(ti masked) undo=[$_z1][$_z2]"; fi
+  clr 8
+
+  # secret-enter-then-ctrl-c / -hide: the key waits until the text on its way
+  # is delivered; else the prompt is gone and the password lands in the shell
+  pane0() { sh "$CMD" capture 2>/dev/null; }
+  touch "$STUB_DIR/load.lag"
+  hid 'sleep 5'; typ "$SEC"; dx key Return; dx key ctrl+c; sleep 2.5
+  if ! pane0 | grep -q "$SEC" && wait_ti mode command 3; then ok secret-enter-then-ctrl-c
+  else fail secret-enter-then-ctrl-c "mode=$(ti mode) in-pane=$(pane0 | grep -c "$SEC")"; fi
+  hid 'sleep 5'; _j0=$(jobs_); typ "$SEC"; dx key Return; qipc call cmdline toggle >/dev/null; sleep 2.5
+  _j1=$(jobs_); _jt="$(for _jw in $(tm list-windows -t cmdline -F '#{window_name}' | grep '^job-'); do tm capture-pane -p -J -t "cmdline:$_jw"; done)"
+  if ! pane0 | grep -q "$SEC" && [ "$_j1" = $((_j0 + 1)) ] && case "$_jt" in *len=8*) true ;; *) false ;; esac; then ok secret-enter-then-hide
+  else fail secret-enter-then-hide "jobs=$_j0->$_j1 in-pane=$(pane0 | grep -c "$SEC")"; fi
+  redlg; shut; hid 'sleep 5'; : > "$STUB_DIR/launch.log"; typ "$SEC"; dx key Return; dx key ctrl+t; sleep 3
+  if ! pane0 | grep -q "$SEC" && [ -s "$STUB_DIR/launch.log" ]; then ok secret-enter-then-ctrl-t
+  else fail secret-enter-then-ctrl-t "in-pane=$(pane0 | grep -c "$SEC")"; fi
+  rm -f "$STUB_DIR/load.lag"; redlg; shut
 
   # secret-nowhere-on-disk: all of the above left the password in no file, no
   # argv log, no read-out

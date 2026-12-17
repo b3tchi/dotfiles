@@ -172,6 +172,13 @@ Item {
         input.cursorPosition = input.text.length
         index = 0
     }
+    // Empty the input AND its undo history: Ctrl+Z must not bring back a
+    // secret that was typed and deleted. Only a real change of `text` drops
+    // the history, and the field may be empty already.
+    function wipe() {
+        input.text = " "
+        setText("")
+    }
     // Reset transient state (search text + selection) and focus the control.
     // Doubles as the reopen reset so a rapid close/reopen shows no stale filter
     // or index (sp017 T2 edge). Callers wanting a preselect (switcher MRU) call

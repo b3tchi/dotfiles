@@ -219,7 +219,7 @@ Scope {
     function _syncMask() {
         var m = root.askPending || root.inputMode === "secret"
         if (combo.masked === m) return
-        combo.setText("")
+        combo.wipe()
         combo.masked = m
     }
 
@@ -241,7 +241,7 @@ Scope {
         }
     }
     function _pollState() {
-        if (stateProc.running || bgProc.running) return
+        if (stateProc.running || root._bgBusy) return
         if (root._paneState === "idle" && !root._stateDue) return
         root._stateDue = false
         stateProc.gen = root._stateGen
@@ -295,7 +295,7 @@ Scope {
             property bool outDone: false
             running: true
             stdinEnabled: true
-            command: ["sh", root.cmdSh, "reply"]
+            command: ["timeout", "5", "sh", root.cmdSh, "reply"]   // never holds _afterReply for good
             stdout: StdioCollector { onStreamFinished: { rp.outDone = true; rp._finish() } }
             onStarted: { rp.write(rp.line + "\n") }
             onExited: (c, st) => { rp.code = c; rp.exitDone = true; rp._finish() }
@@ -307,7 +307,22 @@ Scope {
             }
         }
     }
+    // A reply on its way goes to whatever cmdline:0.0 runs when it lands. What
+    // ends or swaps that command (Ctrl+C, background, terminal) waits for it:
+    // else a password meets the shell's prompt and runs as a command.
+    property int _replyBusy: 0
+    property var _waiting: []
+    function _afterReply(fn) {
+        if (root._replyBusy === 0) fn()
+        else root._waiting = root._waiting.concat([fn])
+    }
     function _replied(state, text, key, hidden) {
+        root._replyBusy--
+        if (root._replyBusy === 0) {
+            var w = root._waiting
+            root._waiting = []
+            for (var i = 0; i < w.length; i++) w[i]()
+        }
         root._stateDue = true
         if (state === "reply" && !hidden) root._storeReply(key, text)
         if (state === "reply" || state === "secret") return
@@ -315,7 +330,7 @@ Scope {
         if (!win.visible) return
         root._replyErr = state === "idle" ? "command finished, reply not sent" : "reply not sent"
         // give the text back to edit or run, unless it was a secret
-        if (!hidden && combo.search === "") combo.setText(text)
+        if (!hidden && !combo.masked && combo.search === "") combo.setText(text)
     }
 
     // Typing (anything but our own setText) ends a walk.
@@ -368,7 +383,7 @@ Scope {
     }
 
     function _capture() {
-        if (captureProc.running || sessionProc.running || bgProc.running) return
+        if (captureProc.running || sessionProc.running || root._bgBusy) return
         captureProc.outDone = false
         captureProc.exitDone = false
         captureProc.running = true
@@ -376,7 +391,7 @@ Scope {
 
     function _captured(code, text) {
         // a capture taken before a `background` swap shows the old pane
-        if (bgProc.running) return
+        if (root._bgBusy) return
         if (code !== 0) {
             // keep the last output; one line says why
             root.status = "capture failed (exit " + code + ")"
@@ -456,7 +471,7 @@ Scope {
     function _continueInTerminal() {
         if (root.askPending || termProc.running) return
         root._termErr = ""
-        termProc.running = true
+        root._afterReply(function () { termProc.running = true })
     }
 
     // ── actions ──
@@ -482,6 +497,8 @@ Scope {
     // `qs-cmdline.sh background` (sp051): moves a still-running command out of
     // cmdline:0.0 into window job-N; a fresh shell takes its place. The job
     // is never signalled; this file still never targets anything but 0.0.
+    property bool _bgWaits: false      // wanted, but a reply is on its way
+    readonly property bool _bgBusy: bgProc.running || root._bgWaits
     Process {
         id: bgProc
         running: false
@@ -509,7 +526,8 @@ Scope {
         if (bg) {
             root._lastSent = ""
             root._cmdBlock = ""
-            if (!bgProc.running) bgProc.running = true
+            root._bgWaits = true
+            root._afterReply(function () { root._bgWaits = false; bgProc.running = true })
             // the block now belongs to the job: the dialog starts clean
             root.blockRunning = false
             root._blockId = ""
@@ -556,8 +574,9 @@ Scope {
         if (root.inputMode !== "command") {
             // an answer to the running command: its output stays visible
             replyComp.createObject(root, { line: text, key: root.replyKey, hidden: combo.masked })
+            root._replyBusy++
             if (text !== "") root.outputShown = true
-            combo.setText("")
+            combo.wipe()
             return
         }
         root._pushHistory(text)
@@ -625,7 +644,7 @@ Scope {
             root._exitText = ""
             root.outputShown = false
         }
-        combo.setText("")
+        combo.wipe()
         root._syncMask()                 // stays masked over a terminal prompt
         root._histPos = -1
         secretComp.createObject(root, { fifo: fifo, secret: text })
@@ -637,7 +656,7 @@ Scope {
         if (!win.visible) root.show()
         root._askFifo = fifo
         root._askPrompt = prompt + (root._lastSent !== "" ? " (" + root._lastSent + ")" : "")
-        combo.setText("")                // also what was typed at a terminal prompt
+        combo.wipe()                     // also what was typed at a terminal prompt
         root._syncMask()
         combo.forceFocus()
     }
@@ -647,7 +666,7 @@ Scope {
         if (ctrl && event.key === Qt.Key_T) { root._continueInTerminal(); return true }
         if (ctrl && event.key === Qt.Key_C) {
             if (root.askPending) root._answer("")   // cancel the prompt only
-            else intProc.running = true
+            else root._afterReply(function () { intProc.running = true })
             return true
         }
         // The dropdown shows the history by default (fuzzy, the input is the
