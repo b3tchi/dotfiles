@@ -23,8 +23,8 @@
 # In short, that cp would write through the ~/.local/bin symlinks the kwi3 dot
 # makes, and overwrite the X11 session's scripts.
 #
-# hotkeyd comes from dotfiles' origin/kwin-host until that branch merges, so this
-# step fetches it. The bar is still the checked-out quickshell config.
+# hotkeyd comes from dotfiles' origin/main (kwin-host merged there, with
+# internal/kwin), so this step fetches it. The bar is still the checked-out quickshell config.
 #
 # vulkan-headers: KWinConfig.cmake runs find_dependency(Vulkan), which fails
 # without the headers, and Arch's kwin package does not pull them in.
@@ -71,8 +71,8 @@ linux:
         echo "kwi3-kwin: WARNING could not fetch kwi3 kwin-host - using the last fetched one" >&2
       fi
       if ! GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES" fetch --quiet origin \
-          '+refs/heads/kwin-host:refs/remotes/origin/kwin-host'; then
-        echo "kwi3-kwin: WARNING could not fetch dotfiles kwin-host - using the last fetched one" >&2
+          '+refs/heads/main:refs/remotes/origin/main'; then
+        echo "kwi3-kwin: WARNING could not fetch dotfiles main - using the last fetched one" >&2
       fi
       if [ ! -e "$WT/.git" ]; then
         if git -C "$SRC" rev-parse --verify --quiet refs/heads/kwin-host >/dev/null; then

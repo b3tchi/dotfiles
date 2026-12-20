@@ -44,9 +44,9 @@ echo "==> building packages from $SRC ($(git -C "$SRC" describe --always --dirty
 sh "$SRC/i3kwin/install.sh" --build "$stage"
 cp "$SRC/i3kwin/phone/module-build.sh" "$SRC/i3kwin/phone/plugin-build.sh" "$stage/"
 
-echo "==> building hotkeyd from dotfiles origin/kwin-host"
+echo "==> building hotkeyd from dotfiles origin/main"
 mkdir "$stage/hk"
-git -C "$DOTFILES" archive origin/kwin-host hotkeyd | tar -x -C "$stage/hk"
+git -C "$DOTFILES" archive origin/main hotkeyd | tar -x -C "$stage/hk"
 GOTOOLCHAIN="${GOTOOLCHAIN:-local}" CGO_ENABLED=0 \
     go -C "$stage/hk/hotkeyd" build -trimpath -o "$stage/hotkeyd" ./cmd/hotkeyd
 
