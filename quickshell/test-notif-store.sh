@@ -65,7 +65,7 @@ chmod +x "$FROZEN_BIN/date"
 # Run the store script with an isolated XDG env.  Extra VAR=VAL assignments
 # (if any) are given as leading args.
 run_store() { # [VAR=VAL ...] -- <verb> [args...]
-  env XDG_STATE_HOME="$STATE" XDG_RUNTIME_DIR="$RUN" "$@"
+  env XDG_STATE_HOME="$STATE" XDG_RUNTIME_DIR="$RUN" QS_NOTIF_SINCE=0 "$@"
 }
 
 # Like run_store, but with the store's `date +%s` frozen to <frozen_epoch> so
@@ -73,7 +73,7 @@ run_store() { # [VAR=VAL ...] -- <verb> [args...]
 # VAR=VAL args (e.g. QS_NOTIF_MAX_AGE=0) are consumed by env as assignments too.
 run_store_frozen() { # <frozen_epoch> [VAR=VAL ...] -- <verb> [args...]
   _fn="$1"; shift
-  env XDG_STATE_HOME="$STATE" XDG_RUNTIME_DIR="$RUN" \
+  env XDG_STATE_HOME="$STATE" XDG_RUNTIME_DIR="$RUN" QS_NOTIF_SINCE=0 \
       PATH="$FROZEN_BIN:$PATH" FROZEN_NOW="$_fn" "$@"
 }
 
@@ -94,7 +94,8 @@ assert_eq "summary line is correct" "hello summary" "$(sed -n '2p' "$SDIR/000001
 assert_eq "body line is correct" "hello body" "$(sed -n '3p' "$SDIR/000001.notif")"
 
 scenario "seq-continues-after-restart: a second append (simulating a fresh process) continues the sequence"
-printf 'body two' | run_store sh "$STORESH" append "$NOW" low other "second summary"
+out="$(printf 'body two' | run_store sh "$STORESH" append "$NOW" low other "second summary")"
+assert_eq "append prints the entry name it assigned" "000002.notif" "$out"
 assert_eq "entry 000002.notif exists" "yes" "$([ -f "$SDIR/000002.notif" ] && echo yes || echo no)"
 assert_eq "entry 000001.notif untouched" "hello body" "$(sed -n '3p' "$SDIR/000001.notif")"
 
@@ -121,7 +122,7 @@ rm -rf "$SDIR"
 
 scenario "age-prune-on-write: entries older than QS_NOTIF_MAX_AGE are pruned on the next write"
 mkdir -p "$SDIR"
-old_epoch=$((NOW - 200000))   # older than the default 172800s cap
+old_epoch=$((NOW - 700000))   # older than the default 604800s (7 day) cap
 printf '%s\tnormal\told-app\nstale summary\nstale body\n' "$old_epoch" > "$SDIR/000001.notif"
 printf 'fresh body' | run_store sh "$STORESH" append "$NOW" normal freshapp "fresh summary"
 assert_eq "stale entry 000001.notif is gone" "no" "$([ -e "$SDIR/000001.notif" ] && echo yes || echo no)"
@@ -136,14 +137,50 @@ mkdir -p "$SDIR"
 # (run_store_frozen) so the boundary is deterministic regardless of real
 # wall-clock ticks or CPU-load-induced scheduling delay between the two.
 frozen=1700000000
-at_cap=$((frozen - 172800))     # age exactly MAX_AGE  -> kept  (prune uses strict >)
-past_cap=$((frozen - 172801))   # age MAX_AGE + 1      -> pruned
+at_cap=$((frozen - 604800))     # age exactly MAX_AGE  -> kept  (prune uses strict >)
+past_cap=$((frozen - 604801))   # age MAX_AGE + 1      -> pruned
 printf '%s\tnormal\tapp-at-cap\nat-cap summary\nat-cap body\n' "$at_cap" > "$SDIR/000001.notif"
 printf '%s\tnormal\tapp-past-cap\npast-cap summary\npast-cap body\n' "$past_cap" > "$SDIR/000002.notif"
 printf 'trigger body' | run_store_frozen "$frozen" sh "$STORESH" append "$frozen" normal trigapp "trigger summary"
 assert_eq "at-cap entry (age == MAX_AGE) is kept" "yes" "$([ -f "$SDIR/000001.notif" ] && echo yes || echo no)"
 assert_eq "past-cap entry (age == MAX_AGE+1) is pruned" "no" "$([ -e "$SDIR/000002.notif" ] && echo yes || echo no)"
 rm -rf "$SDIR"
+
+scenario "since-floor: entries from before QS_NOTIF_SINCE (the boot) are pruned even inside the age cap"
+mkdir -p "$SDIR"
+frozen=1700000000
+since=$((frozen - 3600))
+printf '%s\tnormal\tapp\nbefore boot\nb\n' "$((since - 1))" > "$SDIR/000001.notif"
+printf '%s\tnormal\tapp\nat boot\nb\n' "$since" > "$SDIR/000002.notif"
+printf 'trigger body' | run_store_frozen "$frozen" QS_NOTIF_SINCE="$since" \
+  sh "$STORESH" append "$frozen" normal trigapp "trigger summary" >/dev/null
+assert_eq "entry from before the boot is pruned" "no" "$([ -e "$SDIR/000001.notif" ] && echo yes || echo no)"
+assert_eq "entry stamped at the boot second is kept" "yes" "$([ -f "$SDIR/000002.notif" ] && echo yes || echo no)"
+rm -rf "$SDIR"
+
+scenario "since-default-boot: with QS_NOTIF_SINCE unset the floor is the kernel boot time"
+mkdir -p "$SDIR"
+btime="$(sed -n 's/^btime //p' /proc/stat)"
+printf '%s\tnormal\tapp\nbefore boot\nb\n' "$((btime - 10))" > "$SDIR/000001.notif"
+printf 'trigger body' | env XDG_STATE_HOME="$STATE" XDG_RUNTIME_DIR="$RUN" QS_NOTIF_MAX_AGE=999999999 \
+  sh "$STORESH" append "$NOW" normal trigapp "trigger summary" >/dev/null
+assert_eq "entry from before this boot is pruned" "no" "$([ -e "$SDIR/000001.notif" ] && echo yes || echo no)"
+assert_eq "the fresh entry is kept" "yes" "$([ -f "$SDIR/000002.notif" ] && echo yes || echo no)"
+rm -rf "$SDIR"
+
+scenario "prune-verb: prune trims the store without appending anything"
+mkdir -p "$SDIR"
+frozen=1700000000
+printf '%s\tnormal\tapp\nold\nb\n' "$((frozen - 700000))" > "$SDIR/000001.notif"
+printf '%s\tnormal\tapp\nnew\nb\n' "$((frozen - 10))" > "$SDIR/000002.notif"
+run_store_frozen "$frozen" sh "$STORESH" prune
+assert_eq "prune exits 0" "0" "$?"
+assert_eq "old entry pruned" "no" "$([ -e "$SDIR/000001.notif" ] && echo yes || echo no)"
+assert_eq "recent entry kept" "yes" "$([ -f "$SDIR/000002.notif" ] && echo yes || echo no)"
+assert_eq "nothing appended" "no" "$([ -e "$SDIR/000003.notif" ] && echo yes || echo no)"
+rm -rf "$SDIR"
+run_store sh "$STORESH" prune
+assert_eq "prune on a missing store exits 0" "0" "$?"
 
 scenario "age-prune-max-age-zero: QS_NOTIF_MAX_AGE=0 prunes anything strictly older than now, keeps the just-written entry"
 mkdir -p "$SDIR"

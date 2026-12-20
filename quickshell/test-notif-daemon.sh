@@ -348,6 +348,42 @@ assert_eq "entry 000002.notif (highest seq) removed first" "no" "$([ -e "$S/stat
 assert_eq "entry 000001.notif removed second (latest re-resolved after the first dismissal)" "no" "$([ -e "$S/state/qs-notif/000001.notif" ] && echo yes || echo no)"
 assert_eq "final count is 0" "count 0" "$(sed -n '1p' "$S/run/qs-notif.state" 2>/dev/null)"
 
+# The store numbers a new entry from what is ON DISK (newest + 1), so once the
+# newest entry is dismissed (or every entry ages out) the next append reuses a
+# lower number than the daemon has handed out so far. The daemon must map a
+# store id to its notification by the name the store actually assigned, never
+# by a counter of its own -- otherwise a history dismiss lands on no live
+# notification and the bell's count never drops.
+scenario "fifo-dismiss-after-renumber: dismissing a reused store id dismisses the notification that now owns it"
+S="$TMP/s5b"; mkdir -p "$S"
+cat > "$S/body.sh" <<'EOF'
+notify-send "First" "b1" >/dev/null 2>&1
+sleep 0.3
+notify-send "Second" "b2" >/dev/null 2>&1
+_i=0; while [ $_i -lt 50 ]; do grep -q "^count 2" "$STATEFILE" 2>/dev/null && break; _i=$((_i+1)); sleep 0.1; done
+printf 'dismiss latest\n' > "$FIFO"
+_i=0; while [ $_i -lt 50 ]; do grep -q "^count 1" "$STATEFILE" 2>/dev/null && break; _i=$((_i+1)); sleep 0.1; done
+notify-send "Third" "b3" >/dev/null 2>&1
+_i=0; while [ $_i -lt 50 ]; do grep -q "^count 2" "$STATEFILE" 2>/dev/null && break; _i=$((_i+1)); sleep 0.1; done
+echo "THIRD_ID=$(sed -n '2p' "$SDIR/000002.notif" 2>/dev/null)" >> "$RUN/checkpoints"
+printf 'dismiss 000002.notif\n' > "$FIFO"
+_i=0; while [ $_i -lt 50 ]; do grep -q "^count 1" "$STATEFILE" 2>/dev/null && break; _i=$((_i+1)); sleep 0.1; done
+EOF
+with_daemon "$S" "$S/body.sh"
+assert_eq "the third notification reused store id 000002" "THIRD_ID=Third" "$(sed -n '1p' "$S/run/checkpoints" 2>/dev/null)"
+assert_eq "dismissing 000002 dismissed the live third notification (count 1)" "count 1" "$(sed -n '1p' "$S/run/qs-notif.state" 2>/dev/null)"
+
+scenario "startup-prune: the daemon trims entries past the age cap as it starts, before any notification"
+S="$TMP/s5c"; mkdir -p "$S/state/qs-notif"
+printf '%s\tnormal\tapp\nancient\nb\n' "$(( $(date +%s) - 700000 ))" > "$S/state/qs-notif/000001.notif"
+printf '%s\tnormal\tapp\nrecent\nb\n' "$(date +%s)" > "$S/state/qs-notif/000002.notif"
+cat > "$S/body.sh" <<'EOF'
+_i=0; while [ $_i -lt 50 ]; do [ -e "$SDIR/000001.notif" ] || break; _i=$((_i+1)); sleep 0.1; done
+EOF
+with_daemon "$S" "$S/body.sh"
+assert_eq "entry older than the age cap is gone after startup" "no" "$([ -e "$S/state/qs-notif/000001.notif" ] && echo yes || echo no)"
+assert_eq "recent entry survives startup" "yes" "$([ -f "$S/state/qs-notif/000002.notif" ] && echo yes || echo no)"
+
 scenario "fifo-garbage-ignored: malformed FIFO lines are dropped without crashing the reader"
 S="$TMP/s6"; mkdir -p "$S"
 cat > "$S/body.sh" <<'EOF'

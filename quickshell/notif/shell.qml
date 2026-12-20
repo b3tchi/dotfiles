@@ -47,16 +47,6 @@ ShellRoot {
         return rt ? (rt + "/qs-notif.cmd") : ""
     }
 
-    // Mirrors qs-notif-store.sh's OWN store_dir() resolution exactly (Task 1
-    // header) -- needed here only so the daemon can predict the store's next
-    // filename at startup (see seqInitProc below), never to bypass the script.
-    readonly property string storeDir: {
-        var stateHome = Quickshell.env("XDG_STATE_HOME")
-        if (stateHome) return stateHome + "/qs-notif"
-        var home = Quickshell.env("HOME")
-        return home ? (home + "/.local/state/qs-notif") : ""
-    }
-
     // ---------------------------------------------------------- bookkeeping ---
     // Plain JS state, not reactive -- exists purely to correlate the store's
     // opaque filename ids with the D-Bus notification ids the live
@@ -64,18 +54,11 @@ ShellRoot {
     // find (and .dismiss()) the matching LIVE notification, if any.
     property var _storeIdByDbusId: ({})
     property var _dbusIdByStoreId: ({})
-    property int _storeSeq: 0
     property int _lastSeq: 0
     property int _lastEpoch: 0
     property string _lastText: ""
     property var _jobQueue: []
     property bool _busy: false
-
-    function _pad6(n) {
-        var s = String(n)
-        while (s.length < 6) s = "0" + s
-        return s
-    }
 
     function _urgencyStr(u) {
         if (u === NotificationUrgency.Critical) return "critical"
@@ -161,9 +144,8 @@ ShellRoot {
     // can never invoke the store script concurrently FROM THIS PROCESS --
     // single-writer discipline extends to the daemon's own internal
     // ordering, not just cross-process safety. A burst of arrivals queues up
-    // and drains one at a time; each append reads the CURRENT `_storeSeq` at
-    // the moment it actually runs, so the assigned filenames stay strictly
-    // monotonic regardless of arrival jitter.
+    // and drains one at a time, so the store script assigns filenames in
+    // arrival order regardless of jitter.
     function _enqueue(job) {
         root._jobQueue.push(job)
         _pump()
@@ -182,11 +164,14 @@ ShellRoot {
         _pump()
     }
 
+    // The store id is whatever name `append` printed: the store numbers an
+    // entry from what is on disk (newest + 1), so after the newest entry is
+    // dismissed, or every entry ages out, it reuses lower numbers. A counter
+    // kept here drifted from that, and a history dismiss then hit no live
+    // notification (the bell's count never dropped).
     function _runNotifyJob(job) {
-        root._storeSeq += 1
-        var storeId = root._pad6(root._storeSeq) + ".notif"
-        root._storeIdByDbusId[job.dbusId] = storeId
-        root._dbusIdByStoreId[storeId] = job.dbusId
+        appendProc._dbusId = job.dbusId
+        appendProc._storeId = ""
         root._lastSeq = job.dbusId
         root._lastEpoch = job.epoch
         root._lastText = job.text
@@ -246,9 +231,26 @@ ShellRoot {
         stdinEnabled: true
         property var _onDone: null
         property string _pendingBody: ""
+        property var _dbusId: null
+        property string _storeId: ""
+        stdout: SplitParser {
+            onRead: data => {
+                var t = data.trim()
+                if (/^[0-9]{6}\.notif$/.test(t)) appendProc._storeId = t
+            }
+        }
         onStarted: { write(_pendingBody); stdinEnabled = false }
         onExited: (code, status) => {
             stdinEnabled = true   // reset for the NEXT reused invocation
+            if (_storeId !== "" && _dbusId !== null) {
+                // A reused name may still map to an older notification
+                // whose entry was dismissed: drop that stale pairing first.
+                var prev = root._dbusIdByStoreId[_storeId]
+                if (prev !== undefined) delete root._storeIdByDbusId[prev]
+                root._storeIdByDbusId[_dbusId] = _storeId
+                root._dbusIdByStoreId[_storeId] = _dbusId
+            }
+            _dbusId = null
             var cb = _onDone; _onDone = null
             if (cb) cb(); else root._finishJob()
         }
@@ -270,28 +272,7 @@ ShellRoot {
         }
     }
 
-    // ----------------------------------------------------- seq-continuation scan ---
-    // Predicts the next store filename by replicating qs-notif-store.sh's OWN
-    // store_write() algorithm (highest existing NNNNNN.notif + 1). Safe
-    // because this daemon is the store's ONLY writer (single-writer
-    // discipline) -- no other process ever appends concurrently, so this
-    // local counter and the script's own directory-scan-based numbering never
-    // drift apart.
-    Process {
-        id: seqInitProc
-        command: ["sh", "-c",
-            "D=\"$1\"; ls -1 \"$D\" 2>/dev/null | grep -E '^[0-9]{6}\\.notif$' | sort | tail -1",
-            "_", root.storeDir]
-        stdout: SplitParser {
-            onRead: data => {
-                var t = data.trim()
-                if (/^[0-9]{6}\.notif$/.test(t)) root._storeSeq = parseInt(t.substring(0, 6), 10)
-            }
-        }
-        onExited: (code, status) => { readyProc.running = true }
-    }
-    // Touches a ready marker once startup bookkeeping (the seq scan above)
-    // has completed, so a test harness can poll for it deterministically
+    // Touches a ready marker once startup has completed, so a test harness can poll for it deterministically
     // instead of guessing how long QML/D-Bus startup takes. QS_NOTIF_READY_FILE
     // is test-only, like QS_NOTIF_STORE_SCRIPT; production never sets it and
     // this Process becomes a harmless no-op.
@@ -399,8 +380,14 @@ ShellRoot {
         }
     }
 
-    Component.onCompleted: {
-        if (root.storeDir !== "") seqInitProc.running = true
-        else readyProc.running = true
+    // Trim history past the age cap / from before the boot as soon as the
+    // daemon starts, so $mod+n after a reboot never shows the last session's
+    // entries while waiting for the first new notification's append-prune.
+    Process {
+        id: startPruneProc
+        command: [root.storeScript, "prune"]
+        onExited: (code, status) => { readyProc.running = true }
     }
+
+    Component.onCompleted: startPruneProc.running = true
 }

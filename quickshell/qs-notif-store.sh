@@ -26,8 +26,12 @@
 #
 #   Unlike ft007's clipboard store, this store is DELIBERATELY PERSISTENT
 #   (under $XDG_STATE_HOME, never $XDG_RUNTIME_DIR) and age-capped rather
-#   than count-capped: every append prunes entries whose header epoch is
-#   older than QS_NOTIF_MAX_AGE (default 172800s / 2 days). See [[adr0013]].
+#   than count-capped: every append (and the `prune` verb, which the daemon
+#   runs at startup) drops entries whose header epoch is older than
+#   QS_NOTIF_MAX_AGE (default 604800s / 7 days) or older than the last boot
+#   (QS_NOTIF_SINCE, default /proc/stat btime): history shows what arrived
+#   since the machine last started, at most a week of it. See [[adr0013]],
+#   superseded on retention by [[adr0046]].
 #
 # ------------------------------------------------------- THE LIVE STATE ---
 #   The `state` verb atomically rewrites a small live-state file consumers
@@ -50,9 +54,12 @@
 #    the same way -- no silent fallback to a guessed path.
 #
 # usage: qs-notif-store.sh append <epoch> <urgency> <app> <summary>   (body on stdin)
+#          prints the entry name it assigned, e.g. 000007.notif
 #        qs-notif-store.sh dismiss <id|latest>
+#        qs-notif-store.sh prune
 #        qs-notif-store.sh state <count> <critical:0|1> <seq> <epoch> <text>
-# env:   QS_NOTIF_MAX_AGE   seconds before an entry is pruned (default 172800)
+# env:   QS_NOTIF_MAX_AGE   seconds before an entry is pruned (default 604800)
+#        QS_NOTIF_SINCE     epoch floor: older entries are pruned (default: boot time)
 #        QS_NOTIF_STATE     live-state file path (default $XDG_RUNTIME_DIR/qs-notif.state)
 # exit:  0 ok / 1 usage or missing entry / 78 XDG unset (EX_CONFIG)
 set -u
@@ -60,7 +67,10 @@ umask 077
 
 PROG="${0##*/}"
 
-MAX_AGE="${QS_NOTIF_MAX_AGE:-172800}"
+MAX_AGE="${QS_NOTIF_MAX_AGE:-604800}"
+# The boot second from /proc/stat; 0 (no floor) where it cannot be read.
+SINCE="${QS_NOTIF_SINCE:-$(sed -n 's/^btime //p' /proc/stat 2>/dev/null)}"
+case "$SINCE" in '' | *[!0-9]*) SINCE=0 ;; esac
 
 die() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
 
@@ -117,8 +127,10 @@ store_write() { # <store> <wip>
   fi
   _tries=0
   while [ "$_tries" -lt 100 ]; do
-    if ln "$_wip" "$_store/$(printf '%06d' "$_n").notif" 2>/dev/null; then
+    _name="$(printf '%06d' "$_n").notif"
+    if ln "$_wip" "$_store/$_name" 2>/dev/null; then
       rm -f "$_wip"
+      printf '%s\n' "$_name"
       return 0
     fi
     _n=$((_n + 1)); _tries=$((_tries + 1))
@@ -127,9 +139,10 @@ store_write() { # <store> <wip>
 }
 
 # Prune entries whose header epoch is older than QS_NOTIF_MAX_AGE seconds
-# (default 172800s / 2 days). Age is measured against the CURRENT wall
-# clock, not the epoch of the entry just written -- an entry exactly at the
-# cap is kept, one second past it is pruned (strict >, not >=).
+# (default 604800s / 7 days) or older than SINCE (the boot). Age is measured
+# against the CURRENT wall clock, not the epoch of the entry just written --
+# an entry exactly at the cap is kept, one second past it is pruned (strict >,
+# not >=); an entry stamped at the SINCE second itself is kept.
 prune() { # <store>
   _store="$1"
   _now="$(date +%s)"
@@ -137,7 +150,7 @@ prune() { # <store>
     [ -e "$_f" ] || continue
     _hdr_epoch="$(sed -n '1p' "$_f" | cut -f1)"
     case "$_hdr_epoch" in '' | *[!0-9]*) continue ;; esac
-    if [ $((_now - _hdr_epoch)) -gt "$MAX_AGE" ]; then
+    if [ $((_now - _hdr_epoch)) -gt "$MAX_AGE" ] || [ "$_hdr_epoch" -lt "$SINCE" ]; then
       rm -f "$_f"
     fi
   done
@@ -163,6 +176,19 @@ cmd_append() {
   } > "$_wip" || { rm -f "$_wip"; exit 1; }
 
   store_write "$_store" "$_wip" || { rm -f "$_wip"; exit 1; }
+  prune "$_store"
+  return 0
+}
+
+# ---------------------------------------------------------------- prune ---
+
+# The age/boot prune on its own, no append: the daemon runs it at startup so
+# history is already trimmed after a reboot, before any new notification.
+cmd_prune() {
+  [ $# -eq 0 ] || die "usage: $PROG prune"
+  _store="$(store_dir)"; _rc=$?
+  [ "$_rc" -eq 0 ] || exit "$_rc"
+  [ -d "$_store" ] || return 0
   prune "$_store"
   return 0
 }
@@ -252,6 +278,7 @@ cmd_state() {
 case "${1:-}" in
   append)  shift; cmd_append "$@" ;;
   dismiss) shift; cmd_dismiss "$@" ;;
+  prune)   shift; cmd_prune "$@" ;;
   state)   shift; cmd_state "$@" ;;
-  *) die "usage: $PROG {append|dismiss|state} ..." ;;
+  *) die "usage: $PROG {append|dismiss|prune|state} ..." ;;
 esac
