@@ -5,7 +5,7 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 T=$(mktemp -d); mkdir "$T/bin" "$T/state"
 export KWI3SOCK="$T/test.sock" KWI3_KWIN_BIN="$T/bin" XDG_STATE_HOME="$T/state"
-trap 'kill -9 $(cat "$T"/*.pid 2>/dev/null) 2>/dev/null; rm -rf "$T"' EXIT
+trap 'for _f in "$T"/*.pid; do kill -9 "$(cat "$_f")" 2>/dev/null; done; rm -rf "$T"' EXIT
 fails=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 
