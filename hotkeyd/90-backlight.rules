@@ -1,0 +1,4 @@
+# Let the video group write the backlight, so hwctl brightness (run as the
+# user from hotkeyd's $mod+c b) can step it. Installed to
+# /etc/udev/rules.d/ by hotkeyd/dot.yaml, which also adds the user to video.
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

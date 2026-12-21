@@ -65,6 +65,24 @@ linux:
       sudo pacman -S --needed --noconfirm xorg-server-xvfb
       {{/if}}
 
+      # Backlight write access for hwctl brightness: /sys/class/backlight/*/
+      # brightness is root:root 644 out of the box, and hwctl skips a device
+      # it cannot write. A udev rule hands it to the video group; the user
+      # joins video (takes effect at the next login). pacman hosts only --
+      # postmarketOS boxes set their own access via nothing-pmos.
+      if command -v pacman >/dev/null 2>&1 && [ -n "$(ls /sys/class/backlight 2>/dev/null)" ]; then
+        RULE="$HOME/.dotfiles/hotkeyd/90-backlight.rules"
+        if ! cmp -s "$RULE" /etc/udev/rules.d/90-backlight.rules; then
+          sudo install -m 644 "$RULE" /etc/udev/rules.d/90-backlight.rules
+          sudo udevadm control --reload
+          sudo udevadm trigger --subsystem-match=backlight --action=add
+        fi
+        if ! id -nG "$USER" | tr ' ' '\n' | grep -qx video; then
+          sudo usermod -aG video "$USER"
+          echo "hotkeyd: added $USER to video -- log out and back in for brightness keys" >&2
+        fi
+      fi
+
       # Go build of hotkeyd/hotkeyd from ./cmd/hotkeyd (sp021; required for
       # every display since dotfiles-ylmp.16 — see this file's header for why
       # it is still guarded rather than fatal).
