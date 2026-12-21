@@ -41,7 +41,11 @@ rm -rf "$stage"
 mkdir -p "$stage"
 
 echo "==> building packages from $SRC ($(git -C "$SRC" describe --always --dirty))"
-sh "$SRC/i3kwin/install.sh" --build "$stage"
+# $mod is Super here, as in hotkeyd (host_kwin.go); config.js itself says Alt,
+# for the phone. Only $mod+Shift+r (recover) is bound from this value.
+conf=$HOME/.config/kwi3/config.js
+{ cat "$conf"; printf "\nkwi3.set({ modifier: 'Meta' });\n"; } >"$stage/config.js"
+KWI3_CONFIG_JS=$stage/config.js sh "$SRC/i3kwin/install.sh" --build "$stage"
 cp "$SRC/i3kwin/phone/module-build.sh" "$SRC/i3kwin/phone/plugin-build.sh" "$stage/"
 
 echo "==> building hotkeyd from dotfiles origin/main"
@@ -79,6 +83,7 @@ for f in i3act i3reload i3spawn i3tree; do
 done
 put "$SRC/i3kwin/bin/kwi3-msg" kwi3-msg 755
 put "$SRC/krdp/phone/bin/kwi3-shot" kwi3-shot 755
+put "$DOTFILES/kwi3-kwin/kwi3-kwin-recover" kwi3-kwin-recover 755
 # Sourced, not executed, by the helpers beside them.
 put "$SRC/i3kwin/phone/bin/kwi3-rpcsock.sh" kwi3-rpcsock.sh 644
 put "$SRC/i3kwin/session/kwi3-session-env.sh" kwi3-session-env.sh 644
@@ -91,10 +96,21 @@ for f in kwinrc kdeglobals; do
         echo "    backed up $rc"
     fi
 done
-sh "$SRC/i3kwin/phone/config/kwinrc-settings.sh"
+# KGlobalAccel keeps the first sequence an action was registered with, in its
+# file (kwinrc-settings.sh clears that) and in a running KWin (unregister does).
+stale=0
+grep -q '^i3kwin_recover=Meta+Shift+R,' "$HOME/.config/kglobalshortcutsrc" 2>/dev/null || stale=1
+MOD=Meta sh "$SRC/i3kwin/phone/config/kwinrc-settings.sh"
+# kwinrc-settings.sh writes the phone's recover script, which is not here.
+kwriteconfig6 --file kwinrc --group Script-i3kwin --key recoverCommand \
+    '~/.local/lib/kwi3-kwin/bin/kwi3-kwin-recover'
+if [ "$stale" = 1 ]; then
+    gdbus call --session --dest org.kde.kglobalaccel --object-path /kglobalaccel \
+        --method org.kde.KGlobalAccel.unregister kwin i3kwin_recover >/dev/null 2>&1 || true
+fi
 sh "$DOTFILES/kwi3-kwin/kwinrc-edges-off.sh"
 
 echo "==> checking krdp credentials"
 sh "$DOTFILES/kwi3-kwin/krdp-credentials.sh"
 
-echo "==> done"
+echo "==> done (a running session takes the KWin script after: $BIN/i3reload)"

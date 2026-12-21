@@ -27,6 +27,16 @@ func TestKwinTable(t *testing.T) {
 	if got := buildBinds(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the kwin table differs from shared + foot on $mod+Return:\n got %+v\nwant %+v", got, want)
 	}
+	// kwi3-restart execs kwi3 in place; KWin has none, its script is reloaded.
+	reload := ""
+	for _, b := range effectiveBinds("/run/kwi3.sock") {
+		if b.Chord == "$mod+Shift+c" {
+			reload = b.Actions[0].(bind.Run).Cmd
+		}
+	}
+	if want := "$HOME/.local/lib/kwi3-kwin/bin/i3reload"; reload != want {
+		t.Errorf("$mod+Shift+c runs %q, want %q", reload, want)
+	}
 	for _, mod := range bind.ModResolutions {
 		if problems := bind.Validate(effectiveBinds("/run/kwi3.sock"), Layers, mod); len(problems) != 0 {
 			t.Errorf("Validate(mod=%s): %v", mod, problems)

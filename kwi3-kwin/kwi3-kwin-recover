@@ -1,0 +1,55 @@
+#!/bin/sh
+# kwi3-kwin-recover - what $mod+Shift+r runs in the kwi3-kwin session.
+#
+# i3kwin binds that chord as a KWin shortcut of its own (kwinrc [Script-i3kwin]
+# recoverCommand, written by deploy-kwin-host.sh), so it works with hotkeyd
+# dead or wedged. Keyboard first: hotkeyd is replaced, then the KWin script is
+# reloaded. A reload that fails must not stand in the way of a working keyboard.
+#
+# KWin runs this through systemd-run --user, so the environment is the user
+# manager's: kwi3-kwin-session imports $KWI3SOCK and $WAYLAND_DISPLAY there.
+set -u
+
+BIN=${KWI3_KWIN_BIN:-$HOME/.local/lib/kwi3-kwin/bin}
+LOG=${XDG_STATE_HOME:-$HOME/.local/state}/kwi3-kwin-hotkeyd.log
+export PATH="$BIN:$HOME/.local/bin:$PATH"
+
+say() { echo "kwi3-kwin-recover: $*" >&2; }
+
+[ -n "${KWI3SOCK:-}" ] || { say "KWI3SOCK is not set - no kwi3-kwin session"; exit 1; }
+
+# This session's key daemon only: not `hotkeyd state-tail` (the bar's reader),
+# not the daemon of another session.
+daemons() {
+    for _p in $(pgrep -u "$(id -u)" -x hotkeyd); do
+        tr '\0' ' ' <"/proc/$_p/cmdline" 2>/dev/null | grep -q -- '--input kwin' || continue
+        grep -qzxF "KWI3SOCK=$KWI3SOCK" "/proc/$_p/environ" 2>/dev/null && echo "$_p"
+    done
+}
+
+old=$(daemons)
+if [ -n "$old" ]; then
+    # shellcheck disable=SC2086
+    kill $old 2>/dev/null
+    sleep 0.5
+    # A wedged daemon ignores TERM, and its key grabs go only with the process.
+    for _p in $old; do
+        daemons | grep -qx "$_p" && kill -9 "$_p" 2>/dev/null
+    done
+fi
+
+# The session's respawn loop starts a new one within 2 s. Should the loop be
+# gone too, start one here, as a unit of its own so it outlives this script.
+n=0
+while [ -z "$(daemons)" ] && [ "$n" -lt 10 ]; do sleep 0.5; n=$((n + 1)); done
+rc=0
+if [ -z "$(daemons)" ]; then
+    say "nothing restarted hotkeyd - starting it"
+    systemd-run --user --quiet --collect --setenv=PATH="$PATH" \
+        sh -c 'exec "$1" --input kwin >>"$2" 2>&1' sh "$BIN/hotkeyd" "$LOG" || rc=1
+    sleep 1
+fi
+if [ -n "$(daemons)" ]; then say "hotkeyd running"; else say "hotkeyd is NOT running"; rc=1; fi
+
+if "$BIN/i3reload" >&2; then say "kwi3 reloaded"; else say "i3reload failed"; rc=1; fi
+exit "$rc"
