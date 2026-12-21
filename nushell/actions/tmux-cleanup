@@ -52,6 +52,19 @@ def get_windows [] {
     | update clients { |row| $row.clients | into int }
 }
 
+# Windows of the command dialog's session (ft021, qs-cmdline.sh): the dialog
+# reads them with capture-pane, so no client ever views them. Its shell and
+# the running background commands (job-N) must live on; a finished one
+# (job-N-done, renamed by cmdline/init.nu) is left to the cleanup.
+def get_cmdline_windows [] {
+    tmux list-windows -t "=cmdline" -F "#{window_id} #{window_name}"
+    | complete                      # no such session: nothing to spare
+    | get stdout
+    | lines
+    | where $it !~ ' job-\d+-done$'
+    | each { |l| $l | split row " " | first }
+}
+
 # Get all panes for a specific window
 def get_panes [window_id: string] {
     tmux list-panes -t $window_id -F "#{pane_id} #{@pinned}"
@@ -100,6 +113,7 @@ def main [] {
     # pending_windows yet present in the window list - killed as unattached
     # (wm-state restore lost samples_0 and iac_0 this way, 2026-11-19).
     let all_windows = (get_windows)
+    let cmdline_windows = (get_cmdline_windows)
     let all_sessions = (get_sessions)
 
     # Stale marks protect nothing: unset them (by session id, never a name).
@@ -156,7 +170,7 @@ def main [] {
 
     # Process unattached windows (a pending session's current window counts
     # as viewed: it is what the new client will show)
-    let windows = ($all_windows | where {|w| $w.clients == 0 and not ($w.id in $pending_windows) })
+    let windows = ($all_windows | where {|w| $w.clients == 0 and not ($w.id in $pending_windows) and not ($w.id in $cmdline_windows) })
 
     for window in $windows {
         # A Claude Code teammate's tab is never viewed: never kill it, pinned

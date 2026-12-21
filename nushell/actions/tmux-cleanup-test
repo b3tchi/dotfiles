@@ -21,6 +21,11 @@
 #     just-under-ttl        a mark 60s short of 24h still protects
 #     attached-untouched    attached session untouched; its stale mark cleared
 #     live-mark-kept        cleanup never clears a live mark
+#     cmdline-spared        the command dialog's session (ft021) is never
+#                           viewed: its shell and running job-N windows
+#                           survive (dotfiles-m7br), a finished
+#                           job-N-done is cleaned up; a session merely named
+#                           like it (cmdline2) gets no such protection
 #   2 hook: tmux.conf's client-attached line clears the mark of the session a
 #     client attaches to, and only that one
 #   3 e2e: tmux.conf's REAL client-detached + client-attached hooks running the
@@ -134,6 +139,10 @@ def main [] {
         }
         for s in [g2_0 g2_1] { tx $sb new-session -d -s $s -t g2 | ignore }
         for s in [solo solo_m] { tx $sb new-session -d -s $s | ignore }
+        for s in [cmdline cmdline2] { tx $sb new-session -d -s $s | ignore }
+        tx $sb new-window -d -t "=cmdline:" -n job-1 | ignore
+        let done_win = (tx $sb new-window -d -P -F '#{window_id}' -t "=cmdline:" -n job-2-done | get stdout | str trim)
+        let cmdline_wins = (tx $sb list-windows -t "=cmdline" -F '#{window_id}' | get stdout | lines | where $it != $done_win)
         set-mark $sb local_2 $"($now)"
         set-mark $sb local_3 $"($now - $TTL - 60)"
         set-mark $sb local_4 "1"
@@ -160,6 +169,9 @@ def main [] {
         $oks = ($oks | append (check ("local_0" in $left and (attached $sb local_0)) $"attached-untouched: local_0 still there and attached \(left ($left | to nuon)\)"))
         $oks = ($oks | append (check ((mark-of $sb local_0) == "") $"attached-untouched: its expired mark was cleared \(got '(mark-of $sb local_0)'\)"))
         $oks = ($oks | append (check ((mark-of $sb local_2) == $"($now)" and (mark-of $sb g2_0) == $"($now)") "live-mark-kept: cleanup leaves a live mark as it is"))
+        $oks = ($oks | append (check (($cmdline_wins | length) == 2 and ($cmdline_wins | all {|w| $w in $wins })) $"cmdline-spared: main window and job-1 survive \(had ($cmdline_wins | to nuon), windows ($wins | to nuon)\)"))
+        $oks = ($oks | append (check ($done_win != "" and not ($done_win in $wins)) $"cmdline-spared: the finished job-2-done ($done_win) is still cleaned up \(windows ($wins | to nuon)\)"))
+        $oks = ($oks | append (check (not ("cmdline2" in $left)) $"cmdline-spared: cmdline2 is not the dialog's session, killed \(left ($left | to nuon)\)"))
         let logl = (try { open --raw ($sb.home | path join ".tmux.log") | lines } catch { [] })
         let spared = ($logl | where {|l| $l =~ 'Sparing unattached session ' } | each {|l| $l | parse -r 'session (?<s>\S+) ' | get -o 0.s })
         $oks = ($oks | append (check (($spared | sort) == ([g2_0 local_2 local_5 solo_m] | sort)) $"spared-logged: one 'Sparing' line per unattached session a live mark kept, none for expired or attached ones \(got ($spared | to nuon)\)"))
