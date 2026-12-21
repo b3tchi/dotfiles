@@ -1,15 +1,16 @@
 # kwi3-kwin - i3kwin as a KWin script on kwin_wayland, as a lightdm session on
-# this box's own display, built from kwi3's kwin-host branch.
+# this box's own display, built from kwi3's main branch (kwin-host merged there
+# for v0.2.16).
 # Usage: rotz install kwi3-kwin
 #
-# Opt-in: no meta lists this dot. It tracks an untagged branch, where the kwi3
+# Opt-in: no meta lists this dot. It tracks main, untagged, where the kwi3
 # dot builds releases only, and it pulls in KWin and a C++ toolchain.
 #
 # THREE STEPS, in this order, so the greeter never lists a session that cannot
 # start:
 #   1. packages: only asks sudo when one is missing (pacman -T).
-#   2. the kwin-host worktree of the kwi3 clone, at
-#      ~/.local/src/kwi3/.worktrees/kwin-host, then deploy-kwin-host.sh. A clean
+#   2. the main worktree of the kwi3 clone, at
+#      ~/.local/src/kwi3/.worktrees/main, then deploy-kwin-host.sh. A clean
 #      worktree is fast-forwarded. A dirty or diverged one is built as it stands,
 #      with a warning, so local work is never overwritten.
 #   3. kwi3-kwin-session -> /usr/local/bin and kwi3-kwin.desktop ->
@@ -32,7 +33,8 @@
 # Overrides: KWI3_SRC (the kwi3 clone), KWI3_DOTFILES (hotkeyd's source tree).
 #
 # krdp: kwi3-kwin-session serves this screen on port 3389, so the machine's LAN
-# can reach it. Credentials: krdp-credentials.sh.
+# can reach it - unless something (the stock xrdp) already listens there: then it
+# stays off. Credentials: krdp-credentials.sh.
 #
 # kxkbrc: Dvorak for this box. x86_64 only, because a bare `rotz link` walks every
 # dot, and the phone (aarch64) runs its own KWin that reads ~/.config/kxkbrc too.
@@ -60,30 +62,31 @@ linux:
       fi
 
       SRC="${KWI3_SRC:-$HOME/.local/src/kwi3}"
-      WT="$SRC/.worktrees/kwin-host"
+      WT="$SRC/.worktrees/main"
       DOTFILES="${KWI3_DOTFILES:-$HOME/.dotfiles}"
       if [ ! -d "$SRC/.git" ]; then
         echo "kwi3-kwin: no kwi3 clone at $SRC - run 'rotz install kwi3' first" >&2
         exit 1
       fi
       if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet origin \
-          '+refs/heads/kwin-host:refs/remotes/origin/kwin-host'; then
-        echo "kwi3-kwin: WARNING could not fetch kwi3 kwin-host - using the last fetched one" >&2
+          '+refs/heads/main:refs/remotes/origin/main'; then
+        echo "kwi3-kwin: WARNING could not fetch kwi3 main - using the last fetched one" >&2
       fi
       if ! GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES" fetch --quiet origin \
           '+refs/heads/main:refs/remotes/origin/main'; then
         echo "kwi3-kwin: WARNING could not fetch dotfiles main - using the last fetched one" >&2
       fi
       if [ ! -e "$WT/.git" ]; then
-        if git -C "$SRC" rev-parse --verify --quiet refs/heads/kwin-host >/dev/null; then
-          git -C "$SRC" worktree add "$WT" kwin-host || exit 1
+        if git -C "$SRC" rev-parse --verify --quiet refs/heads/main >/dev/null; then
+          git -C "$SRC" worktree add "$WT" main || exit 1
         else
-          git -C "$SRC" worktree add --track -b kwin-host "$WT" origin/kwin-host || exit 1
+          git -C "$SRC" worktree add --track -b main "$WT" origin/main || exit 1
         fi
-      elif [ -n "$(git -C "$WT" status --porcelain)" ]; then
+      fi
+      if [ -n "$(git -C "$WT" status --porcelain)" ]; then
         echo "kwi3-kwin: WARNING $WT has local changes - building it as it stands" >&2
-      elif ! git -C "$WT" merge --quiet --ff-only origin/kwin-host; then
-        echo "kwi3-kwin: WARNING $WT has diverged from origin/kwin-host - building it as it stands" >&2
+      elif ! git -C "$WT" merge --quiet --ff-only origin/main; then
+        echo "kwi3-kwin: WARNING $WT has diverged from origin/main - building it as it stands" >&2
       fi
 
       sh "$DOTFILES/kwi3-kwin/deploy-kwin-host.sh" "$WT" || {

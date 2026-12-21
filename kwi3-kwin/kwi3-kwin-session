@@ -1,5 +1,5 @@
 #!/bin/sh
-# kwi3-kwin-session - display-manager entry point for kwi3's kwin-host branch:
+# kwi3-kwin-session - display-manager entry point for kwi3's KWin host:
 # i3kwin as a KWin script on kwin_wayland, on this box's own display.
 # kwi3-kwin.desktop names it in Exec=/TryExec=.
 #
@@ -79,10 +79,14 @@ if [ -n "$KWI3_KWIN_LAUNCH" ]; then
     # Credentials come from krdp-credentials.sh; without them it stays off.
     # Restarted because krdpserver exits on some client disconnects, and when
     # started before KWin has its outputs up. --desktopfile is what earns it
-    # KWin's screencast and fake-input protocols.
+    # KWin's screencast and fake-input protocols. Off when the port is taken
+    # (the stock xrdp listens on 3389 on some boxes): it could never bind, and
+    # respawn would retry every 2 s.
     _krdp_key=$HOME/.local/share/krdp/krdp.key
     _krdp_pass=$HOME/.config/krdp/password
-    if [ "$BACKEND" = --drm ] && command -v krdpserver >/dev/null 2>&1 &&
+    if [ -n "$(ss -Hltn 'sport = :3389' 2>/dev/null)" ]; then
+        echo "kwi3-kwin-session: port 3389 is taken - KRDP is off" >&2
+    elif [ "$BACKEND" = --drm ] && command -v krdpserver >/dev/null 2>&1 &&
        [ -s "$_krdp_key" ] && [ -s "$_krdp_pass" ]; then
         respawn "$SOCKET-krdp" krdpserver --plasma --monitor 0 \
             --desktopfile org.kde.krdpserver \

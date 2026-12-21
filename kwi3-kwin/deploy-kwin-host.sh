@@ -1,15 +1,15 @@
 #!/bin/sh
-# deploy-kwin-host.sh - build kwi3's kwin-host branch and install it for the
-# kwi3-kwin login session on THIS machine. No root.
+# deploy-kwin-host.sh - build kwi3's KWin host (its main branch) and install it
+# for the kwi3-kwin login session on THIS machine. No root.
 #
 #   deploy-kwin-host.sh [kwi3-worktree]
 #
-# Default worktree: ~/.local/src/kwi3/.worktrees/kwin-host.
+# Default worktree: ~/.local/src/kwi3/.worktrees/main.
 #
 # Why not `i3kwin/install.sh --local`: it copies with plain cp into ~/.local/bin,
 # where kwi3-msg, kwi3-x11-session, kwi3-session-env.sh and kwi3-recover are
 # symlinks into the release checkout. cp follows them, so it would overwrite the
-# scripts the X11 kwi3 session runs with kwin-host's. This runs the same build
+# scripts the X11 kwi3 session runs with main's. This runs the same build
 # scripts, and puts everything the X11 session could also find somewhere it does
 # not look:
 #
@@ -19,16 +19,15 @@
 #   ~/.local/lib/qt6/plugins/kwin       kwi3keys plugin (plugin-build.sh default)
 #   ~/.local/share/kwin/scripts/i3kwin  the KWin script package
 #
-# hotkeyd comes from dotfiles' origin/kwin-host, because main has no
-# internal/kwin. It is exported with git archive, so the dotfiles checkout stays
-# on its branch.
+# hotkeyd comes from dotfiles' origin/main. It is exported with git archive, so
+# the dotfiles checkout stays on its branch.
 #
 # Also applies kwinrc-settings.sh, which edits ~/.config/kwinrc and
 # ~/.config/kdeglobals, and kwinrc-edges-off.sh, which edits ~/.config/kwinrc.
 # Both files are backed up once, as <file>.pre-kwi3-kwin.
 set -eu
 
-SRC=${1:-$HOME/.local/src/kwi3/.worktrees/kwin-host}
+SRC=${1:-$HOME/.local/src/kwi3/.worktrees/main}
 DOTFILES=${KWI3_DOTFILES:-$HOME/.dotfiles}
 BIN=$HOME/.local/lib/kwi3-kwin/bin
 
