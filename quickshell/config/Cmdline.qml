@@ -488,6 +488,7 @@ Scope {
         root._histPos = -1
         root.histSearch = true
         root._stateDue = true
+        win._fitScreen()
         win.visible = true
         combo.forceFocus()
         root._writeOwner()
@@ -776,6 +777,13 @@ Scope {
         title: "qs-cmdline"
         width: win.screen ? win.screen.width : combo.implicitWidth
         height: win.screen ? win.screen.height : 800
+        // The window manager may resize the window (tile it), and Qt keeps that
+        // size over hide and show: the bindings above only run again when the
+        // screen changes. Set them anew on every show().
+        function _fitScreen() {
+            win.width = Qt.binding(function () { return win.screen ? win.screen.width : combo.implicitWidth })
+            win.height = Qt.binding(function () { return win.screen ? win.screen.height : 800 })
+        }
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: "transparent"
 

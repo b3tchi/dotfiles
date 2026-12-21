@@ -774,6 +774,16 @@ _want=$(awk -v c="$_cw" -v m="$_tm" 'BEGIN{v=60*c; i=int(v); if (v>i) i++; print
 if [ -n "$_il" ] && [ $(( _pr - _il )) = "$_want" ] && [ "$(absd "$_il" $(( 1080 - _pr )))" -le 1 ]; then ok panel-width-cap
 else fail panel-width-cap "left=[$_il] right=[$_pr] want width=[$_want]"; fi
 qipc call cmdlinetest maxcols 1000 >/dev/null; sleep 0.2
+# reopen-full-screen: a size the window manager gave the window (tiled) is
+# dropped on the next open; it used to stick and put the panel off-centre
+dx windowsize "$(winid)" 624 1008; sleep 0.4
+qipc call cmdline toggle >/dev/null; sleep 0.4
+qipc call cmdline toggle >/dev/null; sleep 0.6
+_w="$(winid)"; [ -n "$_w" ] && dx windowfocus "$_w"; sleep 0.4
+_ws="$(dx getwindowgeometry --shell "$_w" | sed -n 's/^WIDTH=//p;s/^HEIGHT=//p' | tr '\n' ' ')"
+EXP_WS="1080 2400 "; [ "$SELFTEST" = 1 ] && EXP_WS="624 1008 "
+if [ "$_ws" = "$EXP_WS" ]; then ok reopen-full-screen
+else fail reopen-full-screen "size=[$_ws] want=[$EXP_WS]"; fi
 
 # ---- dotfiles-oj0f: output area hidden on open, shown after first command ----
 # output-hidden-on-open: fresh show() = no panel above the input row
