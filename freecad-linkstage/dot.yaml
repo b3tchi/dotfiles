@@ -1,0 +1,60 @@
+# freecad-linkstage: realthunder's FreeCAD Link branch (LinkStage3), run as
+# `freecad-linkstage3` next to the distro FreeCAD (the freecad dot). It keeps
+# its own link.user.cfg / link.system.cfg, so the two share no settings.
+# Pinned: the release is an 890 MB AppImage, unpacked into ~/.local/opt/fc-ls3
+# (2.9 GB) because some libs it bundles break the system Mesa's GLX; those are
+# moved to removed-libs/ there and the system's own are used instead.
+# x86_64 only: this release has no aarch64 build.
+linux:
+  links:
+    link.system.cfg: ~/.config/FreeCAD/link.system.cfg
+    link.user.cfg: ~/.config/FreeCAD/link.user.cfg
+    freecad-linkstage3: ~/.local/bin/freecad-linkstage3
+  installs:
+    cmd: |
+      if [ "$(uname -m)" != x86_64 ]; then
+        echo "freecad-linkstage: no $(uname -m) build of this release -- skipped." >&2
+        exit 0
+      fi
+
+      LS_TAG="20241003stable"
+      LS_FILE="FreeCAD-Link-Stable-Linux-x86_64-py3.11-20241003.AppImage"
+      LS_SHA="2528f5f5e2cea80d2eca1dd611c0d0b99f1c90e7f0992a3ca2533fbb550dec2b"
+      LS_URL="https://github.com/realthunder/FreeCAD/releases/download/$LS_TAG/$LS_FILE"
+      LS_DIR="$HOME/.local/opt/fc-ls3"
+      LS_DESKTOP="squashfs-root/org.freecadweb.FreeCAD.Link.desktop"
+
+      if grep -q "^X-AppImage-Version=$LS_TAG" "$LS_DIR/$LS_DESKTOP" 2>/dev/null; then
+        echo "freecad-linkstage: $LS_TAG already in $LS_DIR"
+      else
+        # Built aside and swapped in whole: a failed run leaves the old one.
+        NEW="$LS_DIR.new"
+        rm -rf "$NEW"
+        mkdir -p "$NEW/removed-libs"
+        if ! curl -fL --retry 3 -o "$NEW/$LS_FILE" "$LS_URL"; then
+          echo "freecad-linkstage: download of $LS_URL failed." >&2
+          rm -rf "$NEW"
+          exit 1
+        fi
+        if ! echo "$LS_SHA  $NEW/$LS_FILE" | sha256sum --check --quiet; then
+          echo "freecad-linkstage: checksum mismatch for $LS_FILE -- not installed." >&2
+          rm -rf "$NEW"
+          exit 1
+        fi
+        chmod +x "$NEW/$LS_FILE"
+        if ! ( cd "$NEW" && "./$LS_FILE" --appimage-extract >/dev/null ) || [ ! -x "$NEW/squashfs-root/AppRun" ]; then
+          echo "freecad-linkstage: could not unpack $LS_FILE." >&2
+          rm -rf "$NEW"
+          exit 1
+        fi
+        rm -f "$NEW/$LS_FILE"
+        for lib in libdrm libdrm_amdgpu libdrm_intel libdrm_nouveau libdrm_radeon \
+                   libexpat libgcc_s libstdc++ libX11 libxcb-glx libz; do
+          mv "$NEW/squashfs-root/usr/lib/$lib.so"* "$NEW/removed-libs/" || exit 1
+        done
+        rm -rf "$LS_DIR"
+        mv "$NEW" "$LS_DIR"
+        echo "freecad-linkstage: $LS_TAG unpacked into $LS_DIR"
+      fi
+
+      rotz link freecad-linkstage --force

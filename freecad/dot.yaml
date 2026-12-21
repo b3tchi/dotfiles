@@ -3,15 +3,10 @@ linux:
     FreeCAD.conf: ~/.config/FreeCAD/FreeCAD.conf
     system.cfg: ~/.config/FreeCAD/system.cfg
     user.cfg: ~/.config/FreeCAD/user.cfg
-    link.system.cfg: ~/.config/FreeCAD/link.system.cfg
-    link.user.cfg: ~/.config/FreeCAD/link.user.cfg
   installs:
     cmd: |
       {{#if (eq whoami.distro "Manjaro Linux")}}
       sudo pacman -Syu freecad python-requests python-pyjwt python-tzlocal
-      gh release download --repo realthunder/FreeCAD --pattern '*.AppImage' --output freecad-linkstage3
-      chmod +x freecad-linkstage3
-      mv -f freecad-linkstage3 ~/.local/bin/
       {{/if}}
       # postmarketOS-family (os-release reads "Nura"): native apk build
       if command -v apk >/dev/null 2>&1; then

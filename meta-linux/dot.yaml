@@ -26,6 +26,7 @@ depends:
   - emacs
   - logseq
   - freecad
+  - freecad-linkstage
   - evolution
   - xournalpp
   - ksnip

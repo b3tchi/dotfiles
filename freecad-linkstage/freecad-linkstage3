@@ -1,0 +1,4 @@
+#!/bin/sh
+# Extracted LinkStage3 AppImage with bundled libdrm/libstdc++/etc removed
+# (they broke system Mesa 26.2 GLX). Originals in ~/.local/opt/fc-ls3/removed-libs
+exec "$HOME/.local/opt/fc-ls3/squashfs-root/AppRun" "$@"

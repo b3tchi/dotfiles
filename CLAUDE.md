@@ -153,7 +153,7 @@ Environment-level meta-packages use rotz `depends` to pull in the right set of a
 
 | Meta-Package | Target | Depends On |
 |---|---|---|
-| `meta-linux` | Personal Linux (native, i3/X11) | distro, nushell, tmux, nvim, lazygit, ssh, claude, opencode, wezterm, kitty, i3, xterm, emacs, logseq, freecad, evolution, xournalpp |
+| `meta-linux` | Personal Linux (native, i3/X11) | distro, nushell, tmux, nvim, lazygit, ssh, claude, opencode, wezterm, kitty, i3, xterm, emacs, logseq, freecad, freecad-linkstage (LinkStage3, pinned AppImage unpacked into ~/.local/opt/fc-ls3), evolution, xournalpp |
 | `meta-wsl-sway` | WSL (nested in Windows, Sway/WSLg) | distro, nushell, tmux, nvim, lazygit, ssh, claude, opencode, quickshell, docker + installs.depends: wsl, sway |
 | `meta-wsl-i3` | WSL (nested in Windows, i3 over xrdp — adr0004) | core + st, hotkeyd, quickshell + installs.depends: wsl, i3, xrdp |
 | `meta-wsl-kwi3` | WSL (nested in Windows, kwi3 over xrdp port 3392) | core + st, hotkeyd, quickshell, kwi3 + installs.depends: wsl, xrdp, kwi3 |
