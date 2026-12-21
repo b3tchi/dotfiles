@@ -1,4 +1,4 @@
-//go:build !phone
+//go:build !phone && !kwin
 
 package main
 

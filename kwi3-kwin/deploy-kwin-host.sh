@@ -20,7 +20,8 @@
 #   ~/.local/share/kwin/scripts/i3kwin  the KWin script package
 #
 # hotkeyd comes from dotfiles' origin/main. It is exported with git archive, so
-# the dotfiles checkout stays on its branch.
+# the dotfiles checkout stays on its branch. Built with -tags kwin: $mod+Return
+# opens foot there (hotkeyd/cmd/hotkeyd/host_kwin.go), st in the X11 sessions.
 #
 # Also applies kwinrc-settings.sh, which edits ~/.config/kwinrc and
 # ~/.config/kdeglobals, and kwinrc-edges-off.sh, which edits ~/.config/kwinrc.
@@ -47,7 +48,7 @@ echo "==> building hotkeyd from dotfiles origin/main"
 mkdir "$stage/hk"
 git -C "$DOTFILES" archive origin/main hotkeyd | tar -x -C "$stage/hk"
 GOTOOLCHAIN="${GOTOOLCHAIN:-local}" CGO_ENABLED=0 \
-    go -C "$stage/hk/hotkeyd" build -trimpath -o "$stage/hotkeyd" ./cmd/hotkeyd
+    go -C "$stage/hk/hotkeyd" build -tags kwin -trimpath -o "$stage/hotkeyd" ./cmd/hotkeyd
 
 # Same order as install.sh: nothing is installed until both native builds pass.
 echo "==> checking build tools"
