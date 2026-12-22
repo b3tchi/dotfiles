@@ -1,8 +1,14 @@
 // Black-box MCP stdio parity suite for the wiki-oxide server.
 //
-// Run against any server with WIKI_OXIDE_CMD, e.g.
+// Run against any server with WIKI_OXIDE_CMD. With it unset the suite runs
+// the Go binary built by TestMain.
 //
-//	WIKI_OXIDE_CMD="uv run --quiet --script $PWD/server.py" go test ./parity/
+// Python mode: server.py was deleted from the tree (sp053 Task 7). To run
+// the suite against it, restore it from git history at the last commit that
+// has it, ce24d847, into a scratch file:
+//
+//	git show ce24d847:claude/marketplace/plugins/wiki-oxide/server.py >/tmp/server.py
+//	WIKI_OXIDE_CMD="uv run --quiet --script /tmp/server.py" go test ./parity/
 //
 // The server is spawned once per test over stdio (mcp.CommandTransport) and
 // driven with ClientSession.CallTool; every scenario asserts the full decoded
