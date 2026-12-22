@@ -1028,9 +1028,17 @@ Scope {
         id: overlay
         visible: false
         width: DialogTheme.width
-        height: sizer.windowHeight
+        height: {
+            if (root.mode === "launcher")
+                return launcherCombo.implicitHeight
+            if (root.mode === "switcher" || root.mode === "switcher-search")
+                return switcherCombo.implicitHeight
+            if (root.mode === "projects")
+                return projectsCombo.implicitHeight
+            return 100
+        }
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        color: Qt.platform.pluginName === "wayland" ? "transparent" : DialogTheme.bodyBg  // see FixedTopHeight
+        color: DialogTheme.bodyBg
         title: (root.mode === "switcher" || root.mode === "switcher-search") ? "qs-switcher"
                : root.mode === "projects" ? "qs-projects" : "qs-launcher"
 
@@ -1040,32 +1048,13 @@ Scope {
         // as transparent strips above/below the rows. A full-fill Rectangle is
         // cheap and removes the ambiguity.
         Rectangle {
-            width: parent.width
-            height: Math.min(parent.height, sizer.content)
+            anchors.fill: parent
             color: DialogTheme.bodyBg
             z: -1
         }
 
         onActiveChanged: {
             if (!active && visible && (root.mode === "launcher" || root.mode === "projects")) root.hide()
-        }
-
-        FixedTopHeight {                            // the input row never moves
-            id: sizer
-            window: overlay
-            content: {
-                if (root.mode === "launcher")
-                    return launcherCombo.implicitHeight
-                if (root.mode === "switcher" || root.mode === "switcher-search")
-                    return switcherCombo.implicitHeight
-                if (root.mode === "projects")
-                    return projectsCombo.implicitHeight
-                return 100
-            }
-            // plain switcher: no input row, its list only ever shrinks
-            reserve: root.mode === "switcher" ? 0
-                : DialogTheme.inputHeight + DialogTheme.maxRows * DialogTheme.rowHeight + DialogTheme.pad
-            onClickedOutside: root.hide()
         }
 
         ReplaceOnScreenChange {                     // rotation / scale change

@@ -292,16 +292,15 @@ Scope {
         // DialogTheme, floor of 1 visible row via minVisibleRows). The only
         // notif-specific term is the one-line status bar (+26) shown on
         // dismiss failure.
-        height: sizer.windowHeight
+        height: combo.implicitHeight + (root.status === "" ? 0 : 26)
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        color: Qt.platform.pluginName === "wayland" ? "transparent" : DialogTheme.bodyBg  // see FixedTopHeight
+        color: DialogTheme.bodyBg
         title: "qs-notif"
 
         // Explicit opaque fill: under X11 with FramelessWindowHint the
         // Window `color` is not reliably honored as the clear color.
         Rectangle {
-            width: parent.width
-            height: Math.min(parent.height, sizer.content)
+            anchors.fill: parent
             color: DialogTheme.bodyBg
             z: -1
         }
@@ -331,14 +330,6 @@ Scope {
         onVisibleChanged: if (!visible) {
             everActive = false
             blurProbe.stop()
-        }
-
-        FixedTopHeight {                            // the input row never moves
-            id: sizer
-            window: picker
-            content: combo.implicitHeight + (root.status === "" ? 0 : 26)
-            reserve: DialogTheme.inputHeight + DialogTheme.maxRows * DialogTheme.rowHeight + DialogTheme.pad + 26
-            onClickedOutside: root.hide()
         }
 
         ReplaceOnScreenChange { window: picker }   // rotation / scale change

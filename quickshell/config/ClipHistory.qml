@@ -321,17 +321,18 @@ Scope {
         // terms added on top: the one-line status bar (+26, shown on
         // failure) and the image preview panel (shown only when the
         // currently-focused entry is an image).
-        height: sizer.windowHeight
+        height: combo.implicitHeight
+                + (root.status === "" ? 0 : 26)
+                + (root.selectedIsImage ? root.imgPreviewHeight : 0)
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
-        color: Qt.platform.pluginName === "wayland" ? "transparent" : DialogTheme.bodyBg  // see FixedTopHeight
+        color: DialogTheme.bodyBg
         title: "qs-clip"
 
         // Explicit opaque fill: under X11 with FramelessWindowHint the Window
         // `color` is not reliably honored as the clear color (same problem
         // Overlay.qml documents), leaving transparent strips around the list.
         Rectangle {
-            width: parent.width
-            height: Math.min(parent.height, sizer.content)
+            anchors.fill: parent
             color: DialogTheme.bodyBg
             z: -1
         }
@@ -367,17 +368,6 @@ Scope {
         onVisibleChanged: if (!visible) {
             everActive = false
             blurProbe.stop()
-        }
-
-        FixedTopHeight {                            // the input row never moves
-            id: sizer
-            window: picker
-            content: combo.implicitHeight
-                + (root.status === "" ? 0 : 26)
-                + (root.selectedIsImage ? root.imgPreviewHeight : 0)
-            reserve: DialogTheme.inputHeight + DialogTheme.maxRows * DialogTheme.rowHeight + DialogTheme.pad
-                + root.imgPreviewHeight + 26
-            onClickedOutside: root.hide()
         }
 
         ReplaceOnScreenChange { window: picker }   // rotation / scale change
