@@ -6,50 +6,69 @@ linux:
     claude-cad: ~/.local/bin/claude-cad
   installs:
     cmd: |
-      # Newest FreeCAD the distro packages (Manjaro: held, below). A failed upgrade stops here: going
+      # Newest FreeCAD the distro packages (Manjaro: also a held version, below). A failed upgrade stops here: going
       # on would set up the old version and look like it had worked.
       {{#if (eq whoami.distro "Manjaro Linux")}}
       # Held at the phone's version: Nura still packages 1.1.4, and it cannot be
       # trusted with models saved by 26.3. Once Nura has the new one, set
-      # FC_HOLD="" and re-run: the hold is lifted and FreeCAD upgraded.
-      # The IgnorePkg line keeps every other pacman -Syu (other dots, pamac)
-      # off it. A library upgrade can still break a held build; then lift it.
-      FC_HOLD="1.1.4-3"
-      FC_SHA="ded454c01219f18b8f6a70e0828d72cb729885d6d58a46fc6b532ab3e054b05c"
-      FC_MARK="IgnorePkg = freecad"
-      if [ -n "$FC_HOLD" ]; then
-        if [ "$(pacman -Q freecad 2>/dev/null)" != "freecad $FC_HOLD" ]; then
-          FC_FILE="freecad-$FC_HOLD-x86_64.pkg.tar.zst"
-          FC_TMP=$(mktemp -d) || exit 1
-          cp "/var/cache/pacman/pkg/$FC_FILE" "$FC_TMP/" 2>/dev/null \
-            || curl -fL --retry 3 -o "$FC_TMP/$FC_FILE" "https://archive.archlinux.org/packages/f/freecad/$FC_FILE"
-          if ! echo "$FC_SHA  $FC_TMP/$FC_FILE" | sha256sum --check --quiet; then
-            echo "freecad: $FC_FILE missing or checksum mismatch -- nothing changed." >&2
-            rm -rf "$FC_TMP"
-            exit 1
-          fi
-          if ! sudo pacman -U --noconfirm "$FC_TMP/$FC_FILE"; then
-            echo "freecad: could not install $FC_FILE -- nothing else done." >&2
-            rm -rf "$FC_TMP"
-            exit 1
-          fi
-          rm -rf "$FC_TMP"
-        fi
-        grep -qxF "$FC_MARK" /etc/pacman.conf || sudo sed -i "/^\[options\]/a $FC_MARK" /etc/pacman.conf
-        grep -qxF "$FC_MARK" /etc/pacman.conf || {
-          echo "freecad: could not add IgnorePkg to /etc/pacman.conf -- the next upgrade would undo the hold." >&2
-          exit 1
-        }
-        FC_PKG=""
-      else
-        ! grep -qxF "$FC_MARK" /etc/pacman.conf || sudo sed -i "\|^$FC_MARK\$|d" /etc/pacman.conf
-        FC_PKG="freecad"
+      # FC_HOLD="" and re-run: ~/.local/bin's freecad goes, the distro's is back.
+      # The official AppImage, not the old distro package: 1.1.4-3/-4 link
+      # libpyside6.cpython-314, gone since pyside6 6.12.1-2, so the GUI cannot
+      # start. Its libdrm is moved out: too old for the system Mesa, whose
+      # driver then fails to load ("Could not initialize GLX").
+      FC_HOLD="1.1.4"
+      FC_SHA="f6dc6ba676e5ac96a565ebc8d657232f94c6158e85b4352141bd1a46f6b43434"
+      FC_FILE="FreeCAD_$FC_HOLD-Linux-x86_64-py311.AppImage"
+      FC_DIR="$HOME/.local/opt/freecad-held"
+      FC_RUN="$HOME/.dotfiles/freecad/freecad-held"
+      export PATH="$HOME/.local/bin:$PATH"
+      # an earlier version of this dot held the package through IgnorePkg
+      if grep -qx 'IgnorePkg = freecad' /etc/pacman.conf; then
+        sudo sed -i '/^IgnorePkg = freecad$/d' /etc/pacman.conf
       fi
-      # shellcheck disable=SC2086
-      sudo pacman -Syu --needed --noconfirm $FC_PKG python-requests python-pyjwt python-tzlocal || {
+      sudo pacman -Syu --needed --noconfirm freecad python-requests python-pyjwt python-tzlocal || {
         echo "freecad: pacman upgrade failed (see above) -- nothing else done." >&2
         exit 1
       }
+      if [ -n "$FC_HOLD" ] && [ "$(cat "$FC_DIR/version" 2>/dev/null)" != "$FC_HOLD" ]; then
+        # Built aside and swapped in whole: a failed run leaves the old one.
+        NEW="$FC_DIR.new"
+        rm -rf "$NEW"
+        mkdir -p "$NEW/removed-libs"
+        if ! curl -fL --retry 3 -o "$NEW/$FC_FILE" "https://github.com/FreeCAD/FreeCAD/releases/download/$FC_HOLD/$FC_FILE" \
+            || ! echo "$FC_SHA  $NEW/$FC_FILE" | sha256sum --check --quiet; then
+          echo "freecad: $FC_FILE: download or checksum failed -- not installed." >&2
+          rm -rf "$NEW"
+          exit 1
+        fi
+        chmod +x "$NEW/$FC_FILE"
+        if ! ( cd "$NEW" && "./$FC_FILE" --appimage-extract >/dev/null ) \
+            || ! mv "$NEW"/squashfs-root/usr/lib/libdrm.so* "$NEW"/squashfs-root/usr/lib/libdrm_*.so* "$NEW/removed-libs/"; then
+          echo "freecad: could not unpack $FC_FILE." >&2
+          rm -rf "$NEW"
+          exit 1
+        fi
+        rm -f "$NEW/$FC_FILE"
+        echo "$FC_HOLD" >"$NEW/version"
+        rm -rf "$FC_DIR"
+        mv "$NEW" "$FC_DIR"
+      fi
+      for n in freecad FreeCAD freecadcmd FreeCADCmd; do
+        if [ -n "$FC_HOLD" ]; then
+          ln -sfn "$FC_RUN" "$HOME/.local/bin/$n"
+        elif [ "$(readlink "$HOME/.local/bin/$n")" = "$FC_RUN" ]; then
+          rm "$HOME/.local/bin/$n"
+        fi
+      done
+      hash -r
+      if [ -n "$FC_HOLD" ]; then
+        # The Lens addon's modules, for the AppImage's own Python 3.11.
+        FC_PY="$(FreeCADCmd -c "import FreeCAD; print('UAD=' + FreeCAD.getUserAppDataDir())" 2>/dev/null | sed -n 's/^UAD=//p' | tail -n1)"
+        if [ -z "$FC_PY" ] || ! "$FC_DIR/squashfs-root/AppRun" python -m pip install --quiet --upgrade --no-deps \
+            --target "$FC_PY/AdditionalPythonPackages/py311" pyjwt==2.15.1 tzlocal==5.4.4; then
+          echo "freecad: WARNING -- pyjwt/tzlocal not installed; the Lens addon will not start." >&2
+        fi
+      fi
       {{/if}}
       {{#if (eq whoami.distro "Arch Linux")}}
       sudo pacman -Syu --needed --noconfirm freecad python-requests python-pyjwt python-tzlocal || {

@@ -1,0 +1,9 @@
+#!/bin/sh
+# freecad / FreeCAD / freecadcmd / FreeCADCmd in ~/.local/bin, when the freecad
+# dot holds a version (FC_HOLD in dot.yaml): run the unpacked official AppImage
+# instead of the distro FreeCAD, which stays in /usr/bin.
+APP="$HOME/.local/opt/freecad-held/squashfs-root/AppRun"
+case "${0##*/}" in
+    *[cC]md) exec "$APP" freecadcmd "$@" ;;
+    *)       exec "$APP" freecad "$@" ;;
+esac
