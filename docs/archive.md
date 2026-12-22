@@ -5,6 +5,8 @@ Shipped workstreams. Specs (`sp###`) at `status: done` after
 
 ## done
 
+- [[sp053|wiki-oxide-go]]
+
 - [[sp052|cmdline-reply-input]]
 
 - [[sp051|cmdline-background-jobs]]
