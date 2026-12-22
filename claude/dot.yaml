@@ -64,7 +64,7 @@ linux:
       install_lsp vscode-json-language-server vscode-langservers-extracted
       install_lsp yaml-language-server yaml-language-server
 
-      # markdown-oxide + uv + the wiki-oxide Go build handled by ./wiki-oxide/dot.yaml
+      # markdown-oxide + the wiki-oxide Go build handled by ./wiki-oxide/dot.yaml
 
       # Plugins + marketplaces — apply to every CLAUDE_CONFIG_DIR we maintain.
       # Each config dir keeps its own plugin/marketplace registry; loop both.

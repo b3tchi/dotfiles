@@ -1,7 +1,7 @@
 linux:
   installs:
     cmd: |
-      # wiki-oxide prerequisites: markdown-oxide LSP + uv (for freecad) + Go build.
+      # wiki-oxide prerequisites: markdown-oxide LSP + Go build.
       # MCP registration runs at end of claude/dot.yaml — needs claude CLI present.
 
       # markdown-oxide — LSP for wiki vault (used by nvim md plugin + wiki-oxide MCP)
@@ -16,18 +16,6 @@ linux:
           cargo install --locked --git https://github.com/Feel-ix-343/markdown-oxide.git markdown-oxide
         else
           echo "skip markdown-oxide: no pacman or cargo" >&2
-        fi
-      fi
-
-      # uv — no longer used by wiki-oxide itself (Go binary). Kept for freecad:
-      # claude-cad's MCP config runs `uvx freecad-mcp` and freecad/dot.yaml
-      # does not install uv. (azcli installs its own on Alpine.)
-      # -Sy refreshes db inline; stale mirrors 404 on cached version pins
-      if ! command -v uv >/dev/null 2>&1; then
-        if command -v pacman >/dev/null 2>&1; then
-          sudo pacman -Sy --needed --noconfirm uv
-        else
-          curl -LsSf https://astral.sh/uv/install.sh | sh
         fi
       fi
 

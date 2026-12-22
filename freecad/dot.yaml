@@ -182,6 +182,22 @@ linux:
         echo "freecad: FreeCADCmd gave no user data dir -- addon not linked." >&2
       fi
 
+      # uv: the MCP server below runs as `uvx freecad-mcp==<tag>`. This dot
+      # installs it itself (it used to come from the wiki-oxide dot, which no
+      # longer needs it). Missing uv only warns: FreeCAD and its addons work,
+      # claude-cad's MCP server does not start until uv is there.
+      if ! command -v uvx >/dev/null 2>&1; then
+        if command -v pacman >/dev/null 2>&1; then
+          sudo pacman -Sy --needed --noconfirm uv
+        elif command -v apk >/dev/null 2>&1; then
+          sudo apk add uv
+        else
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+        fi
+        command -v uvx >/dev/null 2>&1 || [ -x "$HOME/.local/bin/uvx" ] \
+          || echo "freecad: WARNING -- uv not installed; claude-cad's freecad MCP server cannot start." >&2
+      fi
+
       # MCP server for Claude Code, on demand: only `claude-cad` loads this
       # file. A user-scope registration would start a server in every session,
       # so one left by an earlier install is removed.
