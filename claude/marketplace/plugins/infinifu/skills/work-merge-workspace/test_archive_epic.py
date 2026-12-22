@@ -455,6 +455,67 @@ class ArchiveEpicTests(unittest.TestCase):
         self.assertIn("consumed", result.stdout)
         self.assertEqual(status(self.root / "docs/notes/archive/spec/sp001.md"), "done")
 
+    # Refactor shape (dotfiles-uqrk): a spec that rewrites existing code with
+    # no story, implementation or feature lineage declares `## refactors`.
+    REFACTOR_BODY = (
+        "## refactors\nclaude/marketplace/plugins/wiki-oxide: python server rewritten in Go\n\n"
+        "## problem\nSame tools, less memory. Surveyed [[us002]] and [[im002]]: not lineage."
+    )
+
+    def test_refactor_finale_archives_only_the_spec(self) -> None:
+        self.write_spec("rewrite it", self.REFACTOR_BODY)
+        self.commit_spec("refactor spec")
+
+        result = run_archive(self.root, "sp001", "", "", "epic-1")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        archived_spec = self.root / "docs/notes/archive/spec/sp001.md"
+        self.assertFalse((self.root / "docs/notes/spec/sp001.md").exists())
+        self.assertEqual(status(archived_spec), "done")
+        self.assertIn("Index: [[archive]]", archived_spec.read_text())
+        self.assertNotIn("sp001", (self.root / "docs/board.md").read_text())
+        self.assertIn("[[sp001|ship thing]]", (self.root / "docs/archive.md").read_text())
+        self.assertIn("close epic-1", (self.root / "bd.log").read_text())
+        self.assertIn("refactor", result.stdout.lower())
+        # Nothing else flips, including the ids the spec cites in prose.
+        for name, want in (("us001", "ready"), ("im001", "proposed"), ("ft001", "proposed"),
+                           ("us002", "done"), ("im002", "accepted"), ("ft002", "accepted")):
+            self.assertEqual(status(self.root / f"docs/notes/{name}.md"), want, name)
+        changed = subprocess.run(["git", "show", "--no-renames", "--name-only", "--format=", "HEAD"], cwd=self.root,
+                                 text=True, stdout=subprocess.PIPE, check=True).stdout.split()
+        self.assertEqual(sorted(changed), sorted(["docs/archive.md", "docs/board.md",
+                                                  "docs/notes/archive/spec/sp001.md",
+                                                  "docs/notes/spec/sp001.md"]))
+
+    def test_refactors_together_with_other_lineage_is_ambiguous(self) -> None:
+        others = {
+            "story": "## solves\n[[us001]]\n\n## implements\n[[im001]]\n\n",
+            "feature-refresh": "## extends [[ft002]]\n\n",
+            "story-refresh": "## solves\n[[us001]]\n\n## refreshes\n[[im002]]\n\n",
+            "proposed feature": "## deliverable\n[[ft001]]\n\n",
+        }
+        for label, extra in others.items():
+            with self.subTest(label):
+                self.write_spec("both", extra + self.REFACTOR_BODY)
+                before = self.docs_snapshot()
+
+                result = run_archive(self.root, "sp001", "", "", "epic-1")
+
+                self.assertNotEqual(result.returncode, 0, label)
+                self.assertIn("ambiguous", result.stderr.lower(), label)
+                self.assertIn("## refactors", result.stderr, label)
+                self.assertEqual(self.docs_snapshot(), before, label)
+
+    def test_empty_refactors_section_fails_closed(self) -> None:
+        self.write_spec("rewrite nothing", "## refactors\n\n## problem\nNo target named.")
+        before = self.docs_snapshot()
+
+        result = run_archive(self.root, "sp001", "", "", "epic-1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("## refactors", result.stderr)
+        self.assertEqual(self.docs_snapshot(), before)
+
     def test_mixed_finale_flips_story_implementation_and_proposed_feature(self) -> None:
         self.write_spec(
             "ship story and feature",

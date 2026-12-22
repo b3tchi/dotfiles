@@ -125,6 +125,7 @@ After diagnosis, outline the refactor design direction:
 ## 8. Transition to Spec
 
 After diagnosis + design direction:
+- When the refactor delivers no story, implementation or feature (a rewrite or port with identical behavior), the spec must declare `## refactors <what is rewritten>`: `archive-epic.sh` recognises the refactor shape only from that section ([[adr0026]]), and refuses it alongside other lineage
 - Invoke `spec-writing` to formalize into an implementation spec
 - `spec-refinement` reviews the spec
 - `spec-ready` creates tasks with deps and parallelism, flips `sp###.status: spec → ready` and moves the board.md entry from `## spec` to `## ready`

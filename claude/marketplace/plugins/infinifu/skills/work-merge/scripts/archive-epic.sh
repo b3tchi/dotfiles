@@ -21,6 +21,10 @@
 # flip. The refreshed body is spec-retro's job. This shape is recognised ONLY
 # from an explicit `## extends [[ft###]]` declaration; see the extractor below.
 #
+# Refactor specs rewrite existing code and deliver no us###/im###/ft###: the
+# finale flips only the spec. Recognised ONLY from an explicit `## refactors`
+# section naming what is rewritten, and refused together with other lineage.
+#
 # No push — spec-retro handles remote sync.
 
 set -euo pipefail
@@ -207,8 +211,33 @@ elif [ "${#EXTENDS_FTS[@]}" -eq 1 ]; then
   esac
 fi
 
-if [ "$HAS_STORY" -eq 0 ] && [ "$HAS_STORY_REFRESH" -eq 0 ] && [ "$HAS_FEATURE" -eq 0 ] && [ "$HAS_REFRESH" -eq 0 ]; then
-  echo "ERROR: ambiguous lifecycle shape for $SP: no complete story-backed lineage, no unique proposed ft### deliverable, and no '## extends [[ft###]]' declaration for a feature-refresh" >&2
+# A refactor spec rewrites existing code and delivers no story, implementation
+# or feature: it has no lineage to flip, only the spec itself. Like
+# `## extends` and `## refreshes`, the shape is DECLARED, by a `## refactors`
+# section naming what is rewritten — never inferred from absent lineage
+# ([[adr0026]]): a spec that merely forgot its `## solves` must keep failing.
+# Declared together with any other lineage, the shape is ambiguous.
+HAS_REFACTOR=0
+REFACTOR_TARGET=""
+if grep -qE '^## refactors([ \t]|$)' "$SP_FILE"; then
+  REFACTOR_TARGET="$(awk '
+    /^## refactors([ \t]|$)/ { in_section = 1; sub(/^## refactors[ \t]*/, ""); if ($0 != "") { print; exit } next }
+    /^## / { in_section = 0 }
+    in_section && NF { print; exit }
+  ' "$SP_FILE")"
+  if [ -z "$REFACTOR_TARGET" ]; then
+    echo "ERROR: $SP declares '## refactors' but names nothing: say what the spec rewrites (a path or component)" >&2
+    exit 1
+  fi
+  if [ "$HAS_STORY" -eq 1 ] || [ "$HAS_STORY_REFRESH" -eq 1 ] || [ "$HAS_FEATURE" -eq 1 ] || [ "$HAS_REFRESH" -eq 1 ]; then
+    echo "ERROR: ambiguous lifecycle shape for $SP: declares '## refactors' (no lineage to flip) together with story, implementation or feature lineage" >&2
+    exit 1
+  fi
+  HAS_REFACTOR=1
+fi
+
+if [ "$HAS_STORY" -eq 0 ] && [ "$HAS_STORY_REFRESH" -eq 0 ] && [ "$HAS_FEATURE" -eq 0 ] && [ "$HAS_REFRESH" -eq 0 ] && [ "$HAS_REFACTOR" -eq 0 ]; then
+  echo "ERROR: ambiguous lifecycle shape for $SP: no complete story-backed lineage, no unique proposed ft### deliverable, no '## extends [[ft###]]' declaration for a feature-refresh, and no '## refactors' declaration for a refactor" >&2
   exit 1
 fi
 
@@ -418,5 +447,6 @@ fi
 [ "$HAS_FEATURE" -eq 0 ] || SUMMARY="$SUMMARY, $FT → accepted"
 # Report the refresh truthfully: the finale did NOT touch this feature.
 [ "$HAS_REFRESH" -eq 0 ] || SUMMARY="$SUMMARY, $REFRESH_FT refreshed (already $REFRESH_FT_STATUS, not flipped)"
+[ "$HAS_REFACTOR" -eq 0 ] || SUMMARY="$SUMMARY, refactor of $REFACTOR_TARGET (no lineage to flip)"
 echo "$SUMMARY. Board → archive. Epic $EPIC closed."
 echo "Next: run spec-retro for $SP to refresh AKM graph + push to remote."
