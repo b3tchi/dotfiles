@@ -6,11 +6,48 @@ linux:
     claude-cad: ~/.local/bin/claude-cad
   installs:
     cmd: |
-      # Newest FreeCAD the distro packages. A failed upgrade stops here: going
+      # Newest FreeCAD the distro packages (Manjaro: held, below). A failed upgrade stops here: going
       # on would set up the old version and look like it had worked.
       {{#if (eq whoami.distro "Manjaro Linux")}}
-      sudo pacman -Syu --needed --noconfirm freecad python-requests python-pyjwt python-tzlocal || {
-        echo "freecad: pacman upgrade failed (see above) -- FreeCAD not updated, nothing else done." >&2
+      # Held at the phone's version: Nura still packages 1.1.4, and it cannot be
+      # trusted with models saved by 26.3. Once Nura has the new one, set
+      # FC_HOLD="" and re-run: the hold is lifted and FreeCAD upgraded.
+      # The IgnorePkg line keeps every other pacman -Syu (other dots, pamac)
+      # off it. A library upgrade can still break a held build; then lift it.
+      FC_HOLD="1.1.4-3"
+      FC_SHA="ded454c01219f18b8f6a70e0828d72cb729885d6d58a46fc6b532ab3e054b05c"
+      FC_MARK="IgnorePkg = freecad"
+      if [ -n "$FC_HOLD" ]; then
+        if [ "$(pacman -Q freecad 2>/dev/null)" != "freecad $FC_HOLD" ]; then
+          FC_FILE="freecad-$FC_HOLD-x86_64.pkg.tar.zst"
+          FC_TMP=$(mktemp -d) || exit 1
+          cp "/var/cache/pacman/pkg/$FC_FILE" "$FC_TMP/" 2>/dev/null \
+            || curl -fL --retry 3 -o "$FC_TMP/$FC_FILE" "https://archive.archlinux.org/packages/f/freecad/$FC_FILE"
+          if ! echo "$FC_SHA  $FC_TMP/$FC_FILE" | sha256sum --check --quiet; then
+            echo "freecad: $FC_FILE missing or checksum mismatch -- nothing changed." >&2
+            rm -rf "$FC_TMP"
+            exit 1
+          fi
+          if ! sudo pacman -U --noconfirm "$FC_TMP/$FC_FILE"; then
+            echo "freecad: could not install $FC_FILE -- nothing else done." >&2
+            rm -rf "$FC_TMP"
+            exit 1
+          fi
+          rm -rf "$FC_TMP"
+        fi
+        grep -qxF "$FC_MARK" /etc/pacman.conf || sudo sed -i "/^\[options\]/a $FC_MARK" /etc/pacman.conf
+        grep -qxF "$FC_MARK" /etc/pacman.conf || {
+          echo "freecad: could not add IgnorePkg to /etc/pacman.conf -- the next upgrade would undo the hold." >&2
+          exit 1
+        }
+        FC_PKG=""
+      else
+        ! grep -qxF "$FC_MARK" /etc/pacman.conf || sudo sed -i "\|^$FC_MARK\$|d" /etc/pacman.conf
+        FC_PKG="freecad"
+      fi
+      # shellcheck disable=SC2086
+      sudo pacman -Syu --needed --noconfirm $FC_PKG python-requests python-pyjwt python-tzlocal || {
+        echo "freecad: pacman upgrade failed (see above) -- nothing else done." >&2
         exit 1
       }
       {{/if}}
