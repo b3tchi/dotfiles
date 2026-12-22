@@ -37,8 +37,11 @@ linux:
           sudo pacman -Sy --needed --noconfirm go
         elif command -v apk >/dev/null 2>&1; then
           doas apk add go
+        elif [ "$HOME" = "/data/data/com.termux/files/home" ] && command -v pkg >/dev/null 2>&1; then
+          # Termux (meta-termux): its Go package is golang
+          pkg install -y golang
         else
-          echo "skip go: no pacman or apk" >&2
+          echo "skip go: no pacman, apk or Termux pkg" >&2
         fi
       fi
 
