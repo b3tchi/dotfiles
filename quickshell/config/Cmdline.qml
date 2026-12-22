@@ -958,13 +958,21 @@ Scope {
                         font.pixelSize: DialogTheme.fontSize
                         font.bold: isSelected
                         renderType: Text.NativeRendering
+                        // The row's index as registered: by onDestruction the
+                        // delegate's context is gone, `index` with it.
+                        property int _regIdx: -1
                         function _reg() {
-                            root._rowInfo[index] = { text: dispLabel.text,
+                            _regIdx = index
+                            root._rowInfo[index] = { text: dispLabel.text, owner: dispLabel,
                                 fmt: dispLabel.textFormat === Text.PlainText ? "plain" : "other" }
                         }
                         onTextChanged: _reg()
                         Component.onCompleted: _reg()
-                        Component.onDestruction: delete root._rowInfo[index]
+                        // only its own entry: a new row may already hold the index
+                        Component.onDestruction: {
+                            var r = root._rowInfo[_regIdx]
+                            if (r && r.owner === dispLabel) delete root._rowInfo[_regIdx]
+                        }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter

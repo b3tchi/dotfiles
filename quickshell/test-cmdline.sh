@@ -1399,6 +1399,10 @@ SH
 else
   printf 'skip last-output cases (no nu)\n'
 fi
+# no-reference-errors: every row of the run was created and destroyed (the
+# completion list); a row reading `index` in onDestruction logged one each time
+if ! grep -q 'ReferenceError' "$DT/qs.out"; then ok no-reference-errors
+else fail no-reference-errors "$(grep -m3 'ReferenceError' "$DT/qs.out" | tr '\n' ' ')"; fi
 fi # boot
 fi # display
 fi # tools
