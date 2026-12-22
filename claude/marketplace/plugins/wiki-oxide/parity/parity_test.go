@@ -36,7 +36,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -153,49 +152,24 @@ func toAny[T any](in map[string]T) map[string]any {
 
 // ---------- startup ----------
 
-const startupMsg = "wiki-oxide: no vault detected.\n" +
-	"Run from a directory containing a vault marker (.moxide.toml or .obsidian),\n" +
-	"or set the WIKI_ROOT environment variable to an existing vault path.\n"
-
-// runToExit starts the server and returns its exit code and stderr.
-func runToExit(t *testing.T, o opts) (int, string) {
-	t.Helper()
-	argv := serverCmd(t)
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = o.Dir
-	cmd.Env = buildEnv(t, o)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	done := make(chan error, 1)
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	pid := cmd.Process.Pid
-	go func() { done <- cmd.Wait() }()
-	select {
-	case err := <-done:
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode(), stderr.String()
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		return 0, stderr.String()
-	case <-time.After(30 * time.Second):
-		syscall.Kill(pid, syscall.SIGKILL) // our own child
-		t.Fatalf("server did not exit; stderr so far: %q", stderr.String())
-		return -1, ""
-	}
-}
-
-func TestStartupOutsideVault(t *testing.T) {
+// The server starts wherever Claude Code launches it, vault or not: every
+// tool resolves its vault per call from its cwd argument (dotfiles-drt6).
+// The python server refused to start outside a vault (exit 1); deliberate
+// deviation.
+func TestStartsOutsideVault(t *testing.T) {
 	t.Parallel()
-	code, stderr := runToExit(t, opts{Dir: t.TempDir()})
-	if code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
+	s := start(t, opts{Dir: Resolved(t, t.TempDir())})
+	eq(t, s.call("wiki_root", m{}), "error: "+noVaultMsg)
+	v := FixtureVault(t)
+	eq(t, s.call("wiki_root", m{"cwd": v}), v)
+	notes, ok := s.call("wiki_list", m{"cwd": v}).([]any)
+	if !ok || len(notes) == 0 {
+		t.Fatalf("wiki_list with a vault cwd = %v, want the vault's notes", notes)
 	}
-	if !strings.Contains(stderr, startupMsg) {
-		t.Errorf("stderr missing the no-vault message\n got: %q\nwant: %q", stderr, startupMsg)
+	for _, n := range notes {
+		if str, _ := n.(string); strings.HasPrefix(str, "error") {
+			t.Fatalf("wiki_list with a vault cwd returned an error: %v", notes)
+		}
 	}
 }
 
@@ -256,20 +230,13 @@ func TestDetectVault_DescendsBelowCwd(t *testing.T) {
 	eq(t, s.call("wiki_root", m{"cwd": hidden}), "error: "+noVaultMsg)
 }
 
-// WIKI_ROOT pointing at a missing path: no vault, so the server refuses to
-// start (the startup check honours WIKI_ROOT too).
+// WIKI_ROOT pointing at a missing path: no vault for any call, even from
+// inside one (WIKI_ROOT wins over the marker walk); the server still starts.
 func TestDetectVault_WikiRootEnvMissing(t *testing.T) {
 	t.Parallel()
-	code, stderr := runToExit(t, opts{
-		Dir: FixtureVault(t),
-		Env: []string{"WIKI_ROOT=" + filepath.Join(t.TempDir(), "nope")},
-	})
-	if code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-	if !strings.Contains(stderr, startupMsg) {
-		t.Errorf("stderr missing the no-vault message: %q", stderr)
-	}
+	v := FixtureVault(t)
+	s := start(t, opts{Dir: v, Env: []string{"WIKI_ROOT=" + filepath.Join(t.TempDir(), "nope")}})
+	eq(t, s.call("wiki_root", m{"cwd": v}), "error: "+noVaultMsg)
 }
 
 // WIKI_ROOT set to a real vault overrides the marker walk for every call.
