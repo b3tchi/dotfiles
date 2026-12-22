@@ -44,8 +44,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const noVaultMsg = "no vault detected: run from a directory containing .moxide.toml or .obsidian, or set WIKI_ROOT"
@@ -693,20 +691,20 @@ func TestWikiRead(t *testing.T) {
 // with an absolute name is that name), then relative_to(vault) raises, so
 // the call comes back as an MCP tool error (isError), not the in-band
 // {"error"} form. Asserted as-is until Task 7; nothing is leaked.
-func TestWikiReadAbsoluteOutsideVaultQuirk(t *testing.T) {
+// TestWikiReadAbsoluteOutsideVault: an absolute name outside the vault is
+// refused in-band like every other wiki_read failure. Deliberate deviation
+// from the python server, which raised ValueError (an MCP isError result);
+// decided 2026-12-22, see sp053 ## retro.
+func TestWikiReadAbsoluteOutsideVault(t *testing.T) {
 	t.Parallel()
 	v := FixtureVault(t)
 	out := WriteFile(t, Resolved(t, t.TempDir()), "outside.md", "secret\n")
 	s := start(t, opts{Dir: v})
 	res := s.callRaw("wiki_read", m{"name": out, "cwd": v})
-	if !res.IsError {
-		t.Fatalf("want isError result, got %+v", res)
+	if res.IsError {
+		t.Fatalf("want an in-band error result, got isError: %+v", res.Content)
 	}
-	tc, _ := res.Content[0].(*mcp.TextContent)
-	if tc == nil || strings.Contains(tc.Text, "secret") || !strings.Contains(tc.Text, "wiki_read") {
-		t.Fatalf("unexpected error content: %+v", res.Content)
-	}
-	t.Logf("error text: %s", tc.Text)
+	eq(t, s.call("wiki_read", m{"name": out, "cwd": v}), m{"error": "note outside vault: " + out})
 }
 
 func TestWikiPreview(t *testing.T) {

@@ -129,16 +129,17 @@ func TestReadLinesAndEncoding(t *testing.T) {
 	}
 }
 
-func TestReadOutsideVaultQuirk(t *testing.T) {
+func TestReadOutsideVault(t *testing.T) {
 	v := newVault(t)
 	out := write(t, newVault(t), "o.md", "secret")
-	// Through read(): an existing absolute path outside the vault resolves,
-	// then relative_to fails and the call is an error result, not {"error"}.
-	if _, err := fakeResolve(v).read(out, ""); err == nil || !strings.Contains(err.Error(), "wiki_read") || strings.Contains(err.Error(), "secret") {
-		t.Errorf("read err = %v", err)
+	// An existing absolute path outside the vault resolves, then is refused
+	// in-band before its content is read.
+	r, err := fakeResolve(v).read(out, "")
+	if err != nil {
+		t.Fatalf("read err = %v, want an in-band error", err)
 	}
-	if _, err := outsideVault(out, v); err == nil || !strings.Contains(err.Error(), "wiki_read") || strings.Contains(err.Error(), "secret") {
-		t.Errorf("err = %v", err)
+	if want := ob("error", "note outside vault: "+out); !reflect.DeepEqual(r, want) {
+		t.Errorf("read = %v, want %v", r, want)
 	}
 	if _, ok := relativeTo(out, v); ok {
 		t.Error("relativeTo accepted a path outside the vault")

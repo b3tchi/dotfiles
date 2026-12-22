@@ -793,23 +793,9 @@ func (s *Server) grep(pattern string, maxResults int, cwd string) []obj {
 
 // ---------- wiki_read ----------
 
-// errOutsideVault is returned for an absolute name outside the vault.
-//
-// QUIRK (python parity): server.py resolves such a name (vault / "/abs" is
-// "/abs"), then Path.relative_to(vault) raises ValueError, which FastMCP
-// surfaces as an MCP isError tool result, not the in-band {"error": ...}
-// form. The user has not decided whether to keep this. To flip it to
-// {"error": ...}, change the one call site in read() (see outsideVault).
-func errOutsideVault(p, vaultPath string) error {
-	return fmt.Errorf("Error executing tool wiki_read: '%s' is not in the subpath of '%s'", p, vaultPath)
-}
-
-// outsideVault is the single switch for the quirk above: it turns the
-// not-under-vault condition into read()'s result.
-func outsideVault(p, vaultPath string) (obj, error) {
-	return nil, errOutsideVault(p, vaultPath)
-}
-
+// read refuses an absolute name outside the vault in-band, before reading
+// it. The python server raised ValueError there (an MCP isError result);
+// the Go server deliberately does not (decided 2026-12-22, sp053 ## retro).
 func (s *Server) read(name, cwd string) (obj, error) {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
@@ -822,13 +808,13 @@ func (s *Server) read(name, cwd string) (obj, error) {
 	if !ok {
 		return ob("error", "note not found: "+name), nil
 	}
+	rel, ok := relativeTo(p, v)
+	if !ok {
+		return ob("error", "note outside vault: "+name), nil
+	}
 	text, err := readText(p)
 	if err != nil {
 		return ob("error", "read failed: "+pyOSError(err, p), "path", p), nil
-	}
-	rel, ok := relativeTo(p, v)
-	if !ok {
-		return outsideVault(p, v)
 	}
 	return ob("path", p, "relative", rel, "content", text, "lines", strings.Count(text, "\n")+1), nil
 }
