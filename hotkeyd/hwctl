@@ -34,7 +34,8 @@
 #               1hr, off; default 1min
 #   autolock    after screen off, before the lock: 0s, 30s, 1min, 5min, off;
 #               default off
-#   autosuspend after the lock, before suspend: 30s, 1min, 10min, 1hr, off;
+#   autosuspend after the lock, before suspend: 0s (with the lock, or with
+#               screen off when the lock is off), 30s, 1min, 10min, 1hr, off;
 #               default 1min. Suspend always locks first
 #
 # Toggles (+ and - both flip them):
@@ -161,7 +162,7 @@ delay_steps() {
 	case $1 in
 	screenoff) echo "30s 1min 2min 5min 1hr off" ;;
 	autolock) echo "0s 30s 1min 5min off" ;;
-	autosuspend) echo "30s 1min 10min 1hr off" ;;
+	autosuspend) echo "0s 30s 1min 10min 1hr off" ;;
 	esac
 }
 delay_default() {
