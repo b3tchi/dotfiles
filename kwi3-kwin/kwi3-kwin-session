@@ -140,6 +140,26 @@ cleanup() {
     fi
 }
 trap 'cleanup; exit 143' INT TERM HUP
+
+# lightdm stops the greeter's Xorg only after it has started this session, on the
+# same VT. A KWin that opens the DRM device while that Xorg is still DRM master
+# never becomes master: "Failed to authenticate the drm magic token", "Applying
+# output configuration failed: EACCESS", no outputs, a black screen. So wait for
+# this VT's Xorg to go first, up to 10 s.
+if [ "$BACKEND" = --drm ]; then
+    _xorg="Xorg .* vt${XDG_VTNR:-[0-9]+}( |\$)"
+    _i=0
+    while [ "$_i" -lt 50 ] && pgrep -f "$_xorg" >/dev/null 2>&1; do
+        sleep 0.2
+        _i=$((_i + 1))
+    done
+    if [ "$_i" -ge 50 ]; then
+        echo "kwi3-kwin-session: an Xorg still runs on vt${XDG_VTNR:-?} after 10 s - starting KWin anyway" >&2
+    elif [ "$_i" -gt 0 ]; then
+        echo "kwi3-kwin-session: waited $((_i * 2 / 10)).$((_i * 2 % 10)) s for the greeter's Xorg to exit" >&2
+    fi
+fi
+
 kwin_wayland "$BACKEND" --xwayland --no-lockscreen --socket "$SOCKET" "$0" &
 KWIN=$!
 wait "$KWIN"
