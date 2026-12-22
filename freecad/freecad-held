@@ -2,6 +2,20 @@
 # freecad / FreeCAD / freecadcmd / FreeCADCmd in ~/.local/bin, when the freecad
 # dot holds a version (FC_HOLD in dot.yaml): run the unpacked official AppImage
 # instead of the distro FreeCAD, which stays in /usr/bin.
+
+# The AppImage runs on X11 only, and apps started from the kwi3-kwin bar
+# ($mod+d) get no DISPLAY (kwi3-kwin-session unsets it for quickshell). The
+# user manager has the session's Xwayland display; use it if it is this session's.
+if [ -z "$DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then
+    _env=$(systemctl --user show-environment 2>/dev/null)
+    if printf '%s\n' "$_env" | grep -qxF "WAYLAND_DISPLAY=$WAYLAND_DISPLAY"; then
+        DISPLAY=$(printf '%s\n' "$_env" | sed -n 's/^DISPLAY=//p')
+        [ -n "$DISPLAY" ] && export DISPLAY
+    fi
+fi
+# The session's own Qt plugins are built for the system Qt, not the bundled one.
+unset QT_PLUGIN_PATH QML_IMPORT_PATH
+
 APP="$HOME/.local/opt/freecad-held/squashfs-root/AppRun"
 case "${0##*/}" in
     *[cC]md) exec "$APP" freecadcmd "$@" ;;
