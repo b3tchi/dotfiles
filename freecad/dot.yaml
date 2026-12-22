@@ -14,6 +14,12 @@ linux:
         exit 1
       }
       {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -Syu --needed --noconfirm freecad python-requests python-pyjwt python-tzlocal || {
+        echo "freecad: pacman upgrade failed (see above) -- FreeCAD not updated, nothing else done." >&2
+        exit 1
+      }
+      {{/if}}
       # postmarketOS-family (os-release reads "Nura"): native apk build. Alpine
       # edge trails upstream (1.1.4 when 26.3 was out, 2026-12); -u moves to
       # the new version once it is packaged, plain `add` keeps the old one.
