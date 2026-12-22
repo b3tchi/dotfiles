@@ -3,6 +3,7 @@ linux:
     FreeCAD.conf: ~/.config/FreeCAD/FreeCAD.conf
     system.cfg: ~/.config/FreeCAD/system.cfg
     user.cfg: ~/.config/FreeCAD/user.cfg
+    claude-cad: ~/.local/bin/claude-cad
   installs:
     cmd: |
       # Newest FreeCAD the distro packages. A failed upgrade stops here: going
@@ -119,11 +120,12 @@ linux:
         echo "freecad: FreeCADCmd gave no user data dir -- addon not linked." >&2
       fi
 
-      # MCP server for Claude Code (user scope), re-registered on a version bump.
-      if command -v claude >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then
-        MCP_PKG="freecad-mcp==${MCP_TAG#v}"
-        if ! claude mcp get freecad 2>/dev/null | grep -qF "$MCP_PKG"; then
-          claude mcp remove -s user freecad >/dev/null 2>&1 || true
-          claude mcp add -s user freecad -- uvx "$MCP_PKG"
-        fi
+      # MCP server for Claude Code, on demand: only `claude-cad` loads this
+      # file. A user-scope registration would start a server in every session,
+      # so one left by an earlier install is removed.
+      MCP_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
+      mkdir -p "$(dirname "$MCP_CONF")"
+      printf '{"mcpServers":{"freecad":{"type":"stdio","command":"uvx","args":["freecad-mcp==%s"]}}}\n' "${MCP_TAG#v}" >"$MCP_CONF"
+      if command -v claude >/dev/null 2>&1; then
+        claude mcp remove -s user freecad >/dev/null 2>&1 || true
       fi

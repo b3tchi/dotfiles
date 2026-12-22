@@ -1,0 +1,13 @@
+#!/bin/sh
+# claude-cad - Claude Code with the FreeCAD MCP server. Plain `claude` does not
+# load it: a registered stdio server starts with every session, FreeCAD or not.
+# `rotz install freecad` writes the config, pinned to the addon's version.
+# Account: CLAUDE_CONFIG_DIR is honoured as usual.
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
+if [ ! -r "$CONF" ]; then
+    echo "claude-cad: $CONF missing -- run 'rotz install freecad'." >&2
+    exit 1
+fi
+# `=` form on purpose: --mcp-config takes a list, and the space form would
+# swallow a prompt that follows it.
+exec claude --mcp-config="$CONF" "$@"
