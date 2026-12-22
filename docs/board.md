@@ -21,9 +21,9 @@ sections when status flips.
 
 ## spec
 
-- [[sp053|wiki-oxide-go]]
-
 ## ready
+
+- [[sp053|wiki-oxide-go]]
 
 - [[sp048|us031-photo-gallery]]
 - [[sp046|camera-switch-carry-over]]
