@@ -30,7 +30,8 @@
 # vulkan-headers: KWinConfig.cmake runs find_dependency(Vulkan), which fails
 # without the headers, and Arch's kwin package does not pull them in.
 #
-# Overrides: KWI3_SRC (the kwi3 clone), KWI3_DOTFILES (hotkeyd's source tree).
+# Overrides: KWI3_REPO (where kwi3 main is fetched from, default GitHub),
+# KWI3_SRC (the kwi3 clone), KWI3_DOTFILES (hotkeyd's source tree).
 #
 # krdp: kwi3-kwin-session serves this screen on port 3389, so the machine's LAN
 # can reach it - unless something (the stock xrdp) already listens there: then it
@@ -76,9 +77,13 @@ linux:
         echo "kwi3-kwin: no kwi3 clone at $SRC - run 'rotz install kwi3' first" >&2
         exit 1
       fi
-      if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet origin \
+      # By URL, as the kwi3 dot does, not `origin`: a clone made from a local
+      # checkout keeps that as origin, and it was days behind GitHub.
+      # --tags: the build names itself after them (git describe).
+      REPO="${KWI3_REPO:-https://github.com/b3tchi/kwi3}"
+      if ! GIT_TERMINAL_PROMPT=0 git -C "$SRC" fetch --quiet --tags "$REPO" \
           '+refs/heads/main:refs/remotes/origin/main'; then
-        echo "kwi3-kwin: WARNING could not fetch kwi3 main - using the last fetched one" >&2
+        echo "kwi3-kwin: WARNING could not fetch kwi3 main from $REPO - using the last fetched one" >&2
       fi
       if ! GIT_TERMINAL_PROMPT=0 git -C "$DOTFILES" fetch --quiet origin \
           '+refs/heads/main:refs/remotes/origin/main'; then
