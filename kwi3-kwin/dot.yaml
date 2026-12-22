@@ -36,6 +36,10 @@
 # can reach it - unless something (the stock xrdp) already listens there: then it
 # stays off. Credentials: krdp-credentials.sh.
 #
+# Scale: deploy-kwin-host.sh runs kwin-scale-1.sh, which puts each output at
+# 1.0 once (KWin picks 1.2 for this laptop's panel), so fonts match the X11
+# session. A scale chosen later is kept.
+#
 # kxkbrc: Dvorak for this box. x86_64 only, because a bare `rotz link` walks every
 # dot, and the phone (aarch64) runs its own KWin that reads ~/.config/kxkbrc too.
 linux:

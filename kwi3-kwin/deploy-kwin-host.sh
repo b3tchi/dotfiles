@@ -110,6 +110,8 @@ if [ "$stale" = 1 ]; then
 fi
 sh "$DOTFILES/kwi3-kwin/kwinrc-edges-off.sh"
 sh "$DOTFILES/kwi3-kwin/kwin-keys-off.sh"
+# KWin's own pick for this panel is 1.2: fonts bigger than in the X11 session.
+sh "$DOTFILES/kwi3-kwin/kwin-scale-1.sh"
 
 echo "==> checking krdp credentials"
 sh "$DOTFILES/kwi3-kwin/krdp-credentials.sh"
