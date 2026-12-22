@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,15 +23,42 @@ import (
 // children costs ~100+ MB.
 var serverSlots = make(chan struct{}, 3)
 
-// serverCmd returns the server command line from WIKI_OXIDE_CMD, or skips.
-// Task 5 builds the Go server and will add the default (built binary) here.
+// goServer is the Go server binary built by TestMain, used when
+// WIKI_OXIDE_CMD is unset.
+var goServer string
+
+func TestMain(m *testing.M) {
+	code := 1
+	func() {
+		if strings.TrimSpace(os.Getenv("WIKI_OXIDE_CMD")) == "" {
+			dir, err := os.MkdirTemp("", "wiki-oxide-parity-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return
+			}
+			defer os.RemoveAll(dir)
+			goServer = filepath.Join(dir, "wiki-oxide")
+			build := exec.Command("go", "build", "-o", goServer, "..")
+			build.Stdout, build.Stderr = os.Stderr, os.Stderr
+			if err := build.Run(); err != nil {
+				fmt.Fprintln(os.Stderr, "building the Go server:", err)
+				return
+			}
+		}
+		code = m.Run()
+	}()
+	os.Exit(code)
+}
+
+// serverCmd returns the server command line: WIKI_OXIDE_CMD when set (e.g.
+// "uv run --quiet --script /abs/server.py"), else the Go binary built by
+// TestMain.
 func serverCmd(t testing.TB) []string {
 	t.Helper()
-	line := strings.TrimSpace(os.Getenv("WIKI_OXIDE_CMD"))
-	if line == "" {
-		t.Skip("WIKI_OXIDE_CMD unset: no server to test (no Go server exists yet; set it to e.g. \"uv run --quiet --script /abs/server.py\")")
+	if line := strings.TrimSpace(os.Getenv("WIKI_OXIDE_CMD")); line != "" {
+		return strings.Fields(line)
 	}
-	return strings.Fields(line)
+	return []string{goServer}
 }
 
 func needMarkdownOxide(t testing.TB) {
