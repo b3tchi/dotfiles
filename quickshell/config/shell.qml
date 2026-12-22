@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "./Common"
 
 ShellRoot {
@@ -39,11 +40,19 @@ ShellRoot {
     // session type — desktop and RDP alike — so `qs-clip.sh toggle` finds
     // exactly one picker per session and rapid reopening cannot orphan a
     // window. Idle until its IPC target is called.
-    // Phone camera overlay (sp041): Wayland only, and a Loader so a host
-    // without the LibCamera QML module (camera dot) loses only this - the
-    // import error is logged, the rest of the shell loads.
+    // Phone camera overlay (sp041): Wayland only, and only where the
+    // LibCamera QML module (camera dot) is installed - elsewhere its import
+    // fails and logs "module is not installed" at every start. A Loader
+    // still, so a broken module loses only this. No module, no `camera`
+    // IPC target: qs-overlay.sh's camera-open then clears the camera layer.
+    property bool hasLibCamera: false
+    Process {
+        running: Qt.platform.pluginName === "wayland"
+        command: ["sh", Quickshell.env("HOME") + "/.dotfiles/quickshell/qs-qml-module.sh", "LibCamera"]
+        onExited: code => hasLibCamera = code === 0
+    }
     Loader {
-        active: Qt.platform.pluginName === "wayland"
+        active: hasLibCamera
         source: "CameraOverlay.qml"
     }
     ClipHistory {}
