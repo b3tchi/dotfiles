@@ -99,10 +99,10 @@ func TestPreviewTruncation(t *testing.T) {
 	for _, n := range []int{1199, 1200, 1201} {
 		write(t, v, "n.md", strings.Repeat("ä", n)) // runes, not bytes
 		got := fakeResolve(v).preview("n", "")
-		prev := got["preview"].(string)
+		prev := got.get("preview").(string)
 		wantTrunc := n > 1200
-		if got["truncated"] != wantTrunc {
-			t.Errorf("%d: truncated=%v", n, got["truncated"])
+		if got.get("truncated") != wantTrunc {
+			t.Errorf("%d: truncated=%v", n, got.get("truncated"))
 		}
 		want := strings.Repeat("ä", min(n, 1200))
 		if wantTrunc {
@@ -120,11 +120,11 @@ func TestReadLinesAndEncoding(t *testing.T) {
 	write(t, v, "bad.md", "ok \xff end\r\nx")
 	s := fakeResolve(v)
 	e, _ := s.read("empty", "")
-	if e["lines"] != 1 {
-		t.Errorf("empty file lines = %v, want 1", e["lines"])
+	if e.get("lines") != 1 {
+		t.Errorf("empty file lines = %v, want 1", e.get("lines"))
 	}
 	b, _ := s.read("bad", "")
-	if b["content"] != "ok \uFFFD end\nx" || b["lines"] != 2 {
+	if b.get("content") != "ok \uFFFD end\nx" || b.get("lines") != 2 {
 		t.Errorf("bad = %+v", b)
 	}
 }
@@ -153,5 +153,36 @@ func TestPyEnd(t *testing.T) {
 		if got := pyEnd(c.n, c.l); got != c.want {
 			t.Errorf("pyEnd(%d,%d)=%d want %d", c.n, c.l, got, c.want)
 		}
+	}
+}
+
+func (o obj) get(k string) any {
+	for _, f := range o {
+		if f.K == k {
+			return f.V
+		}
+	}
+	return nil
+}
+
+func TestPyIndentAndOrder(t *testing.T) {
+	o := ob("path", "/v/Notiz ä.md", "relative", "a<b>&.md", "content", "x\u2028y\n", "lines", 2, "line", nil)
+	want := "{\n  \"path\": \"/v/Notiz ä.md\",\n  \"relative\": \"a<b>&.md\",\n  \"content\": \"x\u2028y\\n\",\n  \"lines\": 2,\n  \"line\": null\n}"
+	if got := pyIndent(o); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	if got := pyIndent([]any{}); got != "[]" {
+		t.Errorf("empty list = %q", got)
+	}
+}
+
+func TestListResultBlocks(t *testing.T) {
+	r := listResult([]string{})
+	if len(r.Content) != 0 || r.Content == nil {
+		t.Errorf("empty list content = %#v", r.Content)
+	}
+	r = listResult([]string{"a.md", "b.md"})
+	if len(r.Content) != 2 {
+		t.Errorf("want one block per element, got %d", len(r.Content))
 	}
 }

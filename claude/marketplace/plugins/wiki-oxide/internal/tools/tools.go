@@ -90,37 +90,42 @@ func strProp(title string) map[string]any { return map[string]any{"title": title
 // Register adds the eight tools to srv.
 func (s *Server) Register(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_search",
-		Description: descSearch,
-		InputSchema: schema([]string{"query"}, map[string]any{"query": strProp("Query"), "cwd": cwdProp}),
+		Name:         "wiki_search",
+		OutputSchema: map[string]any{"title": "wiki_searchOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "array", "items": map[string]any{"type": "object", "additionalProperties": true}}}},
+		Description:  descSearch,
+		InputSchema:  schema([]string{"query"}, map[string]any{"query": strProp("Query"), "cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a searchArgs) (*mcp.CallToolResult, any, error) {
 		return listResult(s.search(a.Query, deref(a.Cwd))), nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_tags",
-		Description: descTags,
-		InputSchema: schema(nil, map[string]any{"prefix": map[string]any{"title": "Prefix", "type": "string", "default": ""}, "cwd": cwdProp}),
+		Name:         "wiki_tags",
+		OutputSchema: map[string]any{"title": "wiki_tagsOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "array", "items": map[string]any{"type": "string"}}}},
+		Description:  descTags,
+		InputSchema:  schema(nil, map[string]any{"prefix": map[string]any{"title": "Prefix", "type": "string", "default": ""}, "cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a tagsArgs) (*mcp.CallToolResult, any, error) {
 		return listResult(s.tags(a.Prefix, deref(a.Cwd))), nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_grep",
-		Description: descGrep,
-		InputSchema: schema([]string{"pattern"}, map[string]any{"pattern": strProp("Pattern"), "max_results": map[string]any{"title": "Max Results", "type": "integer", "default": 100}, "cwd": cwdProp}),
+		Name:         "wiki_grep",
+		OutputSchema: map[string]any{"title": "wiki_grepOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "array", "items": map[string]any{"type": "object", "additionalProperties": true}}}},
+		Description:  descGrep,
+		InputSchema:  schema([]string{"pattern"}, map[string]any{"pattern": strProp("Pattern"), "max_results": map[string]any{"title": "Max Results", "type": "integer", "default": 100}, "cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a grepArgs) (*mcp.CallToolResult, any, error) {
 		return listResult(s.grep(a.Pattern, a.MaxResults, deref(a.Cwd))), nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_list",
-		Description: descList,
-		InputSchema: schema(nil, map[string]any{"cwd": cwdProp}),
+		Name:         "wiki_list",
+		OutputSchema: map[string]any{"title": "wiki_listOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "array", "items": map[string]any{"type": "string"}}}},
+		Description:  descList,
+		InputSchema:  schema(nil, map[string]any{"cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a cwdArgs) (*mcp.CallToolResult, any, error) {
 		return listResult(s.list(deref(a.Cwd))), nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_root",
-		Description: descRoot,
-		InputSchema: schema(nil, map[string]any{"cwd": cwdProp}),
+		Name:         "wiki_root",
+		OutputSchema: map[string]any{"title": "wiki_rootOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "string"}}},
+		Description:  descRoot,
+		InputSchema:  schema(nil, map[string]any{"cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a cwdArgs) (*mcp.CallToolResult, any, error) {
 		return textResult(s.root(deref(a.Cwd))), nil, nil
 	})
@@ -143,9 +148,10 @@ func (s *Server) Register(srv *mcp.Server) {
 		return dictResult(s.preview(a.Name, deref(a.Cwd))), nil, nil
 	})
 	mcp.AddTool(srv, &mcp.Tool{
-		Name:        "wiki_references",
-		Description: descReferences,
-		InputSchema: schema([]string{"name"}, map[string]any{"name": strProp("Name"), "cwd": cwdProp}),
+		Name:         "wiki_references",
+		OutputSchema: map[string]any{"title": "wiki_referencesOutput", "type": "object", "required": []string{"result"}, "properties": map[string]any{"result": map[string]any{"title": "Result", "type": "array", "items": map[string]any{"type": "object", "additionalProperties": true}}}},
+		Description:  descReferences,
+		InputSchema:  schema([]string{"name"}, map[string]any{"name": strProp("Name"), "cwd": cwdProp}),
 	}, func(_ context.Context, _ *mcp.CallToolRequest, a nameArgs) (*mcp.CallToolResult, any, error) {
 		return listResult(s.references(a.Name, deref(a.Cwd))), nil, nil
 	})
@@ -158,39 +164,92 @@ func deref(p *string) string {
 	return *p
 }
 
-// The result forms FastMCP produces: lists and strings are wrapped as
-// structuredContent {"result": v}; dicts are the structuredContent itself.
+// The result forms FastMCP produces, byte for byte:
+//   - list: one text block per element (strings raw, dicts as indent-2
+//     JSON), none for an empty list; structuredContent {"result": [...]}.
+//   - str:  the raw string; structuredContent {"result": "..."}.
+//   - dict: one indent-2 JSON block in insertion order; no structuredContent.
+//
+// FastMCP uses json.dumps(indent=2, ensure_ascii=False).
 func listResult[T any](l []T) *mcp.CallToolResult {
 	if l == nil {
 		l = []T{}
 	}
-	return structured(map[string]any{"result": l})
-}
-func textResult(s string) *mcp.CallToolResult {
-	return structured(map[string]any{"result": s})
-}
-func dictResult(m map[string]any) *mcp.CallToolResult { return structured(m) }
-
-// structured sets structuredContent and a text block for clients that read
-// only content: the raw string for a str result, JSON otherwise.
-func structured(v map[string]any) *mcp.CallToolResult {
-	text := ""
-	if str, ok := v["result"].(string); ok && len(v) == 1 {
-		text = str
-	} else {
-		inner := any(v)
-		if r, ok := v["result"]; ok && len(v) == 1 {
-			inner = r
+	res := &mcp.CallToolResult{StructuredContent: map[string]any{"result": l}, Content: []mcp.Content{}}
+	for _, e := range l {
+		if str, ok := any(e).(string); ok {
+			res.Content = append(res.Content, &mcp.TextContent{Text: str})
+		} else {
+			res.Content = append(res.Content, &mcp.TextContent{Text: pyIndent(e)})
 		}
-		b, _ := json.Marshal(inner)
-		text = string(b)
 	}
-	return &mcp.CallToolResult{StructuredContent: v, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return res
+}
+
+func textResult(s string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{
+		StructuredContent: map[string]any{"result": s},
+		Content:           []mcp.Content{&mcp.TextContent{Text: s}},
+	}
+}
+
+func dictResult(o obj) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: pyIndent(o)}}}
+}
+
+// encode marshals v compactly without HTML escaping.
+func encode(v any, indent bool) string {
+	var sb strings.Builder
+	enc := json.NewEncoder(&sb)
+	enc.SetEscapeHTML(false)
+	if indent {
+		enc.SetIndent("", "  ")
+	}
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(sb.String(), "\n")
+}
+
+// pyIndent is json.dumps(v, indent=2, ensure_ascii=False). Go still escapes
+// U+2028/U+2029; python leaves them raw.
+func pyIndent(v any) string {
+	s := encode(v, true)
+	s = strings.ReplaceAll(s, `\u2028`, "\u2028")
+	return strings.ReplaceAll(s, `\u2029`, "\u2029")
+}
+
+// kv is one field of an ordered JSON object.
+type kv struct {
+	K string
+	V any
+}
+
+// obj is a JSON object that keeps python's insertion order.
+type obj []kv
+
+func ob(kvs ...any) obj {
+	o := make(obj, 0, len(kvs)/2)
+	for i := 0; i+1 < len(kvs); i += 2 {
+		o = append(o, kv{kvs[i].(string), kvs[i+1]})
+	}
+	return o
+}
+
+func (o obj) MarshalJSON() ([]byte, error) {
+	var sb strings.Builder
+	sb.WriteByte('{')
+	for i, f := range o {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(encode(f.K, false))
+		sb.WriteByte(':')
+		sb.WriteString(encode(f.V, false))
+	}
+	sb.WriteByte('}')
+	return []byte(sb.String()), nil
 }
 
 // ---------- vault resolution ----------
-
-type obj = map[string]any
 
 // vaultFor resolves the call's vault. refused carries the akm-root refusal
 // text; vp == "" with no refusal means no vault.
@@ -552,23 +611,23 @@ func (s *Server) nudge(v string) error {
 func (s *Server) search(query, cwd string) []obj {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
-		return []obj{{"error": refused}}
+		return []obj{ob("error", refused)}
 	}
 	if v == "" {
-		return []obj{{"error": noMarker(cwd)}}
+		return []obj{ob("error", noMarker(cwd))}
 	}
 	q := strings.TrimFunc(query, pyIsSpace)
 	if q == "" {
 		return []obj{}
 	}
 	if err := s.nudge(v); err != nil {
-		return []obj{{"error": lspErr(err)}}
+		return []obj{ob("error", lspErr(err))}
 	}
 	// Lowercase upstream: markdown-oxide is smart-case.
 	ql := strings.ToLower(q)
 	symbols, err := lsp.WithRetry(s.Pool, v, func(c *lsp.Client) ([]map[string]any, error) { return c.WorkspaceSymbol(ql) })
 	if err != nil {
-		return []obj{{"error": lspErr(err)}}
+		return []obj{ob("error", lspErr(err))}
 	}
 	// markdown-oxide matches fuzzily; narrow to the substring contract first.
 	var matched []map[string]any
@@ -590,7 +649,7 @@ func (s *Server) search(query, cwd string) []obj {
 				kind = strconv.FormatFloat(k, 'f', -1, 64)
 			}
 		}
-		out = append(out, obj{"name": symbolName(sym), "kind": kind, "path": strings.TrimPrefix(symbolURI(sym), "file://")})
+		out = append(out, ob("name", symbolName(sym), "kind", kind, "path", strings.TrimPrefix(symbolURI(sym), "file://")))
 	}
 	return out
 }
@@ -672,22 +731,22 @@ func (s *Server) tags(prefix, cwd string) []string {
 func (s *Server) references(name, cwd string) []obj {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
-		return []obj{{"error": refused}}
+		return []obj{ob("error", refused)}
 	}
 	if v == "" {
-		return []obj{{"error": noMarker(cwd)}}
+		return []obj{ob("error", noMarker(cwd))}
 	}
 	p, ok := resolveNote(v, name)
 	if !ok {
-		return []obj{{"error": "note not found: " + name}}
+		return []obj{ob("error", "note not found: "+name)}
 	}
 	if err := s.nudge(v); err != nil {
-		return []obj{{"error": lspErr(err)}}
+		return []obj{ob("error", lspErr(err))}
 	}
 	uri := "file://" + p
 	locs, err := lsp.WithRetry(s.Pool, v, func(c *lsp.Client) ([]map[string]any, error) { return c.References(uri, p) })
 	if err != nil {
-		return []obj{{"error": lspErr(err)}}
+		return []obj{ob("error", lspErr(err))}
 	}
 	out := []obj{}
 	for _, loc := range locs {
@@ -705,7 +764,7 @@ func (s *Server) references(name, cwd string) []obj {
 				line, char = st["line"], st["character"]
 			}
 		}
-		out = append(out, obj{"path": lp, "line": line, "character": char})
+		out = append(out, ob("path", lp, "line", line, "character", char))
 	}
 	return out
 }
@@ -715,19 +774,19 @@ func (s *Server) references(name, cwd string) []obj {
 func (s *Server) grep(pattern string, maxResults int, cwd string) []obj {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
-		return []obj{{"error": refused}}
+		return []obj{ob("error", refused)}
 	}
 	if v == "" {
-		return []obj{{"error": noVaultMsg}}
+		return []obj{ob("error", noVaultMsg)}
 	}
 	lines, ok := runRg(pattern, v)
 	if !ok {
-		return []obj{{"error": "ripgrep not installed"}}
+		return []obj{ob("error", "ripgrep not installed")}
 	}
 	out := []obj{}
 	for _, line := range lines[:pyEnd(maxResults, len(lines))] {
 		path, no, text := rgLine(line)
-		out = append(out, obj{"path": path, "line": no, "text": text})
+		out = append(out, ob("path", path, "line", no, "text", text))
 	}
 	return out
 }
@@ -754,24 +813,24 @@ func outsideVault(p, vaultPath string) (obj, error) {
 func (s *Server) read(name, cwd string) (obj, error) {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
-		return obj{"error": refused}, nil
+		return ob("error", refused), nil
 	}
 	if v == "" {
-		return obj{"error": noVaultMsg}, nil
+		return ob("error", noVaultMsg), nil
 	}
 	p, ok := resolveNote(v, name)
 	if !ok {
-		return obj{"error": "note not found: " + name}, nil
+		return ob("error", "note not found: "+name), nil
 	}
 	text, err := readText(p)
 	if err != nil {
-		return obj{"error": "read failed: " + pyOSError(err, p), "path": p}, nil
+		return ob("error", "read failed: "+pyOSError(err, p), "path", p), nil
 	}
 	rel, ok := relativeTo(p, v)
 	if !ok {
 		return outsideVault(p, v)
 	}
-	return obj{"path": p, "relative": rel, "content": text, "lines": strings.Count(text, "\n") + 1}, nil
+	return ob("path", p, "relative", rel, "content", text, "lines", strings.Count(text, "\n")+1), nil
 }
 
 // pyOSError formats an os error like python's str(OSError).
@@ -792,19 +851,19 @@ func pyOSError(err error, p string) string {
 func (s *Server) preview(name, cwd string) obj {
 	v, refused, isRefused := s.vaultFor(cwd)
 	if isRefused {
-		return obj{"error": refused}
+		return ob("error", refused)
 	}
 	if v == "" {
-		return obj{"error": noVaultMsg}
+		return ob("error", noVaultMsg)
 	}
 	target := pyStem(name)
 	p, ok := resolveNote(v, name)
 	if !ok {
-		return obj{"error": "note not found: " + target}
+		return ob("error", "note not found: "+target)
 	}
 	text, err := readText(p)
 	if err != nil {
-		return obj{"error": "read failed: " + pyOSError(err, p), "path": p}
+		return ob("error", "read failed: "+pyOSError(err, p), "path", p)
 	}
 	runes := []rune(text)
 	truncated := len(runes) > previewMaxChar
@@ -828,8 +887,8 @@ func (s *Server) preview(name, cwd string) obj {
 					no = n
 				}
 			}
-			backlinks = append(backlinks, obj{"path": path, "line": no, "text": lt})
+			backlinks = append(backlinks, ob("path", path, "line", no, "text", lt))
 		}
 	}
-	return obj{"name": target, "path": p, "preview": prev, "truncated": truncated, "backlinks": backlinks}
+	return ob("name", target, "path", p, "preview", prev, "truncated", truncated, "backlinks", backlinks)
 }
