@@ -51,8 +51,8 @@ func TestMain(m *testing.M) {
 }
 
 // serverCmd returns the server command line: WIKI_OXIDE_CMD when set (e.g.
-// "uv run --quiet --script /abs/server.py"), else the Go binary built by
-// TestMain.
+// "uv run --quiet --script /abs/server.py", server.py taken from git history
+// at ce24d847, see parity_test.go), else the Go binary built by TestMain.
 func serverCmd(t testing.TB) []string {
 	t.Helper()
 	if line := strings.TrimSpace(os.Getenv("WIKI_OXIDE_CMD")); line != "" {

@@ -1,5 +1,7 @@
 # GENERATOR (not a test): regenerates python_cases.json from the python
-# reference in ../../../server.py. Run:
+# reference in server.py, deleted from the tree: restore it first with
+#   git show ce24d847:claude/marketplace/plugins/wiki-oxide/server.py
+# and point the read_text() path below at that copy. Run:
 #   uv run --with pyyaml python3 gen_cases.py > python_cases.json
 # Expected tags are python's own _note_frontmatter_tags output (sorted);
 # "crash" marks inputs where python raises a non-YAMLError exception.
