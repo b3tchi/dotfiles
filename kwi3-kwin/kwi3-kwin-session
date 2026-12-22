@@ -117,6 +117,9 @@ export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=KDE
 export QT_QPA_PLATFORM=wayland
 export MOZ_ENABLE_WAYLAND=1
+# $mod+c's scale toggle (hotkeyd/hwctl): this laptop's 1080p panel at 1 and 1.5.
+# hwctl's own default, 1.5 and 2, is the phone's.
+export HWCTL_SCALES="1 1.5"
 export KWI3_KWIN_BACKEND="$BACKEND"
 export KWI3_KWIN_LAUNCH=1
 unset WAYLAND_DISPLAY

@@ -19,11 +19,13 @@
 #               one, via xrandr ($DISPLAY)
 #   scale       the session's size (fonts, titlebars, bar, every window): the
 #               output scale of the first enabled output, a toggle
-#               (+ and - both flip it) between 1.5 (the phone's own) and 2.
+#               (+ and - both flip it) between two scales: $HWCTL_SCALES,
+#               "LOW HIGH" (e.g. "1 1.5", what the laptop's kwi3-kwin
+#               session sets), else 1.5 (the phone's own) and 2.
 #               Wayland (kwi3 on KWin) only, via kscreen-doctor. The kwi3
 #               module (kwi3/config.js, 8x20 logical) is kept as it is: at
 #               each step a cell is still a whole number of device pixels
-#               (1.5 12x30, 2 16x40), so foot's pinned
+#               (1 8x20, 1.5 12x30, 2 16x40), so foot's pinned
 #               line-height and the grid stay in step
 #
 #   The idle chain (nothing-pmos suspend/spacewar-idle-suspend reads the files
@@ -281,6 +283,31 @@ scale_fmt() {
 	else echo "$(($1 / 100)).$_f"; fi
 }
 
+# "1.5" -> 150, "2" -> 200, "1.25" -> 125; nothing for anything else
+scale_hund() {
+	case $1 in
+	"" | *[!0-9.]* | *.*.* | .* | *.) return 0 ;;
+	*.*) _i=${1%%.*} _d=${1#*.} ;;
+	*) _i=$1 _d=0 ;;
+	esac
+	case $_d in ?) _d=${_d}0 ;; ??) ;; *) return 0 ;; esac
+	_d=${_d#0}
+	echo $((_i * 100 + _d))
+}
+
+# "LOW HIGH" in hundredths, from $HWCTL_SCALES, else the phone's 150 200
+scale_pair() {
+	set -- ${HWCTL_SCALES:-}
+	if [ $# -eq 2 ]; then
+		_lo=$(scale_hund "$1") _hi=$(scale_hund "$2")
+		if [ -n "$_lo" ] && [ -n "$_hi" ] && [ "$_lo" -gt 0 ] && [ "$_lo" -lt "$_hi" ]; then
+			echo "$_lo $_hi"
+			return 0
+		fi
+	fi
+	echo "150 200"
+}
+
 control=$1 dir=$2
 if [ "$control" = select ]; then
 	case " $CONTROLS " in
@@ -402,9 +429,10 @@ scale)
 		exit 1
 	}
 	out=$1 cur=$2
+	set -- $(scale_pair)
 	# a toggle: + and - both flip between the two; an odd scale set
 	# elsewhere goes to the nearer one's other
-	if [ "$cur" -lt 175 ]; then new=200; else new=150; fi
+	if [ "$cur" -lt $((($1 + $2) / 2)) ]; then new=$2; else new=$1; fi
 	kscreen-doctor "output.$out.scale.$(scale_fmt "$new")" >/dev/null
 	rm -f "$OUTCACHE"
 	val="scale=$(scale_fmt "$new")"

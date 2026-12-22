@@ -206,6 +206,26 @@ if command -v jq >/dev/null 2>&1; then
     check "off-grid 1.6 toggles to 2" "$(sstep +)" "2"
     echo 2.5 >"$KS/scale"
     check "off-grid 2.5 toggles to 1.5" "$(sstep -)" "1.5"
+    # HWCTL_SCALES picks the pair: the laptop's kwi3-kwin session sets "1 1.5".
+    # Read live: these change the stub's scale behind show's cache.
+    export HWCTL_OUT_TTL=0
+    echo 1 >"$KS/scale"
+    check "HWCTL_SCALES 1 1.5: show 1" "$(field scale)" "1"
+    check "HWCTL_SCALES 1 1.5: + to 1.5" "$(HWCTL_SCALES='1 1.5' sstep +)" "1.5"
+    check "HWCTL_SCALES 1 1.5: kscreen's verb" "$(tail -n 1 "$KS/log")" "output.DSI-2.scale.1.5"
+    check "HWCTL_SCALES 1 1.5: + back to 1" "$(HWCTL_SCALES='1 1.5' sstep +)" "1"
+    check "HWCTL_SCALES 1 1.5: kscreen's verb, whole" "$(tail -n 1 "$KS/log")" "output.DSI-2.scale.1"
+    check "HWCTL_SCALES 1 1.5: - toggles too" "$(HWCTL_SCALES='1 1.5' sstep -)" "1.5"
+    echo 1.2 >"$KS/scale"
+    check "HWCTL_SCALES 1 1.5: KWin's own 1.2 goes to 1.5" "$(HWCTL_SCALES='1 1.5' sstep +)" "1.5"
+    echo 2 >"$KS/scale"
+    check "HWCTL_SCALES 1 1.5: off-grid 2 goes to 1" "$(HWCTL_SCALES='1 1.5' sstep +)" "1"
+    echo 2 >"$KS/scale"
+    check "HWCTL_SCALES 1.25 2: decimals with two places" "$(HWCTL_SCALES='1.25 2' sstep +)" "1.25"
+    echo 1.5 >"$KS/scale"
+    check "HWCTL_SCALES junk: the default pair" "$(HWCTL_SCALES='big' sstep +)" "2"
+    echo 1.5 >"$KS/scale"
+    unset HWCTL_OUT_TTL
     # show caches rotation and scale (HWCTL_OUT_TTL, default 10 s): a change
     # made elsewhere waits for the cache, hwctl's own steps do not
     field rotation >/dev/null
