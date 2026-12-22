@@ -109,7 +109,7 @@ if [ "$stale" = 1 ]; then
         --method org.kde.KGlobalAccel.unregister kwin i3kwin_recover >/dev/null 2>&1 || true
 fi
 sh "$DOTFILES/kwi3-kwin/kwinrc-edges-off.sh"
-sh "$DOTFILES/kwi3-kwin/kwin-meta-tab-off.sh"
+sh "$DOTFILES/kwi3-kwin/kwin-keys-off.sh"
 
 echo "==> checking krdp credentials"
 sh "$DOTFILES/kwi3-kwin/krdp-credentials.sh"
