@@ -738,5 +738,208 @@
    "#0",
    "#0.0"
   ]
+ },
+ {
+  "name": "merge list",
+  "text": "---\na: &a {tags: [x], k: 1}\nb: &b {tags: [y], k: 2, m: 3}\n<<: [*a, *b]\n---\n",
+  "tags": [
+   "#x"
+  ]
+ },
+ {
+  "name": "merge list nested str",
+  "text": "---\na: &a {k: 1}\nb: &b {k: 2, m: 3}\ntags: [{<<: [*a, *b], own: 9}]\n---\n",
+  "tags": [
+   "#{'k': 1, 'm': 3, 'own': 9}"
+  ]
+ },
+ {
+  "name": "merge own wins",
+  "text": "---\na: &a {tags: [x]}\n<<: *a\ntags: [own]\n---\n",
+  "tags": [
+   "#own"
+  ]
+ },
+ {
+  "name": "merge scalar",
+  "text": "---\n<<: 5\ntags: [a]\n---\n",
+  "tags": []
+ },
+ {
+  "name": "merge list scalar",
+  "text": "---\n<<: [1]\ntags: [a]\n---\n",
+  "tags": []
+ },
+ {
+  "name": "merge nested map",
+  "text": "---\na: &a {tags: [x]}\nb: &b {<<: *a}\n<<: *b\n---\n",
+  "tags": [
+   "#x"
+  ]
+ },
+ {
+  "name": "tagged seq",
+  "text": "---\ntags: !!seq [a]\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "tagged map",
+  "text": "---\ntags: !!map {a: 1}\n---\n",
+  "tags": [
+   "#1}",
+   "#{'a':"
+  ]
+ },
+ {
+  "name": "tagged unknown seq",
+  "text": "---\ntags: !foo [a]\n---\n",
+  "tags": []
+ },
+ {
+  "name": "tagged unknown map",
+  "text": "---\ntags: !foo {a: 1}\n---\n",
+  "tags": []
+ },
+ {
+  "name": "tagged unknown scalar",
+  "text": "---\ntags: !foo bar\n---\n",
+  "tags": []
+ },
+ {
+  "name": "tagged float",
+  "text": "---\ntags: !!float '1.5'\n---\n",
+  "tags": [
+   "#1.5"
+  ]
+ },
+ {
+  "name": "tagged float bad",
+  "text": "---\ntags: !!float abc\n---\n",
+  "crash": "ValueError"
+ },
+ {
+  "name": "tagged bool",
+  "text": "---\ntags: !!bool yes\n---\n",
+  "tags": [
+   "#True"
+  ]
+ },
+ {
+  "name": "tagged bool off",
+  "text": "---\ntags: !!bool Off\n---\n",
+  "tags": [
+   "#False"
+  ]
+ },
+ {
+  "name": "tagged bool bad",
+  "text": "---\ntags: !!bool maybe\n---\n",
+  "crash": "KeyError"
+ },
+ {
+  "name": "tagged null",
+  "text": "---\ntags: !!null x\n---\n",
+  "tags": []
+ },
+ {
+  "name": "tagged timestamp",
+  "text": "---\ntags: !!timestamp 2024-01-02\n---\n",
+  "tags": [
+   "#2024-01-02"
+  ]
+ },
+ {
+  "name": "tagged int bad",
+  "text": "---\ntags: !!int abc\n---\n",
+  "crash": "ValueError"
+ },
+ {
+  "name": "tagged int hex",
+  "text": "---\ntags: !!int 0x1f\n---\n",
+  "tags": [
+   "#31"
+  ]
+ },
+ {
+  "name": "nested tz plus",
+  "text": "---\ntags: [[2001-12-14T21:59:43+05:00]]\n---\n",
+  "tags": [
+   "#[datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone(datetime.timedelta(seconds=18000)))]"
+  ]
+ },
+ {
+  "name": "nested tz minus",
+  "text": "---\ntags: [[2001-12-14T21:59:43.5-05:30]]\n---\n",
+  "tags": [
+   "#[datetime.datetime(2001, 12, 14, 21, 59, 43, 500000, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=66600)))]"
+  ]
+ },
+ {
+  "name": "nested tz z",
+  "text": "---\ntags: [[2001-12-14T21:59:43Z]]\n---\n",
+  "tags": [
+   "#[datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone.utc)]"
+  ]
+ },
+ {
+  "name": "nested naive dt",
+  "text": "---\ntags: [[2001-12-14 21:59:43.000001, 2001-12-14 21:59:00, 2001-12-14 21:59:00.5]]\n---\n",
+  "tags": [
+   "#[datetime.datetime(2001, 12, 14, 21, 59, 43, 1), datetime.datetime(2001, 12, 14, 21, 59), datetime.datetime(2001, 12, 14, 21, 59, 0, 500000)]"
+  ]
+ },
+ {
+  "name": "nested tz big",
+  "text": "---\ntags: [[2001-12-14T21:59:43+23:59, 2001-12-14T21:59:43-23:59]]\n---\n",
+  "tags": [
+   "#[datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone(datetime.timedelta(seconds=86340))), datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=60)))]"
+  ]
+ },
+ {
+  "name": "tz out of range",
+  "text": "---\ntags: 2001-12-14T21:59:43+24:00\n---\n",
+  "crash": "ValueError"
+ },
+ {
+  "name": "escapes",
+  "text": "---\ntags: [[\"a\\\\b\", \"\\r\", \"\\x01\", \"\\x7f\", \"\\u00ad\", \"\\u200b\", \"\\U0001F600\", \"\\xa0\", \"\\x85\", \"\\u2028\", \"\\ue000\", \"\\U000e0001\", \"\\ufeff\", \"\\u0378\"]]\n---\n",
+  "tags": [
+   "#['a\\\\b', '\\r', '\\x01', '\\x7f', '\\xad', '\\u200b', '😀', '\\xa0', '\\x85', '\\u2028', '\\ue000', '\\U000e0001', '\\ufeff', '\\u0378']"
+  ]
+ },
+ {
+  "name": "escapes quotes",
+  "text": "---\ntags: [[\"'\", '\"', \"'\\\"\", \"\\\\'\"]]\n---\n",
+  "tags": [
+   "#[\"'\", '\"', '\\'\"', \"\\\\'\"]"
+  ]
+ },
+ {
+  "name": "hash keys",
+  "text": "---\ntags: [{1.0: a, 1: b, true: c, 1.5: d, x: e, 2.5: f, .inf: g, 0: h, false: i}]\n---\n",
+  "tags": [
+   "#{1.0: 'c', 1.5: 'd', 'x': 'e', 2.5: 'f', inf: 'g', 0: 'i'}"
+  ]
+ },
+ {
+  "name": "hash keys null",
+  "text": "---\ntags: [{~: a, null: b, 1.5: c, 1.5: d}]\n---\n",
+  "tags": [
+   "#{None: 'b', 1.5: 'd'}"
+  ]
+ },
+ {
+  "name": "int key float eq",
+  "text": "---\ntags: [{2: a, 2.0: b}]\n---\n",
+  "tags": [
+   "#{2: 'b'}"
+  ]
+ },
+ {
+  "name": "complex key",
+  "text": "---\n? [a]\n: v\ntags: [z]\n---\n",
+  "tags": []
  }
 ]
