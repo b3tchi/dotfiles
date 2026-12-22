@@ -65,6 +65,10 @@ linux:
         }
       fi
 
+      # foot is this session's terminal; without its foot.ini it runs unthemed.
+      # Links only (no installs), so it cannot be a `depends` entry.
+      rotz link foot || echo "kwi3-kwin: WARNING could not link foot.ini - foot runs unthemed" >&2
+
       SRC="${KWI3_SRC:-$HOME/.local/src/kwi3}"
       WT="$SRC/.worktrees/main"
       DOTFILES="${KWI3_DOTFILES:-$HOME/.dotfiles}"
