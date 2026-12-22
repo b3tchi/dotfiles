@@ -525,3 +525,41 @@ func TestWithRetry_RealDeadChild(t *testing.T) {
 		t.Fatalf("err=%v spawns=%d", err, *n)
 	}
 }
+
+func TestPool_CloseKillsAll(t *testing.T) {
+	p, vault, _ := newPool(t, "")
+	a, _ := p.Get(vault)
+	other := t.TempDir()
+	b, err := p.Get(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	p.Close()
+	for _, c := range []*Client{a, b} {
+		select {
+		case <-c.closed:
+		default:
+			t.Fatal("Close returned before a child exited")
+		}
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("Close took %v", d)
+	}
+	p.Close() // idempotent
+	if c, err := p.Get(vault); err != nil || c == a || !c.Alive() {
+		t.Fatalf("Get after Close: %v", err) // a closed pool still serves
+	}
+}
+
+func TestStart_ParentDeathSignal(t *testing.T) {
+	fakeEnv(t, "")
+	c, err := Start(t.TempDir(), fakeArgv())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Kill()
+	if !hasDeathSignal(c.cmd) {
+		t.Error("markdown-oxide is started without a parent-death signal")
+	}
+}

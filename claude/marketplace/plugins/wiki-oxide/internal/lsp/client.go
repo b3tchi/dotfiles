@@ -80,6 +80,7 @@ func Start(cwd string, argv []string) (*Client, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = cwd
 	cmd.Stderr = nil // os.DevNull
+	setDeathSignal(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

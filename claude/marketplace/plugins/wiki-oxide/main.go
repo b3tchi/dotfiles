@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -21,9 +23,17 @@ func main() {
 			"or set the WIKI_ROOT environment variable to an existing vault path.\n")
 		os.Exit(1)
 	}
+	// SIGTERM, SIGINT and SIGHUP end Run like stdin EOF does, so the pool's
+	// markdown-oxide children are stopped on every exit we get to see; a
+	// SIGKILL is covered by their parent-death signal (dotfiles-uxvk).
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
+	pool := lsp.NewPool()
 	srv := mcp.NewServer(&mcp.Implementation{Name: "wiki-oxide"}, nil)
-	(&tools.Server{Pool: lsp.NewPool()}).Register(srv)
-	if err := srv.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+	(&tools.Server{Pool: pool}).Register(srv)
+	err := srv.Run(ctx, &mcp.StdioTransport{})
+	stop()
+	pool.Close()
+	if err != nil && ctx.Err() == nil {
 		fmt.Fprintln(os.Stderr, "wiki-oxide:", err)
 		os.Exit(1)
 	}

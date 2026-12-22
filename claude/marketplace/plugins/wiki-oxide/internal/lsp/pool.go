@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Pool maps a resolved vault path to its live Client. Lazy spawn, self-heal
@@ -62,6 +63,26 @@ func (p *Pool) Evict(vault string) {
 	p.mu.Unlock()
 	if c != nil {
 		c.Kill()
+	}
+}
+
+// Close kills every pooled client and waits (up to 3 s each) for its
+// reader to see the child exit, so the server does not leave markdown-oxide
+// behind (dotfiles-uxvk). Safe to call more than once; the pool stays
+// usable and spawns fresh clients afterwards.
+func (p *Pool) Close() {
+	p.mu.Lock()
+	clients := p.clients
+	p.clients = map[string]*Client{}
+	p.mu.Unlock()
+	for _, c := range clients {
+		c.Kill()
+	}
+	for _, c := range clients {
+		select {
+		case <-c.closed:
+		case <-time.After(3 * time.Second):
+		}
 	}
 }
 
