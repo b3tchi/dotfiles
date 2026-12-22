@@ -489,6 +489,8 @@ Scope {
         root.histSearch = true
         root._stateDue = true
         win._fitScreen()
+        win._settled = !Kwi3Grid.active || win._knownAreaH() > 0
+        if (!win._settled) _settleTimer.restart()
         win.visible = true
         combo.forceFocus()
         root._writeOwner()
@@ -782,8 +784,35 @@ Scope {
         // screen changes. Set them anew on every show().
         function _fitScreen() {
             win.width = Qt.binding(function () { return win.screen ? win.screen.width : combo.implicitWidth })
-            win.height = Qt.binding(function () { return win.screen ? win.screen.height : 800 })
+            win.height = Qt.binding(function () {
+                var a = win._knownAreaH()
+                return a > 0 ? a : (win.screen ? win.screen.height : 800)
+            })
         }
+        // On kwi3 the window ends up the work area's height, not the screen's
+        // (KWin keeps it off the bar). Asked for the screen, every open drew
+        // the input on the screen's centre row and moved it a row when the
+        // smaller height arrived. So the height kwi3 gave is remembered, per
+        // screen, and asked for next time; until it is known (the first open
+        // after a bar start) the content stays hidden while the size settles.
+        property real _areaH: 0
+        property string _areaKey: ""
+        readonly property string _screenKey: win.screen
+            ? win.screen.name + ":" + win.screen.width + "x" + win.screen.height : ""
+        function _knownAreaH() {
+            return Kwi3Grid.active && win._areaKey === win._screenKey ? win._areaH : 0
+        }
+        property bool _settled: true
+        onHeightChanged: {
+            if (win.visible && Kwi3Grid.active && win.screen && win.height > 0
+                    && win.height < win.screen.height) {
+                win._areaH = win.height
+                win._areaKey = win._screenKey
+                win._settled = true
+            }
+        }
+        Timer { id: _settleTimer; interval: 250; onTriggered: win._settled = true }
+        Binding { target: win.contentItem; property: "opacity"; value: win._settled ? 1 : 0 }
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
         color: "transparent"
 
