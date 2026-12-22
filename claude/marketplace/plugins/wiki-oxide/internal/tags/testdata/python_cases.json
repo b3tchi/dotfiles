@@ -1,0 +1,742 @@
+[
+ {
+  "name": "list",
+  "text": "---\ntags: [a, b]\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "block list",
+  "text": "---\ntags:\n  - a\n  - b\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "comma string",
+  "text": "---\ntags: a, b,c\n---\n",
+  "tags": [
+   "#a",
+   "#b",
+   "#c"
+  ]
+ },
+ {
+  "name": "space string",
+  "text": "---\ntags: a b  c\n---\n",
+  "tags": [
+   "#a",
+   "#b",
+   "#c"
+  ]
+ },
+ {
+  "name": "tag key",
+  "text": "---\ntag: solo\n---\n",
+  "tags": [
+   "#solo"
+  ]
+ },
+ {
+  "name": "both keys",
+  "text": "---\ntags: [a]\ntag: b\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "leading hash",
+  "text": "---\ntags: ['#a', '##b', '# c']\n---\n",
+  "tags": [
+   "# c",
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "hash comment",
+  "text": "---\ntags: #a\n---\n",
+  "tags": []
+ },
+ {
+  "name": "empty items",
+  "text": "---\ntags: [a, '', ' ', '#']\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "int",
+  "text": "---\ntags: 2024\n---\n",
+  "tags": [
+   "#2024"
+  ]
+ },
+ {
+  "name": "list mixed int",
+  "text": "---\ntags: [a, 1]\n---\n",
+  "tags": [
+   "#1",
+   "#a"
+  ]
+ },
+ {
+  "name": "bool yes",
+  "text": "---\ntags: yes\n---\n",
+  "tags": [
+   "#True"
+  ]
+ },
+ {
+  "name": "bool No",
+  "text": "---\ntags: No\n---\n",
+  "tags": [
+   "#False"
+  ]
+ },
+ {
+  "name": "bool on",
+  "text": "---\ntags: on\n---\n",
+  "tags": [
+   "#True"
+  ]
+ },
+ {
+  "name": "bool off",
+  "text": "---\ntags: OFF\n---\n",
+  "tags": [
+   "#False"
+  ]
+ },
+ {
+  "name": "bool true",
+  "text": "---\ntags: true\n---\n",
+  "tags": [
+   "#True"
+  ]
+ },
+ {
+  "name": "bool False",
+  "text": "---\ntags: False\n---\n",
+  "tags": [
+   "#False"
+  ]
+ },
+ {
+  "name": "list bools",
+  "text": "---\ntags: [yes, no, on, off, true, Y, n]\n---\n",
+  "tags": [
+   "#False",
+   "#True",
+   "#Y",
+   "#n"
+  ]
+ },
+ {
+  "name": "null",
+  "text": "---\ntags:\n---\n",
+  "tags": []
+ },
+ {
+  "name": "null tilde",
+  "text": "---\ntags: ~\n---\n",
+  "tags": []
+ },
+ {
+  "name": "null word",
+  "text": "---\ntags: null\n---\n",
+  "tags": []
+ },
+ {
+  "name": "list nulls",
+  "text": "---\ntags: [~, null, a]\n---\n",
+  "tags": [
+   "#None",
+   "#a"
+  ]
+ },
+ {
+  "name": "float",
+  "text": "---\ntags: 1.5\n---\n",
+  "tags": [
+   "#1.5"
+  ]
+ },
+ {
+  "name": "float exp",
+  "text": "---\ntags: 1.0e+3\n---\n",
+  "tags": [
+   "#1000.0"
+  ]
+ },
+ {
+  "name": "float big",
+  "text": "---\ntags: 1e3\n---\n",
+  "tags": [
+   "#1e3"
+  ]
+ },
+ {
+  "name": "float small",
+  "text": "---\ntags: [0.00001, 1e-7]\n---\n",
+  "tags": [
+   "#1e-05",
+   "#1e-7"
+  ]
+ },
+ {
+  "name": "float large",
+  "text": "---\ntags: [1.0e+20, 123456789012345678.0]\n---\n",
+  "tags": [
+   "#1.2345678901234568e+17",
+   "#1e+20"
+  ]
+ },
+ {
+  "name": "float inf",
+  "text": "---\ntags: [.inf, -.inf, .NaN]\n---\n",
+  "tags": [
+   "#-inf",
+   "#inf",
+   "#nan"
+  ]
+ },
+ {
+  "name": "float trailing dot",
+  "text": "---\ntags: [1., .5]\n---\n",
+  "tags": [
+   "#0.5",
+   "#1.0"
+  ]
+ },
+ {
+  "name": "int underscore",
+  "text": "---\ntags: [1_000, 0x1F, 0b101, 0o17, 017, 0777, 089]\n---\n",
+  "tags": [
+   "#089",
+   "#0o17",
+   "#1000",
+   "#15",
+   "#31",
+   "#5",
+   "#511"
+  ]
+ },
+ {
+  "name": "int signs",
+  "text": "---\ntags: [+5, -5, 007]\n---\n",
+  "tags": [
+   "#-5",
+   "#5",
+   "#7"
+  ]
+ },
+ {
+  "name": "int huge",
+  "text": "---\ntags: 123456789012345678901234567890\n---\n",
+  "tags": [
+   "#123456789012345678901234567890"
+  ]
+ },
+ {
+  "name": "sexagesimal",
+  "text": "---\ntags: [1:30, 190:20:30, 1:30.5]\n---\n",
+  "tags": [
+   "#685230",
+   "#90",
+   "#90.5"
+  ]
+ },
+ {
+  "name": "date",
+  "text": "---\ntags: 2024-01-02\n---\n",
+  "tags": [
+   "#2024-01-02"
+  ]
+ },
+ {
+  "name": "date list",
+  "text": "---\ntags: [2024-01-02, 2024-1-2]\n---\n",
+  "tags": [
+   "#2024-01-02",
+   "#2024-1-2"
+  ]
+ },
+ {
+  "name": "datetime",
+  "text": "---\ntags: 2001-12-14t21:59:43.10-05:00\n---\n",
+  "tags": [
+   "#2001-12-14",
+   "#21:59:43.100000-05:00"
+  ]
+ },
+ {
+  "name": "datetime space",
+  "text": "---\ntags: 2001-12-14 21:59:43.10\n---\n",
+  "tags": [
+   "#2001-12-14",
+   "#21:59:43.100000"
+  ]
+ },
+ {
+  "name": "datetime z",
+  "text": "---\ntags: 2001-12-14T21:59:43Z\n---\n",
+  "tags": [
+   "#2001-12-14",
+   "#21:59:43+00:00"
+  ]
+ },
+ {
+  "name": "datetime tz short",
+  "text": "---\ntags: 2001-12-14T21:59:43+5\n---\n",
+  "tags": [
+   "#2001-12-14",
+   "#21:59:43+05:00"
+  ]
+ },
+ {
+  "name": "datetime frac",
+  "text": "---\ntags: 2001-12-14T21:59:43.123456789\n---\n",
+  "tags": [
+   "#2001-12-14",
+   "#21:59:43.123456"
+  ]
+ },
+ {
+  "name": "date invalid",
+  "text": "---\ntags: 2024-13-45\n---\n",
+  "crash": "ValueError"
+ },
+ {
+  "name": "quoted int",
+  "text": "---\ntags: '2024'\n---\n",
+  "tags": [
+   "#2024"
+  ]
+ },
+ {
+  "name": "quoted bool",
+  "text": "---\ntags: 'yes'\n---\n",
+  "tags": [
+   "#yes"
+  ]
+ },
+ {
+  "name": "tagged str",
+  "text": "---\ntags: !!str 123\n---\n",
+  "tags": [
+   "#123"
+  ]
+ },
+ {
+  "name": "tagged int",
+  "text": "---\ntags: !!int '7'\n---\n",
+  "tags": [
+   "#7"
+  ]
+ },
+ {
+  "name": "nested list",
+  "text": "---\ntags: [[a, b], c]\n---\n",
+  "tags": [
+   "#['a', 'b']",
+   "#c"
+  ]
+ },
+ {
+  "name": "nested map",
+  "text": "---\ntags: [{a: 1}, c]\n---\n",
+  "tags": [
+   "#c",
+   "#{'a': 1}"
+  ]
+ },
+ {
+  "name": "map value",
+  "text": "---\ntags: {a: 1, b: x}\n---\n",
+  "tags": [
+   "#'b':",
+   "#'x'}",
+   "#1",
+   "#{'a':"
+  ]
+ },
+ {
+  "name": "map empty",
+  "text": "---\ntags: {}\n---\n",
+  "tags": [
+   "#{}"
+  ]
+ },
+ {
+  "name": "list empty",
+  "text": "---\ntags: []\n---\n",
+  "tags": []
+ },
+ {
+  "name": "list of str quote",
+  "text": "---\ntags: [\"it's\", 'say \"hi\"', 'both '' and \"']\n---\n",
+  "tags": [
+   "#both ' and \"",
+   "#it's",
+   "#say \"hi\""
+  ]
+ },
+ {
+  "name": "str special",
+  "text": "---\ntags: [\"tab\\there\", \"nl\\nx\", \"uni\\u00e9\"]\n---\n",
+  "tags": [
+   "#nl\nx",
+   "#tab\there",
+   "#unié"
+  ]
+ },
+ {
+  "name": "nested str",
+  "text": "---\ntags: [[\"it's\", 'é', 1.5, yes, ~]]\n---\n",
+  "tags": [
+   "#[\"it's\", 'é', 1.5, True, None]"
+  ]
+ },
+ {
+  "name": "nested map str",
+  "text": "---\ntags: [{k: v, 1: 2, yes: no}]\n---\n",
+  "tags": [
+   "#{'k': 'v', 1: False}"
+  ]
+ },
+ {
+  "name": "nested date",
+  "text": "---\ntags: [[2024-01-02]]\n---\n",
+  "tags": [
+   "#[datetime.date(2024, 1, 2)]"
+  ]
+ },
+ {
+  "name": "alias",
+  "text": "---\nx: &a [p, q]\ntags: *a\n---\n",
+  "tags": [
+   "#p",
+   "#q"
+  ]
+ },
+ {
+  "name": "alias scalar",
+  "text": "---\nx: &a hello\ntags: [*a, *a]\n---\n",
+  "tags": [
+   "#hello"
+  ]
+ },
+ {
+  "name": "dup keys",
+  "text": "---\ntags: [a]\ntags: [b]\n---\n",
+  "tags": [
+   "#b"
+  ]
+ },
+ {
+  "name": "dup keys null last",
+  "text": "---\ntags: [a]\ntags:\n---\n",
+  "tags": []
+ },
+ {
+  "name": "merge key",
+  "text": "---\nbase: &b {tags: [m]}\n<<: *b\n---\n",
+  "tags": [
+   "#m"
+  ]
+ },
+ {
+  "name": "quoted key",
+  "text": "---\n\"tags\": [q]\n---\n",
+  "tags": [
+   "#q"
+  ]
+ },
+ {
+  "name": "int key",
+  "text": "---\n1: a\ntags: [k]\n---\n",
+  "tags": [
+   "#k"
+  ]
+ },
+ {
+  "name": "other keys",
+  "text": "---\ntitle: x\naliases: [y]\n---\n",
+  "tags": []
+ },
+ {
+  "name": "scalar document",
+  "text": "---\njust text\n---\n",
+  "tags": []
+ },
+ {
+  "name": "list document",
+  "text": "---\n- a\n- b\n---\n",
+  "tags": []
+ },
+ {
+  "name": "empty frontmatter",
+  "text": "---\n---\nbody\n",
+  "tags": []
+ },
+ {
+  "name": "empty text",
+  "text": "",
+  "tags": []
+ },
+ {
+  "name": "no fence",
+  "text": "tags: [a]\n",
+  "tags": []
+ },
+ {
+  "name": "unclosed",
+  "text": "---\ntags: [a]\nbody\n",
+  "tags": []
+ },
+ {
+  "name": "dots close",
+  "text": "---\ntags: [a]\n...\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "fence trailing space",
+  "text": "---  \ntags: [a]\n--- \n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "fence leading space",
+  "text": " ---\ntags: [a]\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "malformed",
+  "text": "---\ntags: [a, b\n---\n",
+  "tags": []
+ },
+ {
+  "name": "malformed colon",
+  "text": "---\ntags: a: b\n---\n",
+  "tags": []
+ },
+ {
+  "name": "malformed tab",
+  "text": "---\ntags:\n\t- a\n---\n",
+  "tags": []
+ },
+ {
+  "name": "malformed dup anchor",
+  "text": "---\na: &x 1\nb: *y\n---\n",
+  "tags": []
+ },
+ {
+  "name": "crlf",
+  "text": "---\r\ntags: [a, b]\r\n---\r\nbody\r\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "crlf string",
+  "text": "---\r\ntags: x y\r\n---\r\n",
+  "tags": [
+   "#x",
+   "#y"
+  ]
+ },
+ {
+  "name": "cr only",
+  "text": "---\rtags: [a]\r---\r",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "unicode sep",
+  "text": "---\ntags: [a] tag: b\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "vt ff",
+  "text": "---\u000b\ntags: [a]\f\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "nel",
+  "text": "---\ntags: [a]tag: b\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "string nbsp",
+  "text": "---\ntags: 'a b'\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "string 1c",
+  "text": "---\ntags: \"a\\x1cb\"\n---\n",
+  "tags": [
+   "#a",
+   "#b"
+  ]
+ },
+ {
+  "name": "string unicode",
+  "text": "---\ntags: [été, 日本]\n---\n",
+  "tags": [
+   "#été",
+   "#日本"
+  ]
+ },
+ {
+  "name": "hash only",
+  "text": "---\ntags: '#'\n---\n",
+  "tags": []
+ },
+ {
+  "name": "nested hash",
+  "text": "---\ntags: 'a/b, #c/d'\n---\n",
+  "tags": [
+   "#a/b",
+   "#c/d"
+  ]
+ },
+ {
+  "name": "multi docs",
+  "text": "---\ntags: [a]\n---\ntags: [b]\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "multi docs dots",
+  "text": "---\ntags: [a]\n...\ntags: [b]\n---\n",
+  "tags": [
+   "#a"
+  ]
+ },
+ {
+  "name": "block scalar",
+  "text": "---\ntags: |\n  a b\n  c\n---\n",
+  "tags": [
+   "#a",
+   "#b",
+   "#c"
+  ]
+ },
+ {
+  "name": "folded scalar",
+  "text": "---\ntags: >\n  a b\n  c\n---\n",
+  "tags": [
+   "#a",
+   "#b",
+   "#c"
+  ]
+ },
+ {
+  "name": "multiline plain",
+  "text": "---\ntags: a\n  b\n  c\n---\n",
+  "tags": [
+   "#a",
+   "#b",
+   "#c"
+  ]
+ },
+ {
+  "name": "key with spaces",
+  "text": "---\ntags : [s]\n---\n",
+  "tags": [
+   "#s"
+  ]
+ },
+ {
+  "name": "tags upper",
+  "text": "---\nTags: [u]\n---\n",
+  "tags": []
+ },
+ {
+  "name": "cafe",
+  "text": "---\ntags: [cafe, cafe1, 12345]\n---\n",
+  "tags": [
+   "#12345",
+   "#cafe",
+   "#cafe1"
+  ]
+ },
+ {
+  "name": "float underscore",
+  "text": "---\ntags: [1_0.5, 1_.5]\n---\n",
+  "tags": [
+   "#1.5",
+   "#10.5"
+  ]
+ },
+ {
+  "name": "bool str mix",
+  "text": "---\ntags: [Yes, yEs, y, Y, N, NO]\n---\n",
+  "tags": [
+   "#False",
+   "#N",
+   "#True",
+   "#Y",
+   "#y",
+   "#yEs"
+  ]
+ },
+ {
+  "name": "inf plain",
+  "text": "---\ntags: [inf, nan, Infinity]\n---\n",
+  "tags": [
+   "#Infinity",
+   "#inf",
+   "#nan"
+  ]
+ },
+ {
+  "name": "float neg exp",
+  "text": "---\ntags: [1.5e-3, 1.5E+3, 1.5e3]\n---\n",
+  "tags": [
+   "#0.0015",
+   "#1.5e3",
+   "#1500.0"
+  ]
+ },
+ {
+  "name": "ver",
+  "text": "---\ntags: [1.2.3, 1.10]\n---\n",
+  "tags": [
+   "#1.1",
+   "#1.2.3"
+  ]
+ },
+ {
+  "name": "zero",
+  "text": "---\ntags: [0, -0, 00, 0.0]\n---\n",
+  "tags": [
+   "#0",
+   "#0.0"
+  ]
+ }
+]
