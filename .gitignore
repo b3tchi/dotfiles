@@ -47,3 +47,4 @@ agent-monitor/agent-monitor
 
 # bd CLI lock files
 *.gate.lock*
+.claude/scheduled_tasks.lock
