@@ -35,6 +35,8 @@
 # 127.0.0.1:3030); it builds the private b3tchi/tdpr repo, so it comes
 # after `github`.
 # The desktop session is the `kwi3` dot, installed on its own.
+# `claude` is Claude Code with its settings, hooks, plugins and beads; its
+# installs.depends build the Go wiki-oxide MCP server into ~/.local/bin.
 #
 # FLAT, like every meta: lists dots only, never another meta.
 depends:
@@ -45,6 +47,7 @@ depends:
   - distro
   - nushell
   - project
+  - claude
   - tmux
   - nvim
   - lazygit

@@ -19,6 +19,8 @@
 # Before the first run the tablet needs `bash`: rotz's eval template helper
 # runs through it, and every dot using eval fails to render without it.
 # No `clicks`: that is the phone's Clicks keyboard case.
+# `claude` as on the phone: Claude Code, its plugins and beads, and the Go
+# wiki-oxide MCP server (built into ~/.local/bin by its installs.depends).
 #
 # FLAT, like every meta: lists dots only, never another meta.
 depends:
@@ -27,6 +29,7 @@ depends:
   - distro
   - nushell
   - project
+  - claude
   - tmux
   - nvim
   - lazygit
