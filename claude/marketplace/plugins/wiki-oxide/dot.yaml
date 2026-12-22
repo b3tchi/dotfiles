@@ -28,3 +28,56 @@ linux:
           curl -LsSf https://astral.sh/uv/install.sh | sh
         fi
       fi
+
+      # go — toolchain for the wiki-oxide build below.
+      if ! command -v go >/dev/null 2>&1; then
+        if command -v pacman >/dev/null 2>&1; then
+          sudo pacman -Sy --needed --noconfirm go
+        elif command -v apk >/dev/null 2>&1; then
+          doas apk add go
+        else
+          echo "skip go: no pacman or apk" >&2
+        fi
+      fi
+
+      # Go build of ~/.local/bin/wiki-oxide (the MCP server plugin.json runs
+      # from PATH). Same shape as hotkeyd/dot.yaml: temp file in the target
+      # directory, then rename -- never build in place.
+      #
+      # Rebuild-skip: -trimpath + CGO_ENABLED=0 builds are reproducible, so the
+      # fresh temp binary is compared with `cmp` against the installed one and
+      # only mv'd over it when different. An unchanged source leaves the
+      # installed binary (and its mtime) untouched. No stamp file to go stale.
+      if command -v go >/dev/null 2>&1; then
+        SRC="$HOME/.dotfiles/claude/marketplace/plugins/wiki-oxide"
+        if command -v akm-root >/dev/null 2>&1; then
+          ROOT="$(akm-root 2>/dev/null || true)"
+          if [ -n "$ROOT" ] && [ -d "$ROOT/claude/marketplace/plugins/wiki-oxide" ]; then
+            SRC="$ROOT/claude/marketplace/plugins/wiki-oxide"
+          fi
+        fi
+        BIN="$HOME/.local/bin"
+        mkdir -p "$BIN"
+        TMP="$(mktemp "$BIN/.wiki-oxide.build.XXXXXX")"
+        if CGO_ENABLED=0 GOTOOLCHAIN=local go build -C "$SRC" -trimpath -o "$TMP" .; then
+          if [ -f "$BIN/wiki-oxide" ] && cmp -s "$TMP" "$BIN/wiki-oxide"; then
+            rm -f "$TMP"
+            echo "wiki-oxide: $BIN/wiki-oxide up to date"
+          else
+            chmod 755 "$TMP"
+            mv -f "$TMP" "$BIN/wiki-oxide"
+            echo "wiki-oxide: built $BIN/wiki-oxide"
+          fi
+        else
+          rm -f "$TMP"
+          if [ -f "$BIN/wiki-oxide" ]; then
+            echo "wiki-oxide: WARNING -- go build FAILED; $BIN/wiki-oxide is the PREVIOUS binary and is now stale. Re-run 'rotz install claude/marketplace/plugins/wiki-oxide' once the build error is fixed." >&2
+          else
+            echo "wiki-oxide: go build FAILED and wiki-oxide was never built -- the wiki-oxide MCP server cannot start until this succeeds." >&2
+            exit 1
+          fi
+        fi
+      else
+        echo "wiki-oxide: no Go toolchain on PATH -- skipping the build (install go, re-run 'rotz install claude/marketplace/plugins/wiki-oxide')." >&2
+        [ -f "$HOME/.local/bin/wiki-oxide" ] || exit 1
+      fi
