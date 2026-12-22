@@ -28,7 +28,10 @@
 #
 # usage: quickshell/test-overlay.sh
 # env:   XVFB= XDOTOOL= QUICKSHELL=   (default: from PATH)
-#        TEST_DISPLAY=:97
+#        TEST_DISPLAY=:N   the first phase's display; refused when something
+#                          already serves it. Unset (default), and for the
+#                          later phases always: Xvfb picks a free one, so
+#                          several runs can go side by side.
 set -u
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -39,7 +42,7 @@ QS_OVERLAY_SH="$SCRIPT_DIR/qs-overlay.sh"
 XVFB="${XVFB:-Xvfb}"
 XDOTOOL="${XDOTOOL:-xdotool}"
 QUICKSHELL="${QUICKSHELL:-quickshell}"
-DPY="${TEST_DISPLAY:-:97}"
+DPY="${TEST_DISPLAY:-}"
 
 TMP="/tmp/qs-overlay-test.$$"
 ENTRY="$TMP/entry"              # minimal profile hosting Overlay {}
@@ -103,6 +106,49 @@ trap cleanup EXIT
 dpy_up() { # <display>
   [ -e "/tmp/.X11-unix/X${1#:}" ] && return 0
   grep -q "@/tmp/\.X11-unix/X${1#:}\$" /proc/net/unix 2>/dev/null
+}
+
+# Start an Xvfb of our own: xvfb_start <log> [:N] sets X_PID and X_DPY.
+# NEVER a display that is already up (dotfiles-b9af): this suite had :98 and
+# :99 fixed and took whatever answered there, so two runs side by side typed
+# into each other's dialogs and both failed.
+xvfb_start() {
+  local log="$1" n="" i
+  X_DPY="${2:-}"; X_PID=""
+  if [ -n "$X_DPY" ]; then
+    if dpy_up "$X_DPY"; then
+      echo "display $X_DPY is already in use" >"$log"; return 1
+    fi
+    "$XVFB" "$X_DPY" -screen 0 1280x800x24 >"$log" 2>&1 &
+    X_PID=$!
+    for i in $(seq 1 40); do
+      kill -0 "$X_PID" 2>/dev/null || return 1
+      dpy_up "$X_DPY" && return 0
+      sleep 0.25
+    done
+    return 1
+  fi
+  : >"$log.dpy"
+  "$XVFB" -displayfd 3 -screen 0 1280x800x24 3>"$log.dpy" >"$log" 2>&1 &
+  X_PID=$!
+  for i in $(seq 1 40); do
+    n="$(tr -dc '0-9' <"$log.dpy")"
+    [ -n "$n" ] && { X_DPY=":$n"; return 0; }
+    kill -0 "$X_PID" 2>/dev/null || break
+    sleep 0.25
+  done
+  kill "$X_PID" 2>/dev/null
+  # Read-only /tmp/.X11-unix (WSLg): the abstract socket only, at a number
+  # nothing serves. Xvfb exits when it loses a race for it; try the next.
+  for n in $(seq $((200 + $$ % 700)) $((219 + $$ % 700))); do
+    dpy_up ":$n" && continue
+    "$XVFB" ":$n" -nolisten unix -screen 0 1280x800x24 >"$log" 2>&1 &
+    X_PID=$!
+    sleep 1
+    kill -0 "$X_PID" 2>/dev/null && { X_DPY=":$n"; return 0; }
+  done
+  X_PID=""
+  return 1
 }
 
 for tool in "$XVFB" "$XDOTOOL" "$QUICKSHELL" node; do
@@ -298,14 +344,10 @@ ShellRoot {
 }
 EOF
 
-# ── launch quickshell under Xvfb :97 ────────────────────────────────────────
-"$XVFB" "$DPY" -screen 0 1280x800x24 >"$TMP/xvfb.log" 2>&1 &
-XVFB_PID=$!
-for i in $(seq 1 20); do
-  dpy_up "$DPY" && break
-  sleep 0.5
-done
-dpy_up "$DPY" || { echo "FATAL: Xvfb $DPY did not start" >&2; exit 1; }
+# ── launch quickshell under Xvfb ────────────────────────────────────────────
+xvfb_start "$TMP/xvfb.log" "$DPY" \
+  || { echo "FATAL: Xvfb $DPY did not start: $(tail -1 "$TMP/xvfb.log")" >&2; exit 1; }
+XVFB_PID=$X_PID; DPY="$X_DPY"
 
 # setsid: quickshell becomes its own process-group leader so cleanup can reap
 # the whole tree (the blocking i3-msg subscribe sleep especially). PATH is the
@@ -742,7 +784,6 @@ scenario "overlay-profile: quickshell -p boots the shipped overlay wrapper via a
 
 OV_DIR="$SCRIPT_DIR/overlay"           # the real repo overlay/ (committed symlinks + wrapper)
 FAKE_LINK="$TMP/fake-config-link"      # mimics the rotz deploy link ~/.config/quickshell-overlay
-OV_DPY=":98"
 OV_RUN="$TMP/ov-run"                   # isolated runtime dir (own ipc socket)
 OV_CCH="$TMP/ov-cache"                 # isolated cache — stale old-shell bytecode can't mask
 
@@ -750,15 +791,10 @@ ln -sf "$OV_DIR" "$FAKE_LINK"
 mkdir -p "$OV_RUN" "$OV_CCH"
 chmod 700 "$OV_RUN"
 
-"$XVFB" "$OV_DPY" -screen 0 1280x800x24 >"$TMP/xvfb-ov.log" 2>&1 &
-OV_XVFB_PID=$!
-for i in $(seq 1 20); do
-  dpy_up "$OV_DPY" && break
-  sleep 0.5
-done
-if ! dpy_up "$OV_DPY"; then
-  fail "overlay-profile Xvfb $OV_DPY started" "a display" "none"
+if ! xvfb_start "$TMP/xvfb-ov.log"; then
+  fail "overlay-profile Xvfb started" "a display" "none"
 else
+  OV_XVFB_PID=$X_PID; OV_DPY="$X_DPY"
   setsid env -u SWAYSOCK -u KWI3SOCK -u QS_RDP \
       DISPLAY="$OV_DPY" HOME="$HOME_S" PATH="$PBIN" \
       XDG_CONFIG_HOME="$CFG" XDG_RUNTIME_DIR="$OV_RUN" XDG_CACHE_HOME="$OV_CCH" \
@@ -829,11 +865,6 @@ fi
 
 K_TMP="$TMP/kwi3"
 mkdir -p "$K_TMP"
-KWI3_DPY=":99"   # $DPY (:97) and $OV_DPY (:98) are both torn down by now.
-# win_on/gone_on/focuswin/key/keyraw/typ/geom_h/geom_w all read the GLOBAL
-# $DPY, not a parameter - reassigning it is what lets this phase reuse them
-# unchanged instead of forking display-parameterised copies of each one.
-DPY="$KWI3_DPY"
 
 cat > "$K_TMP/rig-driver.js" <<'JSEOF'
 'use strict';
@@ -941,13 +972,14 @@ k_wait_socket() { # <path> <timeout-s>
 }
 k_last_id() { sed -n 's/.*"id":\([0-9]*\).*/\1/p' <<<"$1" | tail -1; }
 
-"$XVFB" "$KWI3_DPY" -screen 0 1280x800x24 >"$K_TMP/xvfb.log" 2>&1 &
-KWI3_XVFB_PID=$!
-KWI3_PIDS+=("$KWI3_XVFB_PID")
-for i in $(seq 1 20); do dpy_up "$KWI3_DPY" && break; sleep 0.5; done
-if ! dpy_up "$KWI3_DPY"; then
-  fail "KWI3 PHASE: Xvfb $KWI3_DPY started" "a display" "none"
+# win_on/gone_on/focuswin/key/keyraw/typ/geom_h/geom_w all read the GLOBAL
+# $DPY, not a parameter - reassigning it is what lets this phase reuse them
+# unchanged instead of forking display-parameterised copies of each one.
+if ! xvfb_start "$K_TMP/xvfb.log"; then
+  fail "KWI3 PHASE: Xvfb started" "a display" "none"
 else
+KWI3_XVFB_PID=$X_PID; KWI3_DPY="$X_DPY"; DPY="$X_DPY"
+KWI3_PIDS+=("$KWI3_XVFB_PID")
 
 # ---------------------------------------------------------------------------
 # Rig 1: three real windows (alpha/beta/gamma) — switcher + launcher geometry
