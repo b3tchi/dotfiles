@@ -13,9 +13,19 @@ local function max_level()
 	return max
 end
 
+-- org.nvim folds natively with its own foldexpr and writes 'foldlevel' itself;
+-- the ufo workaround would undo its <S-Tab> cycling.
+local function is_native()
+	return vim.bo.filetype == "org"
+end
+
 function M.set(level)
 	local max = max_level()
 	level = math.max(0, math.min(max, level))
+	if is_native() then
+		vim.wo.foldlevel = level
+		return
+	end
 	vim.b.ufo_fold_level = level
 	vim.wo.foldlevel = 99
 	if level >= max then
@@ -26,6 +36,10 @@ function M.set(level)
 end
 
 function M.shift(delta)
+	if is_native() then
+		M.set(math.min(vim.wo.foldlevel, max_level()) + delta * vim.v.count1)
+		return
+	end
 	M.set((vim.b.ufo_fold_level or max_level()) + delta * vim.v.count1)
 end
 
@@ -37,7 +51,7 @@ function M.setup()
 		group = vim.api.nvim_create_augroup("ufo_virtual_foldlevel", { clear = true }),
 		callback = function()
 			local level = tonumber(vim.v.option_new)
-			if not level or level >= 99 or not require("ufo").hasAttached() then
+			if not level or level >= 99 or is_native() or not require("ufo").hasAttached() then
 				return
 			end
 			vim.schedule(function()

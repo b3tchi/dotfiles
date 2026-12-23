@@ -19,6 +19,10 @@ return {
 		vim.keymap.set("n", "zm", function() fold.shift(-1) end, { desc = "Fold more" })
 		require("ufo").setup({
 			provider_selector = function(bufnr, filetype, buftype)
+				-- org.nvim folds with its own foldexpr; ufo breaks its <S-Tab> cycling
+				if filetype == "org" then
+					return ""
+				end
 				return { "treesitter", "indent" }
 			end,
 			preview = {
