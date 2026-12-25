@@ -9,6 +9,7 @@
 //	<- {"error":"busy"} then close                a second client
 //	<- {"ev":"press"|"release","keysym","mods","device"}   grabbed chords
 //	<- {"mods":u32}                               every modifier change
+//	<- {"mods":0,"tap":u32,"ms":n}                ...that ended a lone modifier tap
 //
 // mods use X11's values (Shift 1, Control 4, Alt 8, Super 64). The plugin
 // clears the set when the client disconnects, so a reconnect must re-send.
@@ -57,6 +58,11 @@ type Event struct {
 	Keysym uint32
 	Mods   uint32
 	Device string
+	// Tap is the modifier bit whose press and release this "mods" event
+	// completed with no other input in between, TapMS how long it was down.
+	// 0 when it was no tap (or the plugin predates taps).
+	Tap   uint32
+	TapMS int64
 }
 
 type wireChord struct {
@@ -72,6 +78,8 @@ type wireIn struct {
 	Keysym uint32  `json:"keysym"`
 	Mods   *uint32 `json:"mods"`
 	Device string  `json:"device"`
+	Tap    uint32  `json:"tap"`
+	MS     int64   `json:"ms"`
 }
 
 // decodeLine turns one plugin line into an Event. ok is false for hello
@@ -93,7 +101,7 @@ func decodeLine(line []byte) (ev Event, hello bool, err error) {
 		}
 		return Event{Kind: w.Ev, Keysym: w.Keysym, Mods: m, Device: w.Device}, false, nil
 	case w.Ev == "" && w.Mods != nil:
-		return Event{Kind: "mods", Mods: *w.Mods}, false, nil
+		return Event{Kind: "mods", Mods: *w.Mods, Tap: w.Tap, TapMS: w.MS}, false, nil
 	}
 	return Event{}, false, errors.New("unrecognised message")
 }

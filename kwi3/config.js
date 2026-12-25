@@ -217,10 +217,11 @@ kwi3.onWindowAdded({ title: /^qs-cmdline$/ }, w => {
     w.focus();
 });
 
-// The controls panel (quickshell Bar.qml, hotkeyd's controls layer): placed
-// like the runners, but never focused - it only shows values, hotkeyd owns
+// The controls panel (quickshell Bar.qml, hotkeyd's controls layer) and the
+// which-key menu (WhichKey.qml, its which-key layer): placed
+// like the runners, but never focused - they only show things, hotkeyd owns
 // the keys, and focus must stay on the window the user was in.
-kwi3.onWindowAdded({ title: /^qs-controls$/ }, w => {
+kwi3.onWindowAdded({ title: /^qs-(controls|whichkey)$/ }, w => {
     w.float();
     w.noFrame();
     w.moveTo(kwi3.grid.center(w));

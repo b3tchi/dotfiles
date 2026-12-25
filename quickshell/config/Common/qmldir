@@ -11,5 +11,6 @@ singleton Kwi3Grid 1.0 Kwi3Grid.qml
 singleton ScreenSize 1.0 ScreenSize.qml
 Combo 1.0 Combo.qml
 ModeBar 1.0 ModeBar.qml
+WhichKey 1.0 WhichKey.qml
 CarapaceSource 1.0 CarapaceSource.qml
 ReplaceOnScreenChange 1.0 ReplaceOnScreenChange.qml

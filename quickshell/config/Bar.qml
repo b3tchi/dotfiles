@@ -1837,6 +1837,13 @@ PanelWindow {
         }
     }
 
+    WhichKey {
+        layer: root.daemonLayer
+        mod: root.daemonMod
+        command: root.layerFeedCmd
+        screenW: root.width
+    }
+
     // The controls panel: while the controls layer is up, a list like the
     // $mod+Tab switcher's - one control per row, its key highlighted in the
     // word, its current value beside it. Laid out as a river: the words

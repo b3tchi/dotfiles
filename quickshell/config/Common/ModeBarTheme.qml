@@ -271,7 +271,8 @@ Singleton {
     // Silence is a rendering decision, NOT a publishing one: hotkeyd still
     // emits layer=switcher on the state socket, and other consumers still read
     // it. Only the bar declines to draw it.
-    readonly property var silentModes: ["switcher"]
+    // "which-key" likewise: its panel (WhichKey.qml) lists the live keys.
+    readonly property var silentModes: ["switcher", "which-key"]
 
     function silent(mode) {
         return silentModes.indexOf(mode) !== -1

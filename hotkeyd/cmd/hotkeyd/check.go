@@ -74,6 +74,10 @@ func usageText() string {
         an unparseable reply -- distinct from 1 so a caller script can
         tell "wrong request" from "no daemon"
 
+  hotkeyd which-key
+        print the which-key menu (the compiled $mod chords, by page) as
+        one JSON line, for the panel that draws it
+
 There is no --binds flag: unlike hotkeyd.py, the bind table is
 compiled into this binary (the dwm config.h model). To try a
 different table, edit cmd/hotkeyd/config.go and run 'go build'.
@@ -98,6 +102,8 @@ func Dispatch(argv []string) int {
 			return runCheckSubcommand(argv[1:])
 		case "set-layer":
 			return runSetLayerCmd(argv[1:])
+		case "which-key":
+			return runWhichKeyCmd(os.Stdout)
 		}
 	}
 

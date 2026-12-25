@@ -166,7 +166,8 @@ func newKwinRig(t *testing.T) *kwinRig {
 	states := &stateRecorder{}
 	pub, rep := enginePublisher(states, modes.addr, func(string) {})
 	t.Cleanup(func() { rep.Close() })
-	engine := layer.NewEngine(Binds, Layers, layer.Config{Mod: "Mod4", Publisher: pub})
+	layers := withMenu(Binds, Layers)
+	engine := layer.NewEngine(Binds, layers, layer.Config{Mod: "Mod4", Publisher: pub})
 
 	var mu sync.Mutex
 	var runs []string
@@ -184,7 +185,7 @@ func newKwinRig(t *testing.T) *kwinRig {
 			mu.Unlock()
 			return nil
 		},
-		Binds: Binds, Layers: Layers, Mod: "Mod4", Display: kwinDisplay(),
+		Binds: Binds, Layers: layers, Mod: "Mod4", Leader: "$mod", Display: kwinDisplay(),
 		Log:      func(string) {},
 		IdleTick: 10 * time.Second, HoldTick: 10 * time.Second,
 	})

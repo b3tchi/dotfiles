@@ -37,7 +37,8 @@ func runKwin(grabPath string) int {
 		return exitAlreadyRunning
 	}
 	activeBinds := effectiveBinds(kwi3Sock)
-	if err := validateTable(activeBinds, Layers, mod); err != nil {
+	layers := withMenu(activeBinds, Layers)
+	if err := validateTable(activeBinds, layers, mod); err != nil {
 		daemonLog(err.Error())
 		lock.Release()
 		return 1
@@ -58,7 +59,7 @@ func runKwin(grabPath string) int {
 	if modeRep != nil {
 		defer modeRep.Close()
 	}
-	engine := layer.NewEngine(activeBinds, Layers, layer.Config{Publisher: enginePub, Mod: mod})
+	engine := layer.NewEngine(activeBinds, layers, layer.Config{Publisher: enginePub, Mod: mod})
 	ctl := buildControl(display, daemonLog)
 
 	sig := make(chan os.Signal, 1)
@@ -73,8 +74,9 @@ func runKwin(grabPath string) int {
 		Publisher: pubCloser,
 		XConn:     closerFunc(gm.Close),
 		Binds:     activeBinds,
-		Layers:    Layers,
+		Layers:    layers,
 		Mod:       mod,
+		Leader:    kwinLeader,
 		Display:   display,
 		Log:       daemonLog,
 		Kwi3: kwi3rpc.New(kwi3Sock, kwi3rpc.WithLog(daemonLog),

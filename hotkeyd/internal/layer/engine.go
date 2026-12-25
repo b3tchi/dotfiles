@@ -689,6 +689,23 @@ func (e *Engine) isExternal(name string) bool {
 	return ok && layer.External
 }
 
+// ToggleLayer enters name from the default layer, or leaves it if it is the
+// layer already up; any other layer is left alone. For a trigger that is no
+// chord: the leader tap (cmd/hotkeyd's which-key menu).
+func (e *Engine) ToggleLayer(name string) []bind.Action {
+	var out []bind.Action
+	switch e.layerName {
+	case name:
+		out = e.run([]bind.Action{bind.ExitLayer{}}, nil)
+	case DefaultLayer, "":
+		out = e.run([]bind.Action{bind.EnterLayer{Layer: name}}, nil)
+	default:
+		return nil
+	}
+	e.publish(nil, "leader")
+	return out
+}
+
 // SetExternalLayer enters a declared External layer, or clears one when name
 // is DefaultLayer — the runtime half of sp023's external-trigger kind, and
 // the ONLY route into a layer that has no chord. The daemon's control socket
@@ -991,7 +1008,8 @@ func (e *Engine) matchInLayer(layer bind.Layer, ev Event, onRelease bool) ([]bin
 	for _, b := range table {
 		if b.Chord == ev.Key && b.OnRelease == onRelease && deviceMatches(b, ev) {
 			bb := b
-			if layer.OneShot {
+			// A bind that enters a layer has already left this one.
+			if layer.OneShot && !entersLayer(bb.Actions) {
 				out := make([]bind.Action, 0, len(bb.Actions)+1)
 				out = append(out, bb.Actions...)
 				out = append(out, bind.ExitLayer{})
@@ -1001,6 +1019,15 @@ func (e *Engine) matchInLayer(layer bind.Layer, ev Event, onRelease bool) ([]bin
 		}
 	}
 	return nil, nil
+}
+
+func entersLayer(actions []bind.Action) bool {
+	for _, a := range actions {
+		if _, ok := a.(bind.EnterLayer); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func containsString(ss []string, s string) bool {

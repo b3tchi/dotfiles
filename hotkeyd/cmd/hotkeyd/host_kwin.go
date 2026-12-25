@@ -21,3 +21,6 @@ var hostDroppedLayerBinds map[string]map[string]string
 
 // kwinMod is $mod on a kwin session.
 const kwinMod = bind.DefaultMod
+
+// kwinLeader opens the which-key menu when tapped (whichkey.go).
+const kwinLeader = bind.ModToken

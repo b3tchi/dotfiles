@@ -456,6 +456,9 @@ type DaemonConfig struct {
 	Binds  []bind.Bind
 	Layers map[string]bind.Layer
 	Mod    string
+	// Leader is the modifier whose tap opens the which-key menu ("$mod"
+	// accepted, whichkey.go). "" = no leader.
+	Leader string
 	// Display is the (already default-resolved) $DISPLAY value this
 	// daemon serves — used only for the grab-report sidecar path
 	// (proc.WriteGrabReport keys on it).
@@ -509,6 +512,7 @@ type Daemon struct {
 	binds   []bind.Bind
 	layers  map[string]bind.Layer
 	mod     string
+	leader  string
 	display string
 	log     func(string)
 
@@ -542,6 +546,7 @@ func NewDaemon(cfg DaemonConfig) *Daemon {
 		binds:     cfg.Binds,
 		layers:    cfg.Layers,
 		mod:       cfg.Mod,
+		leader:    cfg.Leader,
 		display:   cfg.Display,
 		log:       cfg.Log,
 		idleTick:  cfg.IdleTick,

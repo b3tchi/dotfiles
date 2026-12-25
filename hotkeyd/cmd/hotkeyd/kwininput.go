@@ -140,6 +140,7 @@ func (d *Daemon) handleKwinEvent(ev kwin.Event) {
 		prev := d.kwinMods
 		d.kwinMods = ev.Mods & kwinModMask
 		d.handleKwinMods(prev, d.kwinMods)
+		d.handleLeaderTap(ev.Tap, ev.TapMS)
 		// A released hold modifier ends its layer now, exactly as the idle
 		// poll would on its next tick (adr0016) - just without the wait.
 		d.pollIdle()

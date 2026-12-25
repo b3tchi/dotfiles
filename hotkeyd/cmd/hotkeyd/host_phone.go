@@ -16,6 +16,11 @@ import (
 // (the Clicks keyboard's Alt key is mapped to leftalt by the clicks dot).
 const kwinMod = "Mod1"
 
+// kwinLeader opens the which-key menu when tapped: Super, which the Clicks
+// sends from its own key (clicks/90-clicks-keyboard.hwdb). Not Alt: apps
+// see the tap too, and a bare Alt focuses a menu bar in some of them.
+const kwinLeader = "Mod4"
+
 // hostDroppedLayerBinds: layer chords this host does not bind (applied by
 // config.go's init). The system layer ($mod+0) is the desktop's; the phone
 // has no display manager to switch user through and no swap to hibernate

@@ -189,6 +189,7 @@ ShellRoot {
     //      mode worth announcing. Before this it fell through resolve() to ""
     //      and through displayName() to the hardcoded "system". ----
     emit("switcher-silent-predicate", ModeBarTheme.silent("switcher") ? "true" : "false")
+    emit("which-key-silent-predicate", ModeBarTheme.silent("which-key") ? "true" : "false")
     emit("nav-not-silent",     ModeBarTheme.silent("nav") ? "true" : "false")
     emit("unknown-not-silent", ModeBarTheme.silent("somefuture") ? "true" : "false")
     emit("switcher-resolves", JSON.stringify(ModeBarTheme.resolve("switcher")))
@@ -313,6 +314,7 @@ scenario "silent modes — the switcher layer is declared unpaintable (dotfiles-
 # has a full-screen overlay saying what it is — a second announcement in the
 # bar is noise, and it costs the workspace row for the length of every alt-tab.
 assert_case "switcher-silent-predicate" "true"
+assert_case "which-key-silent-predicate" "true"
 assert_case "nav-not-silent"            "false"
 assert_case "unknown-not-silent"        "false"
 # Still NOT a registered mode: nothing renders it, so hints/pill stay on the

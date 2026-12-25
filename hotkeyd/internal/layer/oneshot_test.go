@@ -178,3 +178,37 @@ func TestATupleExitPublishesExactlyOneLine(t *testing.T) {
 		t.Fatalf("published: %+v", pub.lines)
 	}
 }
+
+// A menu key that opens another layer must leave the user in that layer: the
+// one-shot exit belongs to the menu, not to where the key went.
+func TestAOneShotBindThatEntersALayerStaysInThatLayer(t *testing.T) {
+	layers := oneshotLayers()
+	os := layers["os"]
+	os.Binds = append(os.Binds, bind.Bind{Chord: "s", Actions: []bind.Action{
+		bind.Run{Cmd: "echo s"}, bind.EnterLayer{Layer: "sticky"}}})
+	layers["os"] = os
+	e, _, _ := buildEngine(engineOpts{binds: oneshotBinds(), layers: layers})
+	e.Handle(press("F1", "Mod4"))
+	out := e.Handle(press("s"))
+	actionsEqual(t, out, bind.Run{Cmd: "echo s"})
+	if e.State().Layer != "sticky" {
+		t.Fatalf("state = %+v, want sticky", e.State())
+	}
+}
+
+func TestToggleLayer(t *testing.T) {
+	e, _, _ := oneshotEngine()
+	e.ToggleLayer("os")
+	if e.State().Layer != "os" {
+		t.Fatalf("from default: %+v, want os", e.State())
+	}
+	e.ToggleLayer("os")
+	if e.State().Layer != DefaultLayer {
+		t.Fatalf("again: %+v, want default", e.State())
+	}
+	e.Handle(press("F2", "Mod4"))
+	e.ToggleLayer("os")
+	if e.State().Layer != "sticky" {
+		t.Fatalf("another layer is up: %+v, want it left alone", e.State())
+	}
+}
