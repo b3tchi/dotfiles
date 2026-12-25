@@ -542,6 +542,8 @@ func buildSharedBinds() []bind.Bind {
 		bind.Bind{Chord: "$mod+p", Actions: runAction(qsOverlay + " projects")},
 		// sp049 / ft011: carapace command dialog (quickshell Cmdline.qml).
 		bind.Bind{Chord: "$mod+x", Actions: runAction("~/.dotfiles/quickshell/qs-cmdline.sh toggle")},
+		// Today's org.nvim journal in a new terminal.
+		bind.Bind{Chord: "$mod+Ctrl+j", Actions: runAction("~/.dotfiles/nvim/org-journal")},
 	)
 
 	// ---- THE WORKSPACE GROUP (dotfiles-hwds.34) ---------------------------
