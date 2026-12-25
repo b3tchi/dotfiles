@@ -217,14 +217,33 @@ kwi3.onWindowAdded({ title: /^qs-cmdline$/ }, w => {
     w.focus();
 });
 
-// The controls panel (quickshell Bar.qml, hotkeyd's controls layer) and the
-// which-key menu (WhichKey.qml, its which-key layer): placed
-// like the runners, but never focused - they only show things, hotkeyd owns
+// The controls panel (quickshell Bar.qml, hotkeyd's controls layer): placed
+// like the runners, but never focused - it only shows values, hotkeyd owns
 // the keys, and focus must stay on the window the user was in.
-kwi3.onWindowAdded({ title: /^qs-(controls|whichkey)$/ }, w => {
+kwi3.onWindowAdded({ title: /^qs-controls$/ }, w => {
     w.float();
     w.noFrame();
     w.moveTo(kwi3.grid.center(w));
+});
+
+// The which-key menu (quickshell WhichKey.qml, hotkeyd's which-key layer):
+// never focused either. In the bottom right corner of the work area, on the
+// grid and one module clear of the edges, so it covers little of the window
+// the user is in.
+function bottomRightPoint(w) {
+    var p = kwi3.grid.center(w), mw = kwi3.grid.module.w, mh = kwi3.grid.module.h;
+    var toEnd = (pos, size, end, cell) => cell > 0
+        ? pos + Math.floor((end - size - pos) / cell) * cell : end - size;
+    return {
+        x: Math.max(w.areaX, toEnd(p.x, w.width, w.areaX + w.areaWidth - mw, mw)),
+        y: Math.max(w.areaY, toEnd(p.y, w.height, w.areaY + w.areaHeight - mw, mh))
+    };
+}
+
+kwi3.onWindowAdded({ title: /^qs-whichkey$/ }, w => {
+    w.float();
+    w.noFrame();
+    w.moveTo(bottomRightPoint(w));
 });
 
 // =====================================================================

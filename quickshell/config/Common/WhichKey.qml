@@ -7,13 +7,14 @@ import QtQuick.Window
 // modifier, listed as key + what it does. hotkeyd owns the keys and the
 // contents (`hotkeyd which-key`, cmd/hotkeyd/whichkey.go), so this window
 // only draws, and takes no focus. A plain top-level window titled
-// qs-whichkey, placed by kwi3's config.js like the controls panel.
+// qs-whichkey; kwi3's config.js puts it in the bottom right corner.
 Window {
     id: panel
     required property string layer    // hotkeyd's layer and held sublayer
     required property string mod      // "", "shift", "ctrl"
     required property string command  // the hotkeyd binary
     required property int screenW
+    required property int screenH
 
     property var pages: ({})
     readonly property var rows: pages[mod] || []
@@ -36,7 +37,12 @@ Window {
     readonly property int gap: DialogTheme.textLeftMargin
     readonly property int borderV: Kwi3Grid.active ? Kwi3Grid.moduleH : 2 * gap
     readonly property int colW: extent.key + extent.text + 4 * gap
-    readonly property int columns: Math.max(1, Math.min(3, Math.floor((screenW - 2 * gap) / colW)))
+    // One column, unless the screen is too low for it (the phone on its side):
+    // then as few as fit. 4 rows are left for the bar, 1 for the footer.
+    readonly property int fitRows: Math.max(1,
+        Math.floor((screenH - 2 * borderV) / DialogTheme.rowHeight) - 5)
+    readonly property int columns: Math.max(1, Math.min(Math.ceil(extent.rows / fitRows),
+        Math.floor((screenW - 2 * gap) / colW)))
     readonly property int perColumn: Math.ceil(extent.rows / columns)
 
     FontMetrics { id: keyFm; font.family: DialogTheme.font; font.pixelSize: DialogTheme.fontSize; font.bold: true }
@@ -104,7 +110,7 @@ Window {
         y: panel.borderV + panel.perColumn * DialogTheme.rowHeight
         height: DialogTheme.rowHeight
         verticalAlignment: Text.AlignVCenter
-        text: panel.mod === "" ? "hold ⇧ or ⌃ for more, Esc closes" : "⇧⌃"[panel.mod === "shift" ? 0 : 1] + " held"
+        text: panel.mod === "" ? "⇧ ⌃ more  Esc closes" : "⇧⌃"[panel.mod === "shift" ? 0 : 1] + " held"
         color: DialogTheme.muted
         font.family: DialogTheme.font
         font.pixelSize: DialogTheme.fontSize

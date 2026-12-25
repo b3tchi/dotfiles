@@ -1842,6 +1842,10 @@ PanelWindow {
         mod: root.daemonMod
         command: root.layerFeedCmd
         screenW: root.width
+        // Qt's screen size goes stale after a scale change (ScreenSize.qml),
+        // its proportions do not
+        screenH: root.screen && root.screen.width > 0
+            ? Math.round(root.screen.height * root.width / root.screen.width) : 0
     }
 
     // The controls panel: while the controls layer is up, a list like the
