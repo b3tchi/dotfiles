@@ -2,8 +2,9 @@
 # kwin-keys-off.sh - take every key off KWin's own shortcuts for the kwi3-kwin
 # session: hotkeyd owns the keyboard there (user 2026-12-22: "all kwin default
 # keybinding should be disabled"). Only i3kwin_* stay - kwi3's own, which is
-# the panic key $mod+Shift+r. Idempotent. deploy-kwin-host.sh runs it; alone,
-# it changes the running KWin at once.
+# the panic key $mod+Shift+r. Idempotent. deploy-kwin-host.sh runs it, and
+# kwi3/install-nura.sh on the phone and tablet; alone, it changes the running
+# KWin at once.
 #
 # Why: KDE's defaults sit on the same chords as hotkeyd's. Meta+Tab opened
 # KWin's window switcher beside hotkeyd's and took the keyboard, so $mod+Tab

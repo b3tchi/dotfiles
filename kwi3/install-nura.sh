@@ -142,6 +142,12 @@ sh "$SRC/i3kwin/install.sh" --local \
   --config "$DOTS/kwi3/config.js" \
   --hotkeyd-src "$DOTS" --hotkeyd-tags phone || exit 1
 
+# No KWin default shortcuts: hotkeyd owns the keyboard here too (Meta+T opened
+# KWin's tile editor). A first install has no kglobalshortcutsrc to clear yet:
+# after the first kwi3 session starts, run this script or the install again.
+sh "$DOTS/kwi3-kwin/kwin-keys-off.sh" ||
+  echo "kwi3: WARNING -- KWin's default shortcuts were not cleared" >&2
+
 # kwi3 at every start, with the crash guard (a kwi3 that dies within 60 s
 # leaves that start to SXMO). Back to SXMO: kwi3-phone-session disable.
 # It applies at the next tinydm start; a running session is left alone.
