@@ -349,7 +349,7 @@ var postPythonBinds = map[string]string{
 	// sp049 / ft011: the carapace command dialog (quickshell Cmdline.qml).
 	"$mod+x": "command dialog toggle (qs-cmdline.sh)",
 	// Today's org.nvim journal in a new terminal.
-	"$mod+Ctrl+j": "open today's journal (nvim/org-journal)",
+	"$mod+i": "open today's journal (nvim/org-journal)",
 }
 
 // postPythonLayerBinds: the same record for chords added to a LAYER's table
@@ -816,7 +816,7 @@ func TestRealTable_NoChordEntersAnExternalLayer(t *testing.T) {
 //
 // 73 -> 74: $mod+x toggles the carapace command dialog (sp049 T10).
 //
-// 74 -> 75: $mod+Ctrl+j opens today's org.nvim journal (nvim/org-journal).
+// 74 -> 75: $mod+i opens today's org.nvim journal (nvim/org-journal).
 //
 // The count is the SHARED table's. A host build (`-tags phone`) may add
 // chords of its own through hostOverrides (the phone's $mod+f camera), so the

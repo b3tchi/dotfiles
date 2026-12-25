@@ -1,6 +1,6 @@
 #!/bin/sh
 # org-journal - open today's org.nvim journal in a new terminal window.
-# Bound to $mod+Ctrl+j in hotkeyd (config.go) and i3's fallback binds. Run in
+# Bound to $mod+i in hotkeyd (config.go) and i3's fallback binds. Run in
 # place from ~/.dotfiles, no link. foot on Wayland, st on X11, as $mod+Return.
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then term=foot; else term=st; fi
 set -- nvim '+Org roam_dailies_goto_today'
