@@ -10,25 +10,37 @@
 # KWin's window switcher beside hotkeyd's and took the keyboard, so $mod+Tab
 # never cycled (dotfiles-geco).
 #
+# The lock key (ksmserver, Meta+L, hotkeyd's focus right) and the keyboard
+# layout switcher (Meta+Alt+K/L) are other KDE components with the same clash,
+# cleared too (user 2026-12-25).
+#
 # Live through kglobalaccel (which also saves kglobalshortcutsrc); with no
 # session bus (a deploy from a tty) the file is edited for the next start.
 set -eu
 
 if command -v busctl >/dev/null 2>&1 &&
-   json=$(busctl --user call org.kde.kglobalaccel /component/kwin \
-          org.kde.kglobalaccel.Component allShortcutInfos --json=short 2>/dev/null); then
-    printf '%s' "$json" | python3 -I -c '
+   busctl --user call org.kde.kglobalaccel /component/kwin \
+       org.kde.kglobalaccel.Component allShortcutInfos >/dev/null 2>&1; then
+    n=0
+    for c in kwin ksmserver KDE_Keyboard_Layout_Switcher; do
+        # a component this session never registered has nothing to clear
+        json=$(busctl --user call org.kde.kglobalaccel "/component/$c" \
+               org.kde.kglobalaccel.Component allShortcutInfos --json=short 2>/dev/null) || continue
+        rows=$(printf '%s' "$json" | python3 -I -c '
 import json, sys
 for r in json.load(sys.stdin)["data"][0]:
     if r[6] and not r[0].startswith("i3kwin_"):
-        print(r[0] + "\t" + r[1])
-' | while IFS="	" read -r name friendly; do
-        busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel \
-            setForeignShortcut asai 4 kwin "$name" KWin "$friendly" 0 >/dev/null
-        n=$((${n:-0} + 1)); echo "$n" >"${TMPDIR:-/tmp}/kwin-keys-off.$$"
+        print("\t".join((r[2], r[0], r[3], r[1])))
+')
+        [ -n "$rows" ] || continue
+        while IFS="	" read -r comp name compfriendly friendly; do
+            busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel \
+                setForeignShortcut asai 4 "$comp" "$name" "$compfriendly" "$friendly" 0 >/dev/null
+            n=$((n + 1))
+        done <<ROWS
+$rows
+ROWS
     done
-    n=$(cat "${TMPDIR:-/tmp}/kwin-keys-off.$$" 2>/dev/null || echo 0)
-    rm -f "${TMPDIR:-/tmp}/kwin-keys-off.$$"
     echo "kwin: $n shortcut(s) cleared live; i3kwin_* kept"
     exit 0
 fi
@@ -41,7 +53,7 @@ p = sys.argv[1]; out = []; grp = None; n = 0
 for line in open(p, encoding="utf-8").read().split("\n"):
     if line.startswith("["):
         grp = line
-    elif grp == "[kwin]" and "=" in line and not line.startswith(("_k_", "i3kwin_")):
+    elif grp in ("[kwin]", "[ksmserver]", "[KDE Keyboard Layout Switcher]") and "=" in line and not line.startswith(("_k_", "i3kwin_")):
         k, v = line.split("=", 1)
         parts = v.split(",", 2)
         if len(parts) == 3 and parts[0] not in ("none", ""):
