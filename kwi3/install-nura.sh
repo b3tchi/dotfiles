@@ -143,8 +143,8 @@ sh "$SRC/i3kwin/install.sh" --local \
   --hotkeyd-src "$DOTS" --hotkeyd-tags phone || exit 1
 
 # No KWin default shortcuts: hotkeyd owns the keyboard here too (Meta+T opened
-# KWin's tile editor). A first install has no kglobalshortcutsrc to clear yet:
-# after the first kwi3 session starts, run this script or the install again.
+# KWin's tile editor). A first install has no kglobalshortcutsrc yet and gets
+# a cleaned copy.
 sh "$DOTS/kwi3-kwin/kwin-keys-off.sh" ||
   echo "kwi3: WARNING -- KWin's default shortcuts were not cleared" >&2
 

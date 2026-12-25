@@ -16,6 +16,9 @@
 #
 # Live through kglobalaccel (which also saves kglobalshortcutsrc); with no
 # session bus (a deploy from a tty) the file is edited for the next start.
+# A fresh device has no file yet: it gets a copy of kglobalshortcutsrc beside
+# this script, KDE's defaults with every key off. No i3kwin_* in it: the panic
+# key's modifier differs per machine.
 set -eu
 
 if command -v busctl >/dev/null 2>&1 &&
@@ -46,7 +49,13 @@ ROWS
 fi
 
 f=${XDG_CONFIG_HOME:-$HOME/.config}/kglobalshortcutsrc
-[ -f "$f" ] || { echo "kwin: no $f - nothing to clear"; exit 0; }
+if [ ! -f "$f" ]; then
+    # A copy, never a link: KDE rewrites the file.
+    mkdir -p "$(dirname "$f")"
+    install -m 600 "$(dirname "$(readlink -f "$0")")/kglobalshortcutsrc" "$f"
+    echo "kwin: no $f yet - copied one with KDE's default keys cleared"
+    exit 0
+fi
 python3 -I - "$f" <<'PY'
 import sys
 p = sys.argv[1]; out = []; grp = None; n = 0
