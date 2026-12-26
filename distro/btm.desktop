@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=bottom
+GenericName=System Monitor
+Comment=Terminal system monitor
+Categories=System;Monitor;ConsoleOnly;
+Keywords=bottom;btm;CPU;Memory;Process;
+Icon=btm
+Terminal=true
+Exec=btm

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=lazygit
+GenericName=Git Client
+Comment=Terminal UI for git
+Categories=Development;RevisionControl;ConsoleOnly;
+Keywords=Git;Commit;Branch;
+Icon=lazygit
+Terminal=true
+Exec=lazygit

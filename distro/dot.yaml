@@ -22,6 +22,8 @@ linux:
     bashrc: ~/.bashrc
     yazi.desktop: ~/.local/share/applications/yazi.desktop
     yazi.svg: ~/.local/share/icons/hicolor/scalable/apps/yazi.svg
+    btm.desktop: ~/.local/share/applications/btm.desktop
+    btm.svg: ~/.local/share/icons/hicolor/scalable/apps/btm.svg
     bash_profile: ~/.bash_profile
     actions/tmux-cleanup: ~/.local/bin/tmux-cleanup
     actions/tmux-start: ~/.local/bin/tmux-start

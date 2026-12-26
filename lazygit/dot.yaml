@@ -11,6 +11,8 @@ windows:
 linux:
   links:
     config.yml: ~/.config/lazygit/config.yml
+    lazygit.desktop: ~/.local/share/applications/lazygit.desktop
+    lazygit.svg: ~/.local/share/icons/hicolor/scalable/apps/lazygit.svg
   installs:
     depends:
       - difftastic
