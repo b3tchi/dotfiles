@@ -3,10 +3,19 @@
 # load it: a registered stdio server starts with every session, FreeCAD or not.
 # `rotz install freecad` writes the config, pinned to the addon's version.
 # Account: CLAUDE_CONFIG_DIR is honoured as usual.
+# From the $mod+d launcher (no terminal, no arguments) it opens one: the
+# launcher gives a program /dev/null, and Claude Code exits without a terminal.
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
 if [ ! -r "$CONF" ]; then
     echo "claude-cad: $CONF missing -- run 'rotz install freecad'." >&2
+    [ -t 2 ] || notify-send "claude-cad" "$CONF missing: run 'rotz install freecad'" 2>/dev/null
     exit 1
+fi
+if [ $# -eq 0 ] && [ ! -t 0 ] && [ ! -t 1 ]; then
+    if [ -n "$WAYLAND_DISPLAY" ] && command -v foot >/dev/null 2>&1; then
+        exec foot "$0"
+    fi
+    exec st -e "$0"
 fi
 # `=` form on purpose: --mcp-config takes a list, and the space form would
 # swallow a prompt that follows it.
