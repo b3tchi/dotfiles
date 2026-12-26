@@ -5,6 +5,8 @@
 # Account: CLAUDE_CONFIG_DIR is honoured as usual.
 # From the $mod+d launcher (no terminal, no arguments) it opens one: the
 # launcher gives a program /dev/null, and Claude Code exits without a terminal.
+# It starts in the focused workspace's project path, or where it was called
+# when the workspace has no local project.
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
 if [ ! -r "$CONF" ]; then
     echo "claude-cad: $CONF missing -- run 'rotz install freecad'." >&2
@@ -12,6 +14,8 @@ if [ ! -r "$CONF" ]; then
     exit 1
 fi
 if [ $# -eq 0 ] && [ ! -t 0 ] && [ ! -t 1 ]; then
+    dir=$("$HOME/.local/bin/project" here --path 2>/dev/null)
+    [ -z "$dir" ] || cd "$dir" || exit 1
     if [ -n "$WAYLAND_DISPLAY" ] && command -v foot >/dev/null 2>&1; then
         exec foot "$0"
     fi
