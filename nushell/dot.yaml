@@ -12,6 +12,7 @@ windows:
     actions/tmux-ssh: ~/.local/bin/tmux-ssh
     actions/tmux-session-cleaner: ~/.local/bin/tmux-session-cleaner
     actions/wm-launch-terminal: ~/.local/bin/wm-launch-terminal
+    actions/wm-launch-tui: ~/.local/bin/wm-launch-tui
 
   installs:
     cmd: |
@@ -47,6 +48,7 @@ linux:
     actions/wm-launch-detach: ~/.local/bin/wm-launch-detach
     actions/wm-launch-gui: ~/.local/bin/wm-launch-gui
     actions/wm-launch-terminal: ~/.local/bin/wm-launch-terminal
+    actions/wm-launch-tui: ~/.local/bin/wm-launch-tui
     actions/d2-router: ~/.local/bin/d2-router
     actions/d2-view: ~/.local/bin/d2-view
     actions/agent-census: ~/.local/bin/agent-census
@@ -114,6 +116,7 @@ linux:
       chmod +x ~/.dotfiles/nushell/actions/wm-launch-detach
       chmod +x ~/.dotfiles/nushell/actions/wm-launch-gui
       chmod +x ~/.dotfiles/nushell/actions/wm-launch-terminal
+      chmod +x ~/.dotfiles/nushell/actions/wm-launch-tui
       chmod +x ~/.dotfiles/nushell/actions/d2-router
       chmod +x ~/.dotfiles/nushell/actions/d2-view
       chmod +x ~/.dotfiles/nushell/actions/preview

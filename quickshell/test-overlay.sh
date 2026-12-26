@@ -220,6 +220,19 @@ APPS="$HOME_S/.local/share/applications"
 mkdir -p "$APPS"
 printf '[Desktop Entry]\nType=Application\nName=Long\nExec=env FOO=1 "%s/dsktool-long" %%U\n' "$PBIN" > "$APPS/long.desktop"
 printf '[Desktop Entry]\nType=Application\nName=Hid\nNoDisplay=true\nExec=dsktool-hid\n' > "$APPS/hid.desktop"
+# Terminal=true: termapp goes through wm-launch-tui (a stub that logs its
+# argv); mixapp also has a Terminal=false entry, so it launches directly.
+mk_mark_bin termapp
+mk_mark_bin mixapp
+printf '[Desktop Entry]\nType=Application\nName=Term\nTerminal=true\nExec=termapp %%F\n' > "$APPS/term.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Mix\nTerminal=false\nExec=mixapp\n' > "$APPS/mix-a.desktop"
+printf '[Desktop Entry]\nType=Application\nName=Mix\nTerminal=true\nExec=mixapp\n' > "$APPS/mix-b.desktop"
+mkdir -p "$HOME_S/.local/bin"
+cat > "$HOME_S/.local/bin/wm-launch-tui" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" > "$MARKS/wm-launch-tui"
+EOF
+chmod +x "$HOME_S/.local/bin/wm-launch-tui"
 
 # A SYMLINK to a real binary that lives OUTSIDE $PBIN. With `find -L` this is
 # followed and listed as `symlinkbin`; launching it writes its marker. This is
@@ -526,6 +539,27 @@ if open_launcher desktop-app-boost; then
     fail "Enter on 'dsktool' launched the .desktop app (dsktool-long)" "marker dsktool-long" \
       "$(ls -1 "$MARKS" 2>/dev/null | tr '\n' ' ')"
   fi
+  gone_on qs-launcher
+fi
+
+# ---- desktop-terminal-app ----------------------------------------------------
+scenario "desktop-terminal-app: Terminal=true launches through wm-launch-tui; one Terminal=false entry wins"
+clear_marks
+if open_launcher desktop-terminal-app; then
+  typ "termapp"
+  key Return
+  marker_wait wm-launch-tui
+  assert_eq "termapp was handed to wm-launch-tui" "termapp" "$(cat "$MARKS/wm-launch-tui" 2>/dev/null)"
+  assert_eq "termapp did not run directly" "" "$(cat "$MARKS/termapp" 2>/dev/null)"
+  gone_on qs-launcher
+fi
+clear_marks
+if open_launcher desktop-terminal-app; then
+  typ "mixapp"
+  key Return
+  marker_wait mixapp
+  assert_eq "mixapp ran directly" "ran" "$(cat "$MARKS/mixapp" 2>/dev/null)"
+  assert_eq "mixapp did not go to wm-launch-tui" "" "$(cat "$MARKS/wm-launch-tui" 2>/dev/null)"
   gone_on qs-launcher
 fi
 

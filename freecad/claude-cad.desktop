@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=claude-cad
+GenericName=Claude Code for FreeCAD
+Comment=Claude Code with the FreeCAD MCP server
+Categories=Development;Engineering;
+Keywords=Claude;FreeCAD;CAD;MCP;
+Icon=org.freecad.FreeCAD
+Terminal=true
+Exec=claude-cad

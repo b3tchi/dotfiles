@@ -1,0 +1,42 @@
+#!/bin/sh
+# wm-launch-tui - run a terminal program the way $mod+Enter opens a shell: a
+# new window in the focused workspace's tmux group, in the project's path, in
+# a new terminal. A shell is left when the program ends.
+#
+#   wm-launch-tui <cmd> [args...]
+#
+# The $mod+d launcher (quickshell Overlay.qml) runs a program whose .desktop
+# entry says Terminal=true through this. Always the local tmux, for a remote
+# project too: the launcher lists this machine's programs.
+# Exit: 2 no command, 127 command not found, 1 no tmux window.
+# Failures also go to notify-send: the launcher shows no stderr.
+# Symlinked to ~/.local/bin/wm-launch-tui via rotz.
+
+die() { # <code> <message>
+    echo "wm-launch-tui: $2" >&2
+    notify-send "wm-launch-tui" "$2" >/dev/null 2>&1
+    exit "$1"
+}
+
+[ $# -gt 0 ] || die 2 "no command given (usage: wm-launch-tui <cmd> [args...])"
+# By full path: the tmux server's PATH is not the caller's.
+prog=$(command -v -- "$1") || die 127 "command not found: $1"
+shift
+cmd=
+for a in "$prog" "$@"; do
+    cmd="$cmd'$(printf '%s' "$a" | sed "s/'/'\\\\''/g")' "
+done
+
+term=st
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != x11 ] &&
+   command -v foot >/dev/null 2>&1; then term=foot; fi
+
+bin="$HOME/.local/bin"
+dir=$("$bin/project" here --path 2>/dev/null)
+ws=$("$bin/wm-current-workspace" 2>/dev/null)
+ws=${ws:-local}
+target=$("$bin/tmux-start" start 0 "$ws" 2>/dev/null)
+[ -n "$target" ] || die 1 "no tmux window for workspace $ws"
+tmux respawn-pane -k -t "$target" -c "${dir:-$HOME}" "$cmd; exec nu" ||
+    die 1 "could not start $prog in $target"
+exec "$bin/wm-launch-terminal" "$term" --session "$target"

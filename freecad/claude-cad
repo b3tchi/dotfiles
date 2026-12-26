@@ -3,29 +3,11 @@
 # load it: a registered stdio server starts with every session, FreeCAD or not.
 # `rotz install freecad` writes the config, pinned to the addon's version.
 # Account: CLAUDE_CONFIG_DIR is honoured as usual.
-# From the $mod+d launcher (no terminal, no arguments) it opens one: the
-# launcher gives a program /dev/null, and Claude Code exits without a terminal.
-# The same as $mod+Enter: a new window in the focused workspace's tmux group,
-# in the project's path, with a shell left when Claude Code ends. Always the
-# local tmux, for a remote project too: FreeCAD runs on this machine.
+# claude-cad.desktop says Terminal=true, so the $mod+d launcher opens it in the
+# workspace's tmux group (wm-launch-tui).
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
 if [ ! -r "$CONF" ]; then
     echo "claude-cad: $CONF missing -- run 'rotz install freecad'." >&2
-    [ -t 2 ] || notify-send "claude-cad" "$CONF missing: run 'rotz install freecad'" 2>/dev/null
-    exit 1
-fi
-if [ $# -eq 0 ] && [ ! -t 0 ] && [ ! -t 1 ]; then
-    term=st
-    if [ -n "$WAYLAND_DISPLAY" ] && command -v foot >/dev/null 2>&1; then term=foot; fi
-    bin="$HOME/.local/bin"
-    dir=$("$bin/project" here --path 2>/dev/null)
-    ws=$("$bin/wm-current-workspace" 2>/dev/null)
-    target=$("$bin/tmux-start" start 0 "${ws:-local}" 2>/dev/null)
-    if [ -n "$target" ] &&
-       tmux respawn-pane -k -t "$target" -c "${dir:-$HOME}" "$bin/claude-cad; exec nu"; then
-        exec "$bin/wm-launch-terminal" "$term" --session "$target"
-    fi
-    notify-send "claude-cad" "no tmux window for workspace ${ws:-local}" 2>/dev/null
     exit 1
 fi
 # `=` form on purpose: --mcp-config takes a list, and the space form would

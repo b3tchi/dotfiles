@@ -100,6 +100,8 @@ Scope {
     // Bin basenames named by a visible .desktop entry's Exec= (NoDisplay/
     // Hidden=true skipped) across $XDG_DATA_HOME + $XDG_DATA_DIRS. One grep
     // per dir; the JS side groups by file and takes each file's FIRST Exec.
+    // The value is "terminal" when every such entry says Terminal=true (nvim,
+    // claude-cad), else "gui": launcherLaunch opens a terminal for the first.
     property var launcherDesktopApps: ({})
     property var _desktopBuffer: []
 
@@ -109,7 +111,7 @@ Scope {
         command: ["sh", "-c",
             "IFS=:; for d in \"${XDG_DATA_HOME:-$HOME/.local/share}\" " +
             "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do " +
-            "grep -H -E '^(Exec|NoDisplay|Hidden)=' \"$d\"/applications/*.desktop 2>/dev/null; done"]
+            "grep -H -E '^(Exec|NoDisplay|Hidden|Terminal)=' \"$d\"/applications/*.desktop 2>/dev/null; done"]
         stdout: SplitParser {
             onRead: data => root._desktopBuffer.push(data)
         }
@@ -121,15 +123,16 @@ Scope {
                 if (cut < 0) continue
                 var file = line.slice(0, cut)
                 var kv = line.slice(cut + 9)
-                var e = files[file] || (files[file] = { exec: "", hidden: false })
+                var e = files[file] || (files[file] = { exec: "", hidden: false, terminal: false })
                 if (/^(NoDisplay|Hidden)=true/.test(kv)) e.hidden = true
+                else if (/^Terminal=true/.test(kv)) e.terminal = true
                 else if (kv.indexOf("Exec=") === 0 && !e.exec) e.exec = kv.slice(5)
             }
             var apps = {}
             for (var f in files) {
                 if (files[f].hidden) continue
                 var bin = root._execBin(files[f].exec)
-                if (bin) apps[bin] = true
+                if (bin) apps[bin] = files[f].terminal && apps[bin] !== "gui" ? "terminal" : "gui"
             }
             root.launcherDesktopApps = apps
             root._desktopBuffer = []
@@ -236,12 +239,15 @@ Scope {
         if (name) {
             // Record the launch (frecency log, trimmed to 2000 lines), then
             // detach the bin. Name passed as $1, never spliced into the script.
+            // A terminal program (launcherDesktopApps) goes through
+            // wm-launch-tui: on /dev/null it would exit unseen.
             execProc.command = ["sh", "-c",
                 root._histSh +
                 "mkdir -p \"${f%/*}\" && printf '%s\\t%s\\n' \"$(date +%s)\" \"$1\" >> \"$f\"; " +
                 "[ \"$(wc -l < \"$f\")\" -gt 2500 ] && tail -n 2000 \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; " +
-                "setsid -f \"$1\" >/dev/null 2>&1 </dev/null",
-                "sh", name]
+                "[ \"$2\" = terminal ] && set -- \"$HOME/.local/bin/wm-launch-tui\" \"$1\" || set -- \"$1\"; " +
+                "setsid -f \"$@\" >/dev/null 2>&1 </dev/null",
+                "sh", name, launcherDesktopApps[name] || ""]
             execProc.running = true
             // optimistic in-memory bump so a quick reopen already reflects it
             var fr = Object.assign({}, root.launcherFrecency)
