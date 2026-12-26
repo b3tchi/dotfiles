@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=yazi
+GenericName=File Manager
+Comment=Terminal file manager
+Categories=System;FileManager;FileTools;ConsoleOnly;
+Keywords=File;Manager;Explorer;Browser;
+Icon=yazi
+Terminal=true
+Exec=yazi %f

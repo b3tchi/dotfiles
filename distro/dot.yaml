@@ -20,6 +20,8 @@ windows:
 linux:
   links:
     bashrc: ~/.bashrc
+    yazi.desktop: ~/.local/share/applications/yazi.desktop
+    yazi.svg: ~/.local/share/icons/hicolor/scalable/apps/yazi.svg
     bash_profile: ~/.bash_profile
     actions/tmux-cleanup: ~/.local/bin/tmux-cleanup
     actions/tmux-start: ~/.local/bin/tmux-start
