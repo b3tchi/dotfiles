@@ -11,6 +11,8 @@ windows:
 
 linux:
   links:
+    nvim.desktop: ~/.local/share/applications/nvim.desktop
+    nvim-flat.svg: ~/.local/share/icons/hicolor/scalable/apps/nvim-flat.svg
     init.lua: ~/.config/nvim/init.lua
     config: ~/.config/nvim/lua/config
     plugins: ~/.config/nvim/lua/plugins

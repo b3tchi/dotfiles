@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 58 58">
+  <!-- Neovim's N, flat: no gradients or shading -->
+  <path d="M9 17L21 5v54L9 47z" fill="#4a8fc0"/>
+  <path d="M43 5l12 12v30L43 59z" fill="#6da55a"/>
+  <path d="M21 5l33 43-11 11L10 16z" fill="#6da55a"/>
+</svg>
