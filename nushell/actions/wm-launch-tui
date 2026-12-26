@@ -37,6 +37,9 @@ ws=$("$bin/wm-current-workspace" 2>/dev/null)
 ws=${ws:-local}
 target=$("$bin/tmux-start" start 0 "$ws" 2>/dev/null)
 [ -n "$target" ] || die 1 "no tmux window for workspace $ws"
-tmux respawn-pane -k -t "$target" -c "${dir:-$HOME}" "$cmd; exec nu" ||
+# set -m: a job of its own, so tmux sees the program in the foreground and not
+# the shell that runs it - the window title names it, and kwi3 takes the
+# titlebar icon from there.
+tmux respawn-pane -k -t "$target" -c "${dir:-$HOME}" "set -m; $cmd; exec nu" ||
     die 1 "could not start $prog in $target"
 exec "$bin/wm-launch-terminal" "$term" --session "$target"

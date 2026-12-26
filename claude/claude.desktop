@@ -5,6 +5,6 @@ GenericName=Claude Code
 Comment=Claude Code in the workspace's project path
 Categories=Development;
 Keywords=Claude;AI;Code;
-Icon=utilities-terminal
+Icon=claude
 Terminal=true
 Exec=claude
