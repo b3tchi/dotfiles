@@ -1,5 +1,6 @@
 linux:
   links:
+    claude.desktop: ~/.local/share/applications/claude.desktop
     settings.json: ~/.claude/settings.json
     statusline.sh: ~/.claude/statusline.sh
     hooks/tmux-waiting.sh: ~/.claude/hooks/tmux-waiting.sh

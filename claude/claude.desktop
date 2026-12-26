@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=claude
+GenericName=Claude Code
+Comment=Claude Code in the workspace's project path
+Categories=Development;
+Keywords=Claude;AI;Code;
+Icon=utilities-terminal
+Terminal=true
+Exec=claude
