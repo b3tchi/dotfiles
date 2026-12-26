@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <!-- a meter: [|||  ] -->
-  <rect x="4" y="8" width="56" height="48" rx="6" fill="#7fb069"/>
-  <g fill="#14181b">
-    <path d="M10 15h9v5h-4v24h4v5h-9zM54 15h-9v5h4v24h-4v5h9z"/>
-    <path d="M19.500 24h5v16h-5zM27.500 24h5v16h-5zM35.500 24h5v16h-5z"/>
-  </g>
+  <path d="M4 10h13v6h-7v32h7v6H4zM60 10H47v6h7v32h-7v6h13z" fill="#c0c8cc"/>
+  <path d="M15.500 21h7.500v22h-7.500z" fill="#cc5443"/><path d="M26 21h7.500v22H26z" fill="#e0b040"/><path d="M36.500 21H44v22h-7.500z" fill="#7fb069"/>
 </svg>
