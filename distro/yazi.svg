@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path d="M5 13a4 4 0 0 1 4-4h14l6 6h26a4 4 0 0 1 4 4v32a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#3d6fa8"/>
-  <path d="M5 22h54v29a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#5e9bd6"/>
+  <path d="M5 13a4 4 0 0 1 4-4h14l6 6h26a4 4 0 0 1 4 4v32a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#5e9bd6"/>
   <!-- rubber duck, facing left like yazi's logo -->
   <g fill="#14181b">
     <circle cx="25" cy="22.500" r="6.200"/>
