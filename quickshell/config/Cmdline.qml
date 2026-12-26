@@ -765,6 +765,20 @@ Scope {
         function onVisibleChanged() { if (win.visible) { root._startShaper(); root._pushShape() } }
     }
 
+    // ── kwi3 on KWin: titlebars out from under the panel ──
+    // KWin draws kwi3's titlebars over every window, so kwi3 cuts them round a
+    // float - but this window is the whole screen and see-through, so it is
+    // told what the panel covers. A kwi3 without overlay.set answers an error.
+    on_CoverChanged: Qt.callLater(root._pushCover)
+    readonly property string _cover: win.visible && win._settled && Kwi3Client.available ? root._shapeRect : ""
+    function _pushCover() {
+        if (root._cover === "") return
+        var r = root._cover.split(" ").map(Number)
+        if (r[2] > 0 && r[3] > 0)
+            Kwi3Client.call("overlay.set", { title: win.title,
+                rects: [{ x: r[0], y: r[1], width: r[2], height: r[3] }] }, function () {})
+    }
+
     // ── window ──
     // The window spans the whole screen (transparent); the visible panel is
     // drawn inside it. The input row sits on the grid row nearest the screen centre
