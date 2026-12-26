@@ -5,8 +5,9 @@
 # Account: CLAUDE_CONFIG_DIR is honoured as usual.
 # From the $mod+d launcher (no terminal, no arguments) it opens one: the
 # launcher gives a program /dev/null, and Claude Code exits without a terminal.
-# It starts in the focused workspace's project path, or where it was called
-# when the workspace has no local project.
+# The same as $mod+Enter: a new window in the focused workspace's tmux group,
+# in the project's path, with a shell left when Claude Code ends. Always the
+# local tmux, for a remote project too: FreeCAD runs on this machine.
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/freecad-mcp/claude.json"
 if [ ! -r "$CONF" ]; then
     echo "claude-cad: $CONF missing -- run 'rotz install freecad'." >&2
@@ -14,12 +15,18 @@ if [ ! -r "$CONF" ]; then
     exit 1
 fi
 if [ $# -eq 0 ] && [ ! -t 0 ] && [ ! -t 1 ]; then
-    dir=$("$HOME/.local/bin/project" here --path 2>/dev/null)
-    [ -z "$dir" ] || cd "$dir" || exit 1
-    if [ -n "$WAYLAND_DISPLAY" ] && command -v foot >/dev/null 2>&1; then
-        exec foot "$0"
+    term=st
+    if [ -n "$WAYLAND_DISPLAY" ] && command -v foot >/dev/null 2>&1; then term=foot; fi
+    bin="$HOME/.local/bin"
+    dir=$("$bin/project" here --path 2>/dev/null)
+    ws=$("$bin/wm-current-workspace" 2>/dev/null)
+    target=$("$bin/tmux-start" start 0 "${ws:-local}" 2>/dev/null)
+    if [ -n "$target" ] &&
+       tmux respawn-pane -k -t "$target" -c "${dir:-$HOME}" "$bin/claude-cad; exec nu"; then
+        exec "$bin/wm-launch-terminal" "$term" --session "$target"
     fi
-    exec st -e "$0"
+    notify-send "claude-cad" "no tmux window for workspace ${ws:-local}" 2>/dev/null
+    exit 1
 fi
 # `=` form on purpose: --mcp-config takes a list, and the space form would
 # swallow a prompt that follows it.
