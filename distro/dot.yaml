@@ -24,6 +24,8 @@ linux:
     yazi.svg: ~/.local/share/icons/hicolor/scalable/apps/yazi.svg
     btm.desktop: ~/.local/share/applications/btm.desktop
     btm.svg: ~/.local/share/icons/hicolor/scalable/apps/btm.svg
+    top: ~/.local/bin/top
+    top.desktop: ~/.local/share/applications/top.desktop
     bash_profile: ~/.bash_profile
     actions/tmux-cleanup: ~/.local/bin/tmux-cleanup
     actions/tmux-start: ~/.local/bin/tmux-start

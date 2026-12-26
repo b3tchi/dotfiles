@@ -1,0 +1,12 @@
+#!/bin/sh
+# top - bottom in basic mode, as nushell's `top` alias, for the $mod+d launcher
+# (top.desktop) and bash. With arguments, or without a terminal, it is the
+# system's top: scripts run `top -bn1`.
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ] && command -v btm >/dev/null 2>&1; then
+    exec btm -b
+fi
+for t in "${PREFIX:-/usr}/bin/top" /usr/bin/top /bin/top; do
+    [ -x "$t" ] && exec "$t" "$@"
+done
+echo "top: no system top found" >&2
+exit 127
