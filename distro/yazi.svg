@@ -1,4 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <path d="M6 14a4 4 0 0 1 4-4h14l6 7h24a4 4 0 0 1 4 4v29a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#3d6fa8"/>
   <path d="M6 26h52v24a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#5e9bd6"/>
+  <!-- rubber duck, facing left like yazi's logo -->
+  <g fill="#14181b">
+    <circle cx="26" cy="27" r="8"/>
+    <path d="M20 25c-3 0-4 2-8 2 0 4 5 6 10 5z"/>
+    <path d="M21 32c-4 3-6 6-6 10 0 6 6 9 16 9 12 0 19-6 19-18-3 3-6 4-10 4-5 0-7-2-8-6z"/>
+  </g>
 </svg>
