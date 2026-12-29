@@ -1,0 +1,23 @@
+# PrusaSlicer (3D print slicer) on the phone (postmarketOS/Nura, aarch64
+# musl). Alpine has no package, so it comes from Flathub (aarch64 build, own
+# runtime). It is X11-only and the phone's KWin has no Xwayland: the
+# prusa-slicer launcher starts xwayland-satellite for it (see the script).
+# The .desktop file is named after the window's app_id, so KWin finds its icon.
+linux:
+  links:
+    prusa-slicer: ~/.local/bin/prusa-slicer
+    prusa-slicer.desktop: ~/.local/share/applications/prusa-slicer.desktop
+  installs:
+    cmd: |
+      if command -v apk >/dev/null 2>&1; then
+        set -e
+        # --no-interactive: under rotz an apk [Y/n] question would not show
+        command -v flatpak >/dev/null 2>&1 || doas apk add --no-interactive flatpak
+        command -v xwayland-satellite >/dev/null 2>&1 || doas apk add --no-interactive xwayland-satellite
+        flatpak remote-add --user --if-not-exists flathub \
+          https://dl.flathub.org/repo/flathub.flatpakrepo
+        flatpak install --user --noninteractive flathub com.prusa3d.PrusaSlicer
+        echo "prusaslicer: $(flatpak info --user com.prusa3d.PrusaSlicer | sed -n 's/^ *Version: //p') installed (Flathub)"
+      else
+        echo "prusaslicer: only set up for Alpine/postmarketOS -- nothing installed." >&2
+      fi

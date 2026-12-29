@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PrusaSlicer
+GenericName=3D Printing Software
+Exec=prusa-slicer %F
+Icon=com.prusa3d.PrusaSlicer
+StartupWMClass=prusa-slicer
+Terminal=false
+MimeType=model/stl;application/vnd.ms-3mfdocument;application/prs.wavefront-obj;application/x-amf;
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=3D;Printing;Slicer;stl;3mf;gcode;

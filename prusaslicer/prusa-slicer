@@ -1,0 +1,44 @@
+#!/bin/sh
+# PrusaSlicer (Flathub) on a Wayland session without Xwayland: the phone's
+# KWin. PrusaSlicer forces GTK onto X11 itself, so Wayland flags do not help;
+# it gets an X server of its own, xwayland-satellite, which ends with it.
+# On a session that has a DISPLAY that one is used.
+APP=com.prusa3d.PrusaSlicer
+sat=
+
+if [ -z "$DISPLAY" ]; then
+    SAT="${XWAYLAND_SATELLITE:-xwayland-satellite}"
+    if ! command -v "$SAT" >/dev/null 2>&1; then
+        echo "prusa-slicer: xwayland-satellite missing -- doas apk add xwayland-satellite" >&2
+        exit 1
+    fi
+    n=20
+    while [ -e "/tmp/.X11-unix/X$n" ] || [ -e "/tmp/.X$n-lock" ]; do n=$((n + 1)); done
+    "$SAT" ":$n" >/dev/null 2>&1 &
+    sat=$!
+    trap 'kill "$sat" 2>/dev/null' EXIT
+    trap 'exit 143' TERM INT HUP
+    i=0
+    while [ ! -S "/tmp/.X11-unix/X$n" ]; do
+        i=$((i + 1))
+        if [ "$i" -gt 50 ] || ! kill -0 "$sat" 2>/dev/null; then
+            echo "prusa-slicer: xwayland-satellite did not start" >&2
+            exit 1
+        fi
+        sleep 0.1
+    done
+    export DISPLAY=":$n"
+fi
+
+# setpriv: bwrap refuses a caller with ambient caps (see logseq/dot.yaml).
+# SSL_CERT_FILE: the store PrusaSlicer finds anyway; set, it does not ask.
+# --command: Flathub's own entrypoint backgrounds the app and returns, which
+# would end the X server under it.
+# GDK_DPI_SCALE: X11 clients get the phone's raw 1080 px; 1.4 is readable and
+# leaves room for the 3D view (1.8 does not). Shift+Tab hides the sidebar.
+# Dark: no portal Settings on the phone, so it would read light.
+setpriv --ambient-caps -all flatpak run --command=prusa-slicer \
+    --env=SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt \
+    --env=GDK_DPI_SCALE="${GDK_DPI_SCALE:-1.4}" \
+    --env=GTK_THEME=Adwaita:dark --env=PRUSA_SLICER_DARK_THEME=true \
+    "$APP" "$@"
