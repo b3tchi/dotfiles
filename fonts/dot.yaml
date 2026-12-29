@@ -1,4 +1,10 @@
-# Fonts installed per user, no root needed (~/.local/share/fonts).
+# Fonts installed per user (~/.local/share/fonts); only Alpine's plain
+# Iosevka is a system package.
+#
+# Iosevka, Alpine/postmarketOS only (elsewhere the distro dot's packages have
+# it): `Iosevka` is kwi3's font, `Iosevka Nerd Font` the one foot and the
+# themed apps use, which Alpine does not package. A family already there,
+# from wherever, is left alone.
 #
 # Architects Daughter is the hand-drawn font draw.io's sketch style uses
 # (kwi3 docs/diagrams/*.drawio). With it installed locally a diagram needs
@@ -19,6 +25,29 @@ linux:
           rm -f "$TMP"
           echo "fonts: download of Architects Daughter FAILED" >&2
           exit 1
+        fi
+      fi
+      if command -v apk >/dev/null 2>&1; then
+        # --no-interactive: under rotz an apk [Y/n] question would not show
+        command -v fc-list >/dev/null 2>&1 || doas apk add --no-interactive fontconfig || exit 1
+        if [ -z "$(fc-list ':family=Iosevka' family)" ]; then
+          doas apk add --no-interactive font-iosevka-base || exit 1
+        fi
+        if [ -z "$(fc-list ':family=Iosevka Nerd Font' family)" ]; then
+          NF_VER="v3.5.1"
+          NF_SHA="3b94ea1dc3955756762f977b7677bca671947dd56bc755a6f8465a8e83b5f257"
+          TMP=$(mktemp -d)
+          if curl -fsSL --retry 3 "https://github.com/ryanoasis/nerd-fonts/releases/download/$NF_VER/Iosevka.tar.xz" -o "$TMP/nf.tar.xz" \
+              && echo "$NF_SHA  $TMP/nf.tar.xz" | sha256sum -c - >/dev/null 2>&1 \
+              && tar -xJf "$TMP/nf.tar.xz" -C "$TMP" IosevkaNerdFont-Regular.ttf IosevkaNerdFont-Bold.ttf \
+              && mv "$TMP/IosevkaNerdFont-Regular.ttf" "$TMP/IosevkaNerdFont-Bold.ttf" "$FONT_DIR/"; then
+            rm -rf "$TMP"
+            echo "fonts: installed Iosevka Nerd Font $NF_VER"
+          else
+            rm -rf "$TMP"
+            echo "fonts: Iosevka Nerd Font $NF_VER: download, checksum or unpacking FAILED" >&2
+            exit 1
+          fi
         fi
       fi
       if command -v fc-cache >/dev/null 2>&1; then

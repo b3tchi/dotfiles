@@ -34,6 +34,7 @@
 # `lens-lite`: the Lens API server (systemd user service on
 # 127.0.0.1:3030); it builds the private b3tchi/tdpr repo, so it comes
 # after `github`.
+# `fonts` brings Iosevka, plain and Nerd Font (kwi3, foot, themed apps).
 # `prusaslicer` is PrusaSlicer (Flathub), X11-only: its launcher runs it
 # under its own xwayland-satellite.
 # The desktop session is the `kwi3` dot, installed on its own.
@@ -47,6 +48,7 @@ depends:
   - nothing-pmos
   - clicks
   - distro
+  - fonts
   - nushell
   - project
   - claude

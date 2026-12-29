@@ -9,6 +9,8 @@ linux:
     prusa-slicer.desktop: ~/.local/share/applications/prusa-slicer.desktop
     gtk-settings.ini: ~/.var/app/com.prusa3d.PrusaSlicer/config/gtk-3.0/settings.ini
   installs:
+    depends:
+      - fonts
     cmd: |
       if command -v apk >/dev/null 2>&1; then
         set -e
