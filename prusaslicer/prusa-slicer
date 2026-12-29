@@ -39,8 +39,11 @@ fi
 # doubling only makes the sidebar too wide for the 3D view.
 # GDK_DPI_SCALE: extra text zoom, 1 = the kwi3 grid (see gtk-settings.ini).
 # Shift+Tab hides the sidebar.
+# applications:ro -- at start PrusaSlicer deletes PrusaSlicer.desktop there,
+# taking it for its own old integration file; it is ours, KWin's icon.
 # Dark: no portal Settings on the phone, so it would read light.
 setpriv --ambient-caps -all flatpak run --command=prusa-slicer \
+    --filesystem="$HOME/.local/share/applications:ro" \
     --env=SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt \
     --env=GDK_SCALE=1 --env=GDK_DPI_SCALE="${GDK_DPI_SCALE:-1}" \
     --env=GTK_THEME=Adwaita:dark --env=PRUSA_SLICER_DARK_THEME=true \
