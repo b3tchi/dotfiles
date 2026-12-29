@@ -34,11 +34,11 @@ fi
 # SSL_CERT_FILE: the store PrusaSlicer finds anyway; set, it does not ask.
 # --command: Flathub's own entrypoint backgrounds the app and returns, which
 # would end the X server under it.
-# GDK_DPI_SCALE: X11 clients get the phone's raw 1080 px; 1.4 is readable and
-# leaves room for the 3D view (1.8 does not). Shift+Tab hides the sidebar.
+# GDK_DPI_SCALE: extra text zoom, 1 = the kwi3 grid (see gtk-settings.ini).
+# Shift+Tab hides the sidebar.
 # Dark: no portal Settings on the phone, so it would read light.
 setpriv --ambient-caps -all flatpak run --command=prusa-slicer \
     --env=SSL_CERT_FILE=/etc/pki/tls/certs/ca-bundle.crt \
-    --env=GDK_DPI_SCALE="${GDK_DPI_SCALE:-1.4}" \
+    --env=GDK_DPI_SCALE="${GDK_DPI_SCALE:-1}" \
     --env=GTK_THEME=Adwaita:dark --env=PRUSA_SLICER_DARK_THEME=true \
     "$APP" "$@"
