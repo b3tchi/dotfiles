@@ -3,11 +3,12 @@
 # runtime). It is X11-only and the phone's KWin has no Xwayland: the
 # prusa-slicer launcher starts xwayland-satellite for it (see the script).
 # The .desktop file is named after the window's app_id (PrusaSlicer), so KWin
-# finds its icon.
+# finds its icon. It is written by the install, not linked: Icon= must be a
+# full path, as a KWin running since before the install keeps the old icon
+# cache and does not find the icon by name.
 linux:
   links:
     prusa-slicer: ~/.local/bin/prusa-slicer
-    PrusaSlicer.desktop: ~/.local/share/applications/PrusaSlicer.desktop
     gtk-settings.ini: ~/.var/app/com.prusa3d.PrusaSlicer/config/gtk-3.0/settings.ini
   installs:
     depends:
@@ -21,6 +22,12 @@ linux:
         flatpak remote-add --user --if-not-exists flathub \
           https://dl.flathub.org/repo/flathub.flatpakrepo
         flatpak install --user --noninteractive flathub com.prusa3d.PrusaSlicer
+        # rm first: earlier versions linked it, and > would write the repo file
+        APPS="$HOME/.local/share/applications"
+        mkdir -p "$APPS"
+        rm -f "$APPS/PrusaSlicer.desktop"
+        sed "s#^Icon=.*#Icon=$HOME/.local/share/flatpak/exports/share/icons/hicolor/scalable/apps/com.prusa3d.PrusaSlicer.svg#" \
+          "$HOME/.dotfiles/prusaslicer/PrusaSlicer.desktop" >"$APPS/PrusaSlicer.desktop"
         echo "prusaslicer: $(flatpak info --user com.prusa3d.PrusaSlicer | sed -n 's/^ *Version: //p') installed (Flathub)"
       else
         echo "prusaslicer: only set up for Alpine/postmarketOS -- nothing installed." >&2
