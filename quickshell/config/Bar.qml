@@ -121,7 +121,8 @@ PanelWindow {
     // stats block so a narrow xrdp viewport / small monitor stays uncluttered.
     // The bar's screen, by name: the machine file's "screens" key.
     readonly property string screenName: screen ? screen.name : ""
-    readonly property string density: Session.densityFor(screenName, screen ? screen.width : 1920)
+    readonly property string density: Session.densityFor(screenName, screen ? screen.width : 1920,
+                                                         screen ? screen.height : 1080)
     readonly property bool showNet:  density === "full"
     readonly property bool netShown: !tickerActive && (netDown || (showNet && netVal !== ""))
     readonly property bool showDisk: density === "full"
@@ -214,7 +215,7 @@ PanelWindow {
     // strip - lives in a second bar at the bottom of the screen (bottomBar
     // below). Its tab row is one titlebar row; above it, like above the top
     // bar, a band of edgeMargin px holds the focused tab's ring.
-    readonly property bool split: Session.splitFor(screenName)
+    readonly property bool split: Session.splitFor(screenName, screen ? screen.width : 0, screen ? screen.height : 0)
     readonly property int bottomRowH: Kwi3Grid.active ? Kwi3Grid.rowHeight : barHeight
     readonly property int bottomBandH: Kwi3Grid.active ? Kwi3Grid.edgeMargin : 0
     // Tiles end above the rounded bottom corners: the bottom bar plus the
@@ -675,7 +676,8 @@ PanelWindow {
         if (root.split) {
             // The tabs' row sits bottomBelow above the screen's bottom; its band (the
             // bottom bar's first edgeMargin px) holds the ring.
-            var screenH = (root.screen && root.screen.geometry) ? root.screen.geometry.height : 0
+            // the ShellScreen's own height: it has no `geometry` on X11
+            var screenH = root.screen ? root.screen.height : 0
             return { x: screenX + contentX, y: screenY + screenH - root.bottomRowH - root.bottomBelow }
         }
         return { x: screenX + contentX, y: screenY + marginsTop + root.insetTop + root.topShift }
@@ -2070,8 +2072,10 @@ PanelWindow {
             visible: (root.currentMode === "default" ? Kwi3Grid.frameEnabled : true)
                      && rect !== null && thickness > 0
             x: rect ? rect.x : 0
-            // split: below the bottom tab row (see wsFocusLayer)
-            y: rect ? (root.split ? rect.y + root.bottomRowH : rect.y - thickness) : 0
+            // split: below the bottom tab row, or on its last pixels where the
+            // row ends at the screen's edge (wsFocusLayer's margins.bottom)
+            y: rect ? (root.split ? rect.y + root.bottomRowH - Math.max(0, thickness - root.bottomBelow)
+                                  : rect.y - thickness) : 0
             width: rect ? Math.max(1, rect.w) : 1
             height: Math.max(1, thickness)
             flags: Qt.FramelessWindowHint | Qt.BypassWindowManagerHint

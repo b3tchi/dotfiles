@@ -22,7 +22,7 @@ import "CameraReadout.js" as CameraReadout
 // defaults. Keys, all optional:
 //
 //   {
-//     "split": true,             // QS_BAR_SPLIT
+//     "split": true,             // QS_BAR_SPLIT; or "auto"
 //     "density": "compact",      // QS_BAR_DENSITY
 //     "height": 27,              // QS_BAR_HEIGHT \ not under kwi3: there the
 //     "font": 16,                // QS_BAR_FONT   / bar is one titlebar row
@@ -57,6 +57,7 @@ import "CameraReadout.js" as CameraReadout
 //   QS_BAR_FONT=N         font pixel size override (default 14 sway / 16 i3)
 //   QS_BAR_SPLIT=1        workspace tabs + mode strip in a second bar at the
 //                         bottom of the screen (the phone)
+//                         (auto: only on a screen taller than 2:1)
 //   QS_BAR_CORNER=N       rounded screen corner radius, logical px (0: none)
 //   QS_BAR_DENSITY=x      full | compact | minimal | auto (default auto:
 //                         picked from the screen width per monitor)
@@ -128,7 +129,17 @@ Singleton {
     // QS_BAR_SPLIT / "split": the bar's left part (workspace tabs, mode
     // strip) moves to a second bar at the BOTTOM of the screen - the phone,
     // where one row across 675 logical px holds both halves only cramped.
-    function splitFor(screenName)  { return optBool(screenName, "QS_BAR_SPLIT", "split") }
+    // "auto": only while the screen is phone-shaped, for an RDP session seen
+    // now from a phone, now from a desktop.
+    function splitFor(screenName, screenWidth, screenHeight) {
+        var e = Quickshell.env("QS_BAR_SPLIT")
+        if ((e || machineOpt(screenName, "split")) === "auto")
+            return phoneShaped(screenWidth, screenHeight)
+        return optBool(screenName, "QS_BAR_SPLIT", "split")
+    }
+    function phoneShaped(screenWidth, screenHeight) {
+        return screenWidth > 0 && screenHeight >= 2 * screenWidth
+    }
     function heightFor(screenName) { return optInt(screenName, "QS_BAR_HEIGHT", "height", isSway ? 24 : 27) }
     function fontFor(screenName)   { return optInt(screenName, "QS_BAR_FONT", "font", isSway ? 14 : 16) }
     // Rounded screen corners, logical px. The panel's "border-radius"
@@ -167,7 +178,7 @@ Singleton {
     // live via RANDR.
     function insetActive(screenName, screenWidth, screenHeight) {
         return !optBool(screenName, "QS_BAR_INSET_AUTO", "insetAuto")
-            || screenHeight >= 2 * screenWidth
+            || phoneShaped(screenWidth, screenHeight)
     }
 
     // --- widget density ---
@@ -175,13 +186,13 @@ Singleton {
     // (never with a split bar).
     // Auto-tiers by the bar's own screen width, so a narrow xrdp viewport or
     // a small monitor sheds the wide stats block while a desktop keeps it.
-    function densityFor(screenName, screenWidth) {
+    function densityFor(screenName, screenWidth, screenHeight) {
         var d = optStr(screenName, "QS_BAR_DENSITY", "density", "auto")
         if (d !== "auto") return d
         if (screenWidth >= 1400) return "full"
         if (screenWidth >= 1000) return "compact"
         // split: the top bar holds only the stats, so CPU + RAM fit
-        if (splitFor(screenName)) return "compact"
+        if (splitFor(screenName, screenWidth, screenHeight)) return "compact"
         return "minimal"
     }
 }

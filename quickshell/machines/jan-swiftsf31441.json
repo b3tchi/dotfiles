@@ -1,0 +1,5 @@
+{
+  "screens": {
+    "rdp0": { "split": "auto" }
+  }
+}
