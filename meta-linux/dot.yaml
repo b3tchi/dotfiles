@@ -32,4 +32,5 @@ depends:
   - ksnip
   - gallery
   - annotate
+  - navigator
   - remmina
