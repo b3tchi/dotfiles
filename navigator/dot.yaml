@@ -1,18 +1,18 @@
-# navigator: keyboard-driven tree file browser in QML (qml6), the radio / week
-# look (kwi3 grid font, one bar row, Space as the which-key leader): yank,
-# cut, paste, add folder, rename, search. A Go helper does the file work.
+# navigator: keyboard-driven tree file browser for the terminal, in Go
+# (Space as the which-key leader, as in radio): yank, cut, paste, add folder,
+# rename, search.
 # The app lives in a separate private repo (git@github.com:b3tchi/navigator,
 # or $NAVIGATOR_REPO for a local clone). This dot clones it to
 # ~/.local/src/navigator, checks out the highest release tag (vX.Y.Z; never
-# main) and builds the helper. The links put a shim on PATH, a .desktop entry
-# in the app menu with its icon (navigator.svg, hicolor scalable) and
-# keys.json (key rebinds: action -> key, see the app's README) in
-# ~/.config/navigator.
+# main) and builds it to ~/.local/bin/navigator (no link: the binary itself).
+# The links put a .desktop entry in the $mod+d launcher (Terminal=true: it
+# opens in the workspace's tmux group, in the project's folder) with its icon
+# (navigator.svg, hicolor scalable) and keys.json (key rebinds: action ->
+# key, see the app's README) in ~/.config/navigator.
 #
 # depends: github (ssh access to the private repo).
 linux:
   links:
-    navigator: ~/.local/bin/navigator
     navigator.desktop: ~/.local/share/applications/navigator.desktop
     navigator.svg: ~/.local/share/icons/hicolor/scalable/apps/navigator.svg
     keys.json: ~/.config/navigator/keys.json
@@ -20,22 +20,11 @@ linux:
     depends:
       - github
     cmd: |
-      {{#if (eq whoami.distro "Manjaro Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq go
-      {{/if}}
-      {{#if (eq whoami.distro "Arch Linux")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq go
-      {{/if}}
-      {{#if (eq whoami.distro "Arch Linux ARM")}}
-      sudo pacman -S --needed --noconfirm qt6-declarative jq go
-      {{/if}}
-      if command -v apk >/dev/null 2>&1; then
-        missing=""
-        # qml6 ships in the -dev package on Alpine
-        command -v qml6 >/dev/null 2>&1 || missing="$missing qt6-qtdeclarative-dev"
-        command -v jq >/dev/null 2>&1 || missing="$missing jq"
-        command -v go >/dev/null 2>&1 || missing="$missing go"
-        [ -z "$missing" ] || doas apk add $missing
+      if ! command -v go >/dev/null 2>&1; then
+        if command -v apk >/dev/null 2>&1; then doas apk add go
+        elif command -v pacman >/dev/null 2>&1; then sudo pacman -S --needed --noconfirm go
+        elif command -v pkg >/dev/null 2>&1; then pkg install -y golang
+        fi
       fi
 
       REPO="${NAVIGATOR_REPO:-git@github.com:b3tchi/navigator.git}"
@@ -71,38 +60,16 @@ linux:
       fi
       echo "navigator: release $TAG"
 
-      # navigator-fs (fs/): the file work. Built to a temp file and renamed, so
-      # a failed build never leaves a half-written binary; the app cannot run
-      # without it, so a failure ends the install.
-      mkdir -p "$SRC/build"
-      GTMP="$(mktemp "$SRC/build/.navigator-fs.XXXXXX")"
-      if CGO_ENABLED=0 go build -C "$SRC" -o "$GTMP" ./fs; then
-        mv -f "$GTMP" "$SRC/build/navigator-fs"
+      # Built to a temp file and renamed (over v0.1.0's link too), so a failed
+      # build never leaves a half-written binary.
+      BIN="$HOME/.local/bin"
+      mkdir -p "$BIN"
+      GTMP="$(mktemp "$BIN/.navigator.XXXXXX")"
+      if CGO_ENABLED=0 go build -C "$SRC" -ldflags "-X main.version=$TAG" -o "$GTMP" . && chmod 755 "$GTMP"; then
+        mv -f "$GTMP" "$BIN/navigator"
       else
         rm -f "$GTMP"
-        echo "navigator: go build of fs/ failed." >&2
+        echo "navigator: go build failed." >&2
         exit 1
       fi
-
-      # Window icon on KWin (kwi3): qml6 windows all report the class
-      # org.qt-project.qml, so a KWin rule gives navigator's window (title
-      # "navigator v...") the desktop file navigator, and with it navigator.svg (as
-      # the radio / newspaper / week dots). Idempotent; no KWin, no rule.
-      if command -v kwriteconfig6 >/dev/null 2>&1 && command -v kreadconfig6 >/dev/null 2>&1; then
-        F=kwinrulesrc; G=navigator-window-icon
-        kwriteconfig6 --file $F --group $G --key Description "navigator: window icon (qml6 window -> navigator.desktop)"
-        kwriteconfig6 --file $F --group $G --key wmclass '^org\.qt-project\.qml6?$'   # Qt 6.12 qml6: org.qt-project.qml6
-        kwriteconfig6 --file $F --group $G --key wmclassmatch 3
-        kwriteconfig6 --file $F --group $G --key title '^navigator( v.*)?$'
-        kwriteconfig6 --file $F --group $G --key titlematch 3
-        kwriteconfig6 --file $F --group $G --key desktopfile navigator
-        kwriteconfig6 --file $F --group $G --key desktopfilerule 2
-        # KWin 6 lists the rules in General/Order (older: rules + count)
-        RULES=$(kreadconfig6 --file $F --group General --key Order)
-        [ -n "$RULES" ] || RULES=$(kreadconfig6 --file $F --group General --key rules)
-        case ",$RULES," in *",$G,"*) ;; *) RULES="${RULES:+$RULES,}$G" ;; esac
-        kwriteconfig6 --file $F --group General --key Order "$RULES"
-        qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
-      fi
-
-      echo "navigator: $TAG installed in $SRC (on PATH via the navigator shim link)"
+      echo "navigator: $TAG installed as $BIN/navigator"

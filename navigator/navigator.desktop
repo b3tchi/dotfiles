@@ -6,5 +6,5 @@ Comment=Keyboard-driven tree file browser
 Categories=Utility;FileTools;
 Keywords=Files;Folders;Tree;Browser;Explorer;
 Icon=navigator
-Terminal=false
+Terminal=true
 Exec=navigator

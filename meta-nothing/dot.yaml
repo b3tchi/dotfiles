@@ -23,8 +23,8 @@
 # ~/Pictures/camera, where `camera` writes the stills.
 # `annotate` is the image editor (crop; b3tchi/annotate release build), on
 # PATH and in the $mod+d launcher; writes <name>-edited.png next to a photo.
-# `navigator` is the tree file browser (b3tchi/navigator release, its Go
-# helper built here), on PATH and in the $mod+d launcher.
+# `navigator` is the tree file browser for the terminal (b3tchi/navigator
+# release, built with Go), on PATH and in the $mod+d launcher.
 # `nextcloud-client` brings nextcloudcmd for bakalari-sync's ncsync.timer
 # (kids' weekly plans from Nextcloud -> ~/Documents/Skola).
 # `quickshell` is the bar's config plus its stats daemon: the install step
