@@ -84,9 +84,12 @@ done
 put "$SRC/i3kwin/bin/kwi3-msg" kwi3-msg 755
 put "$SRC/krdp/phone/bin/kwi3-shot" kwi3-shot 755
 put "$DOTFILES/kwi3-kwin/kwi3-kwin-recover" kwi3-kwin-recover 755
+put "$DOTFILES/kwi3-kwin/kwi3-kwin-idle" kwi3-kwin-idle 755
 # Sourced, not executed, by the helpers beside them.
 put "$SRC/i3kwin/phone/bin/kwi3-rpcsock.sh" kwi3-rpcsock.sh 644
 put "$SRC/i3kwin/session/kwi3-session-env.sh" kwi3-session-env.sh 644
+
+sh "$DOTFILES/kwi3-kwin/lockscreen/install.sh"
 
 echo "==> applying kwinrc settings"
 for f in kwinrc kdeglobals; do

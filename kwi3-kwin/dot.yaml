@@ -41,6 +41,10 @@
 # 1.0 once (KWin picks 1.2 for this laptop's panel), so fonts match the X11
 # session. A scale chosen later is kept.
 #
+# Idle chain and lock: kwi3-kwin-idle (swayidle) turns the screen off, locks and
+# suspends by the $mod+c settings; lockscreen/ is what KWin's locker needs to
+# work without Plasma. Both are deployed by deploy-kwin-host.sh.
+#
 # kxkbrc: Dvorak for this box. x86_64 only, because a bare `rotz link` walks every
 # dot, and the phone (aarch64) runs its own KWin that reads ~/.config/kxkbrc too.
 linux:
@@ -57,7 +61,7 @@ linux:
         echo "kwi3-kwin: pacman not found - this dot only knows Arch and Manjaro" >&2
         exit 1
       fi
-      MISSING=$(pacman -T kwin krdp openssl xorg-xwayland foot wofi cmake extra-cmake-modules ninja vulkan-headers go nodejs git wl-clipboard)
+      MISSING=$(pacman -T kwin krdp openssl xorg-xwayland foot wofi cmake extra-cmake-modules ninja vulkan-headers go nodejs git wl-clipboard swayidle)
       if [ -n "$MISSING" ]; then
         # shellcheck disable=SC2086
         sudo pacman -S --needed --noconfirm $MISSING || {

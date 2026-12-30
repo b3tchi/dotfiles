@@ -17,6 +17,9 @@ for cmd in systemctl loginctl dm-tool notify-send; do
     printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$cmd" "$CALLS" >"$STUBS/$cmd"
     chmod +x "$STUBS/$cmd"
 done
+# KWin's locker, over D-Bus: answers only while $TMP/locker exists.
+printf '#!/bin/sh\necho "dbus-send $*" >>"%s"\n[ -e "%s" ]\n' "$CALLS" "$TMP/locker" >"$STUBS/dbus-send"
+chmod +x "$STUBS/dbus-send"
 printf '#!/bin/sh\necho "sys $*" >>"%s"\n' "$CALLS" >"$TMP/sys-i3exit"
 chmod +x "$TMP/sys-i3exit"
 
@@ -64,9 +67,14 @@ check "kwin reboot" 0 "systemctl reboot" $KWIN -- reboot
 check "kwin shutdown powers off" 0 "systemctl poweroff" $KWIN -- shutdown
 check "kwin switch_user goes to the greeter" 0 "dm-tool switch-to-greeter" $KWIN -- switch_user
 
-# Nothing here can lock, so it must say so rather than look like it worked.
-check "kwin lock reports failure, locks nothing" 1 \
-    "notify-send -u critical i3exit No screen locker in this session - the screen is NOT locked" \
+LOCKCALL="dbus-send --session --print-reply --dest=org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver.Lock"
+: >"$TMP/locker"
+check "kwin lock asks KWin's locker" 0 "$LOCKCALL" $KWIN -- lock
+rm -f "$TMP/locker"
+# With no locker it must say so rather than look like it worked.
+check "kwin lock with no locker reports failure" 1 \
+    "$LOCKCALL
+notify-send -u critical i3exit No screen locker in this session - the screen is NOT locked" \
     $KWIN -- lock
 check "kwin unknown verb runs nothing" 1 "" $KWIN -- frobnicate
 check "kwin no verb runs nothing" 1 "" $KWIN --

@@ -54,9 +54,10 @@ fi
 # kwi3-kwin-session has no system script to lean on: Arch ships no i3exit, and
 # i3kwin is a KWin script here, so there is no i3kwin-x11 to signal for logout.
 # Keyed on this session's socket so every X11 session keeps the paths below.
-# Nothing can lock here (kwin_wayland runs with --no-lockscreen and no locker is
-# installed), so lock fails out loud: a key that looks like it locked the screen
-# and did not is worse than one that refuses.
+# Lock asks KWin's own locker. A session started without one (--no-lockscreen,
+# see kwi3-kwin-session) has no org.freedesktop.ScreenSaver to answer, so lock
+# then fails out loud: a key that looks like it locked the screen and did not is
+# worse than one that refuses.
 if [ "$WAYLAND_DISPLAY" = kwi3-kwin ]; then
     case "$1" in
         logout)
@@ -70,6 +71,8 @@ if [ "$WAYLAND_DISPLAY" = kwi3-kwin ]; then
         shutdown) exec systemctl poweroff ;;
         switch_user) exec dm-tool switch-to-greeter ;;
         lock)
+            dbus-send --session --print-reply --dest=org.freedesktop.ScreenSaver \
+                /ScreenSaver org.freedesktop.ScreenSaver.Lock >/dev/null 2>&1 && exit 0
             notify-send -u critical i3exit "No screen locker in this session - the screen is NOT locked"
             exit 1
             ;;

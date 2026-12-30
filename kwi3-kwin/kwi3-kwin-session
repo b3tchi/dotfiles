@@ -75,6 +75,15 @@ if [ -n "$KWI3_KWIN_LAUNCH" ]; then
         # hotkeyd layers such as $mod+0 go live with no sign of them on the bar.
         QS_RDP=1 QS_LAYER_FEED="$BIN/hotkeyd" respawn "$SOCKET-bar" quickshell
     fi
+    # Screen off, lock, suspend after idle time ($mod+c: o, k, s). --drm only: a
+    # headless test must not suspend the box.
+    if [ "$BACKEND" = --drm ]; then
+        if command -v swayidle >/dev/null 2>&1 && [ -x "$BIN/kwi3-kwin-idle" ]; then
+            respawn "$SOCKET-idle" "$BIN/kwi3-kwin-idle"
+        else
+            echo "kwi3-kwin-session: no swayidle or $BIN/kwi3-kwin-idle - no idle screen off, lock or suspend" >&2
+        fi
+    fi
     # KRDP mirrors this screen to an RDP client on port 3389, as user $USER.
     # Credentials come from krdp-credentials.sh; without them it stays off.
     # Restarted because krdpserver exits on some client disconnects, and when
@@ -134,7 +143,8 @@ cleanup() {
     kill "$KWIN" 2>/dev/null
     wait "$KWIN" 2>/dev/null
     for _p in $(pgrep -u "$(id -u)" -x hotkeyd) $(pgrep -u "$(id -u)" -x quickshell) \
-              $(pgrep -u "$(id -u)" -x krdpserver); do
+              $(pgrep -u "$(id -u)" -x krdpserver) \
+              $(pgrep -u "$(id -u)" -x swayidle) $(pgrep -u "$(id -u)" -x kwi3-kwin-idle); do
         grep -qzx "KWI3SOCK=$KWI3SOCK" "/proc/$_p/environ" 2>/dev/null && kill "$_p"
     done
     if [ "$BACKEND" = --drm ]; then
@@ -165,7 +175,18 @@ if [ "$BACKEND" = --drm ] && [ -n "$XDG_SESSION_ID" ]; then
     fi
 fi
 
-kwin_wayland "$BACKEND" --xwayland --no-lockscreen --socket "$SOCKET" "$0" &
+# KWin's own locker locks on $mod+0 l, before the idle suspend and on resume.
+# Without the lock screen's QML its greeter crashes and nothing can unlock the
+# session, so then there is no locker (and the idle chain never suspends).
+LOCK=
+if [ "$BACKEND" != --drm ] ||
+   [ ! -e "$QML_IMPORT_PATH/org/kde/plasma/private/sessions/SessionManagement.qml" ]; then
+    LOCK=--no-lockscreen
+    echo "kwi3-kwin-session: running without a screen locker" >&2
+fi
+
+# shellcheck disable=SC2086
+kwin_wayland "$BACKEND" --xwayland $LOCK --socket "$SOCKET" "$0" &
 KWIN=$!
 wait "$KWIN"
 rc=$?

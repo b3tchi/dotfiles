@@ -1,0 +1,88 @@
+#!/bin/sh
+# kwi3-kwin-idle - the laptop session's idle chain: screen off, then lock, then
+# suspend. kwi3-kwin-session starts it; needs swayidle.
+#
+#   kwi3-kwin-idle [SECONDS]   # inside the session; default 30
+#
+# The laptop's version of nothing-pmos's suspend/spacewar-idle-suspend, with the
+# same three settings in ~/.config/spacewar/, stepped by the controls panel
+# ($mod+c; hotkeyd/hwctl has the steps and defaults):
+#   screenoff    idle time before the screen goes off
+#   autolock     time after that before the session locks
+#   autosuspend  time after the lock before the laptop suspends
+# Each delay counts from the stage before it. A stage set to off is skipped and
+# the next counts from the one before that. Suspend always locks first, and
+# never happens unlocked.
+#
+# SECONDS is when swayidle first calls the hook: the shortest delay there is.
+# The hook counts on from there and reads the settings again on every step, so a
+# change needs no restart. Any input ends it (swayidle's resume).
+#
+# Unlike the phone's, everything waits while a client is connected to any RDP
+# port of this box (3389-3392: krdp or xrdp, GNOME, i3, kwi3). RDP input is not
+# activity on this screen, and a suspend would cut the client off.
+# Suspend also waits while audio plays.
+
+if [ "${1:-}" = hook ]; then
+	DIR=${XDG_CONFIG_HOME:-$HOME/.config}/spacewar
+	# seconds for a setting, empty for off; anything that is not one of its
+	# steps is its default
+	secs() { # <setting> <default> <steps>
+		_v=$(cat "$DIR/$1" 2>/dev/null)
+		case " $3 " in *" $_v "*) [ -n "$_v" ] || _v=$2 ;; *) _v=$2 ;; esac
+		case $_v in
+		0s) echo 0 ;; 30s) echo 30 ;; 1min) echo 60 ;; 2min) echo 120 ;;
+		5min) echo 300 ;; 10min) echo 600 ;; 1hr) echo 3600 ;;
+		esac
+	}
+	rdp() { ss -Htn state established '( sport >= :3389 and sport <= :3392 )' 2>/dev/null | grep -q .; }
+	audio() { pactl list short sinks 2>/dev/null | grep -q RUNNING; }
+	SS="--session --dest=org.freedesktop.ScreenSaver /ScreenSaver org.freedesktop.ScreenSaver"
+	# --type: without it dbus-send sends a signal, which KWin ignores
+	# shellcheck disable=SC2086
+	lock() { dbus-send --type=method_call $SS.Lock >/dev/null 2>&1; }
+	# shellcheck disable=SC2086
+	locked() { dbus-send --print-reply $SS.GetActive 2>/dev/null | grep -q 'boolean true'; }
+
+	idle=${2:-30} dark='' shut=''
+	while :; do
+		s=$(secs screenoff 1min "30s 1min 2min 5min 1hr off")
+		l=$(secs autolock off "0s 30s 1min 5min off")
+		u=$(secs autosuspend 1min "0s 30s 1min 10min 1hr off")
+		# the chain's times, each from the stage before it
+		t=0 ts='' tl='' tu=''
+		[ -n "$s" ] && { ts=$s; t=$s; }
+		[ -n "$l" ] && { tl=$((t + l)); t=$tl; }
+		# 0s goes with the stage before; with none there is nothing to do
+		[ -n "$u" ] && [ $((t + u)) -gt 0 ] && tu=$((t + u))
+
+		if ! rdp; then
+			if [ -n "$ts" ] && [ -z "$dark" ] && [ "$idle" -ge "$ts" ]; then
+				kscreen-doctor --dpms off >/dev/null 2>&1
+				dark=1
+			fi
+			if [ -n "$tl" ] && [ -z "$shut" ] && [ "$idle" -ge "$tl" ]; then
+				lock
+				shut=1
+			fi
+			if [ -n "$tu" ] && [ "$idle" -ge "$tu" ] && ! audio; then
+				locked || lock
+				# the greeter takes a moment to come up
+				n=0
+				until locked || [ "$n" -ge 10 ]; do
+					n=$((n + 1))
+					sleep 0.5
+				done
+				locked && exec systemctl suspend
+			fi
+		fi
+		sleep 10
+		idle=$((idle + 10))
+	done
+fi
+
+# no -w: swayidle must stay free to run resume while the hook waits. The
+# anchored pattern can't match swayidle's own command line.
+exec swayidle \
+	timeout "${1:-30}" "exec $0 hook ${1:-30}" \
+	resume "pkill -f '^/bin/sh $0 hook'"
