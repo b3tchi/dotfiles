@@ -33,4 +33,6 @@ depends:
   - gallery
   - annotate
   - navigator
+  - newspaper
+  - week
   - remmina
