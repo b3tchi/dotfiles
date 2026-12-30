@@ -143,6 +143,17 @@ func run(argv []string) int {
 		daemonLog(fmt.Sprintf("XISelectEvents (device watch): %s", err))
 	}
 
+	leaderKeys := x11LeaderKeys(kwi3Sock, mod)
+	if len(leaderKeys) > 0 {
+		if err := conn.XISelectEvents(ext.MajorOpcode, root, []x11.EventMaskEntry{
+			{DeviceID: x11.DeviceAllMaster, Mask: []uint32{
+				x11.XIEventMaskRawKeyPress | x11.XIEventMaskRawKeyRelease | x11.XIEventMaskRawButtonPress}},
+		}); err != nil {
+			// Best-effort too: only the leader tap is lost, $mod+slash stays.
+			daemonLog(fmt.Sprintf("XISelectEvents (leader tap): %s", err))
+		}
+	}
+
 	grabs := NewGrabManager(conn, ext.MajorOpcode, root, x11.DeviceAllMaster,
 		info.MinKeycode, info.MaxKeycode, mod, nil)
 	devices := NewDeviceRegistry(func(deviceid uint16) ([]x11.XIDeviceInfo, error) {
@@ -182,7 +193,8 @@ func run(argv []string) int {
 		Binds:       activeBinds,
 		Layers:      layers,
 		Mod:         mod,
-		Leader:      x11Leader(kwi3Sock, mod),
+		LeaderKeys:  leaderKeys,
+		KeycodeOf:   grabs.Keycode,
 		Display:     display,
 		Log:         daemonLog,
 	}

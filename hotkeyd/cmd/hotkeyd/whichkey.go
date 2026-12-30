@@ -5,11 +5,12 @@ package main
 // quickshell lists the keys (`hotkeyd which-key`, Bar.qml's qs-whichkey).
 //
 // The tap needs KWin input: it comes from the kwi3keys plugin, which alone
-// sees the keys nobody grabbed. An X11 kwi3 session grabs the Super key to
-// time its tap (x11Leader), and has $mod+slash as well (x11Menu): where Super
-// is $mod there is no tap, and an RDP client may keep Super to itself.
+// sees the keys nobody grabbed. An X11 kwi3 session watches
+// the raw key events for the tap (x11LeaderKeys), and has $mod+slash as well
+// (x11Menu).
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,7 +18,6 @@ import (
 	"strings"
 
 	"hotkeyd/internal/bind"
-	"hotkeyd/internal/x11"
 )
 
 const menuLayer = "which-key"
@@ -217,52 +217,72 @@ func x11Menu(kwi3Sock string) ([]bind.Bind, map[string]bind.Layer) {
 	return append(binds[:len(binds):len(binds)], open), layers
 }
 
-// x11Leader is the leader modifier of an X11 session: Super on kwi3, unless
-// Super is $mod there. X11 shows hotkeyd a modifier only by grabbing its key,
-// and then every chord on that modifier comes here and not to its own grab.
-func x11Leader(kwi3Sock, mod string) string {
+// x11LeaderKeys are the keys whose lone tap opens the menu in an X11 session:
+// Super's, and $mod's own, for a client that keeps Super to itself (Android
+// does). Only on kwi3, and not where Super is $mod: $mod+slash opens it there.
+func x11LeaderKeys(kwi3Sock, mod string) []string {
 	if kwi3Sock == "" || mod == "Mod4" {
-		return ""
-	}
-	return "Mod4"
-}
-
-// x11LeaderKeys are the keys grabbed for the leader's tap; none on KWin,
-// whose plugin reports taps itself.
-func (d *Daemon) x11LeaderKeys() []string {
-	if d.keyEvents != nil {
 		return nil
 	}
-	return modKeysymNames[d.leader]
+	return append(append([]string(nil), modKeysymNames["Mod4"]...), modKeysymNames[mod]...)
 }
 
-// handleX11Leader looks for a leader tap in the key events and reports
-// whether dev was the leader key itself. The leader's grab holds the keyboard
-// while it is down, so any key pressed meanwhile arrives here and ends the tap.
-func (d *Daemon) handleX11Leader(dev x11.DeviceEvent) bool {
-	isLeader := false
-	active := d.grabs.Active()
-	for _, k := range d.x11LeaderKeys() {
-		if gc, ok := active[k]; ok && gc.Code == dev.Detail {
-			isLeader = true
-		}
+// handleRawEvent watches the raw key and button events for a leader tap. They
+// come for every key, grabbed or not, so no leader key needs a grab, which
+// would take its chords from hotkeyd's own grabs and from the applications.
+func (d *Daemon) handleRawEvent(raw []byte) {
+	if len(raw) < 20 {
+		return
 	}
-	press := dev.EventType == xiEvtKeyPress
-	if !isLeader {
-		if press {
-			d.leaderCode = 0
-		}
-		return false
-	}
-	if press {
-		d.leaderCode, d.leaderAt = dev.Detail, dev.Time
-		return true
-	}
-	// uint32 server time: the difference is right across its wrap too.
-	tapped := d.leaderCode == dev.Detail && dev.Time-d.leaderAt <= leaderTapMS
-	d.leaderCode = 0
-	if tapped {
+	kind := xiEvType(raw)
+	at, code := binary.LittleEndian.Uint32(raw[12:16]), binary.LittleEndian.Uint32(raw[16:20])
+	d.watchTap(kind == xiEvtRawKeyRelease, code, at, kind == xiEvtRawButtonPress)
+}
+
+// watchTap takes the raw events and also the plain key events: while one of
+// hotkeyd's own grabs is active, X sends it only the plain ones. An event
+// that comes both ways changes nothing the second time.
+func (d *Daemon) watchTap(release bool, code, at uint32, button bool) {
+	if !release {
+		d.tap.press(code, at, !button && d.isLeaderKey(code))
+	} else if d.tap.release(code, at) {
 		d.toggleMenu()
 	}
-	return true
+}
+
+func (d *Daemon) isLeaderKey(code uint32) bool {
+	for _, k := range d.leaderKeys {
+		if c, ok := d.keycodeOf(k); ok && c == code {
+			return true
+		}
+	}
+	return false
+}
+
+// tapWatch tells a leader tap from a chord or a hold.
+type tapWatch struct {
+	held  uint32 // the leader keycode that is down, 0 = none
+	at    uint32 // server time of its press, ms
+	alone bool   // nothing else was pressed since
+}
+
+func (w *tapWatch) press(code, at uint32, leader bool) {
+	switch {
+	case leader && w.held == code: // repeat: keep the time of the first press
+	case leader && w.held == 0:
+		*w = tapWatch{held: code, at: at, alone: true}
+	default:
+		w.alone = false
+	}
+}
+
+// release reports whether it completed a tap.
+func (w *tapWatch) release(code, at uint32) bool {
+	if w.held == 0 || code != w.held {
+		return false
+	}
+	// uint32 server time: the difference is right across its wrap too.
+	tapped := w.alone && at-w.at <= leaderTapMS
+	*w = tapWatch{}
+	return tapped
 }

@@ -8,6 +8,7 @@ import (
 
 	"hotkeyd/internal/bind"
 	"hotkeyd/internal/layer"
+	"hotkeyd/internal/x11"
 )
 
 const testSock = "/run/kwi3.sock"
@@ -169,63 +170,91 @@ func TestX11MenuNotOnI3(t *testing.T) {
 	}
 }
 
-func TestX11Leader(t *testing.T) {
-	for _, c := range []struct{ sock, mod, want string }{
-		{testSock, "Mod1", "Mod4"},
-		{testSock, "Mod4", ""}, // Super is $mod: grabbing it would eat every chord
-		{"", "Mod1", ""},       // plain i3 has no menu
+func TestX11LeaderKeys(t *testing.T) {
+	for _, c := range []struct {
+		sock, mod string
+		in, out   string // a key that is a leader, and one that is not
+	}{
+		{testSock, "Mod1", "Alt_L", "Control_L"},
+		{testSock, "Mod1", "Super_L", "Shift_L"},
+		{testSock, "Mod4", "", "Super_L"}, // that session has $mod+slash
+		{"", "Mod1", "", "Alt_L"},         // plain i3 has no menu
 	} {
-		if got := x11Leader(c.sock, c.mod); got != c.want {
-			t.Errorf("x11Leader(%q, %s) = %q, want %q", c.sock, c.mod, got, c.want)
+		got := x11LeaderKeys(c.sock, c.mod)
+		if (c.in != "" && !containsStr(got, c.in)) || containsStr(got, c.out) {
+			t.Errorf("x11LeaderKeys(%q, %s) = %v, want %q in and %q out", c.sock, c.mod, got, c.in, c.out)
 		}
 	}
 }
 
-// A tap of the grabbed Super key opens the menu on X11, and closes it.
-func TestX11LeaderTap(t *testing.T) {
-	const superL, keyA = 115, 38
-	type key struct {
-		press bool
-		code  uint32
-		at    uint32 // server time, ms
+func xiRawEvent(evType uint16, detail, at uint32) x11.Event {
+	raw := make([]byte, 32) // a raw event is shorter than a device event
+	if evType == xiEvtKeyPress || evType == xiEvtKeyRelease {
+		raw = buildXIKeyEventRaw(evType, 7, detail, 0, false)
 	}
-	tap := []key{{true, superL, 1000}, {false, superL, 1090}}
+	binary.LittleEndian.PutUint16(raw[8:10], evType)
+	binary.LittleEndian.PutUint32(raw[12:16], at)
+	binary.LittleEndian.PutUint32(raw[16:20], detail)
+	return x11.Event{Code: xiGenericEvent, Raw: raw}
+}
+
+// A lone tap of Alt or Super opens the menu on X11, and closes it.
+func TestX11LeaderTap(t *testing.T) {
+	const down, up, click = xiEvtRawKeyPress, xiEvtRawKeyRelease, xiEvtRawButtonPress
+	const alt, super, keyA = 64, 115, 38
+	type ev struct {
+		kind uint16
+		code uint32
+		at   uint32 // server time, ms
+	}
 	for name, c := range map[string]struct {
-		keys []key
+		evs  []ev
 		want string
 	}{
-		"tap":       {tap, menuLayer},
-		"toggle":    {append(tap[:2:2], key{true, superL, 2000}, key{false, superL, 2090}), layer.DefaultLayer},
-		"long hold": {[]key{{true, superL, 1000}, {false, superL, 1900}}, layer.DefaultLayer},
-		"chord": {[]key{{true, superL, 1000}, {true, keyA, 1040}, {false, keyA, 1060}, {false, superL, 1090}},
+		"alt tap":   {[]ev{{down, alt, 1000}, {up, alt, 1090}}, menuLayer},
+		"super tap": {[]ev{{down, super, 1000}, {up, super, 1090}}, menuLayer},
+		// a grabbed key's raw release comes twice
+		"double release": {[]ev{{down, alt, 1000}, {up, alt, 1090}, {up, alt, 1090}}, menuLayer},
+		"toggle": {[]ev{{down, alt, 1000}, {up, alt, 1090}, {down, alt, 2000}, {up, alt, 2090}},
 			layer.DefaultLayer},
-		"release only": {[]key{{false, superL, 1090}}, layer.DefaultLayer},
-		"clock wrap":   {[]key{{true, superL, 0xffffffe0}, {false, superL, 20}}, menuLayer},
+		"clock wrap": {[]ev{{down, alt, 0xffffffe0}, {up, alt, 20}}, menuLayer},
+		"long hold":  {[]ev{{down, alt, 1000}, {up, alt, 1900}}, layer.DefaultLayer},
+		"held with repeats": {[]ev{{down, alt, 1000}, {down, alt, 1500}, {down, alt, 1800}, {up, alt, 1850}},
+			layer.DefaultLayer},
+		"chord": {[]ev{{down, alt, 1000}, {down, keyA, 1040}, {up, keyA, 1060}, {up, alt, 1090}},
+			layer.DefaultLayer},
+		"click": {[]ev{{down, alt, 1000}, {click, 1, 1040}, {up, alt, 1090}}, layer.DefaultLayer},
+		"two leaders": {[]ev{{down, alt, 1000}, {down, super, 1040}, {up, super, 1060}, {up, alt, 1090}},
+			layer.DefaultLayer},
+		"other key":    {[]ev{{down, keyA, 1000}, {up, keyA, 1090}}, layer.DefaultLayer},
+		"release only": {[]ev{{up, alt, 1090}}, layer.DefaultLayer},
+		"tap after chord": {[]ev{{down, alt, 1000}, {down, keyA, 1040}, {up, alt, 1090}, {down, alt, 2000}, {up, alt, 2090}},
+			menuLayer},
+		// while a chord's own grab is active its client gets no raw events:
+		// letting Alt go before the key arrives as a plain key event
+		"tap after chord, alt up first": {[]ev{{down, alt, 1000}, {down, keyA, 1040}, {xiEvtKeyRelease, alt, 1060},
+			{down, alt, 2000}, {up, alt, 2090}}, menuLayer},
+		"key under a grab": {[]ev{{down, alt, 1000}, {xiEvtKeyPress, keyA, 1040}, {up, alt, 1090}}, layer.DefaultLayer},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			binds, layers := x11Menu(testSock)
-			h.grabs.active = map[string]GrabbedChord{"Super_L": {Code: superL}}
-			h.grabs.wanted = []string{"Super_L"}
+			codes := map[string]uint32{"Alt_L": alt, "Super_L": super}
 			d := NewDaemon(DaemonConfig{
 				Events: h.events, I3: h.i3c, Grabs: h.grabs, Devices: h.devices, Lock: h.lock,
 				Engine: layer.NewEngine(binds, layers, layer.Config{Mod: "Mod1"}),
-				Binds:  binds, Layers: layers, Mod: "Mod1", Leader: x11Leader(testSock, "Mod1"),
-				Display: ":99", Log: h.logger.log,
+				Binds:  binds, Layers: layers, Mod: "Mod1", LeaderKeys: x11LeaderKeys(testSock, "Mod1"),
+				KeycodeOf: func(k string) (uint32, bool) { c, ok := codes[k]; return c, ok },
+				Display:   ":99", Log: h.logger.log,
 			})
 			d.resyncGrabs()
-			last := h.grabs.syncBindsCalls[len(h.grabs.syncBindsCalls)-1]
-			if !containsStr(last, "Super_L") || !containsStr(last, "Super_R") {
-				t.Fatal("the leader keys are not grabbed")
-			}
-			for _, k := range c.keys {
-				ev, mods := uint16(xiEvtKeyPress), uint32(0)
-				if !k.press {
-					ev, mods = xiEvtKeyRelease, maskMod4
+			for _, call := range h.grabs.syncBindsCalls {
+				if containsStr(call, "Alt_L") || containsStr(call, "Super_L") {
+					t.Fatal("a leader key is grabbed: its chords would stop working")
 				}
-				raw := buildXIKeyEventRaw(ev, 7, k.code, mods, false)
-				binary.LittleEndian.PutUint32(raw[12:16], k.at)
-				d.handleKeyEvent(raw)
+			}
+			for _, e := range c.evs {
+				d.handleXEvent(xiRawEvent(e.kind, e.code, e.at))
 			}
 			if got := d.engine.State().Layer; got != c.want {
 				t.Errorf("layer = %q, want %q", got, c.want)

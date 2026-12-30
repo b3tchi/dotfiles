@@ -90,6 +90,9 @@ const (
 	xiEvtKeyRelease       = 3
 	xiEvtDeviceChanged    = 1
 	xiEvtHierarchyChanged = 11
+	xiEvtRawKeyPress      = 13
+	xiEvtRawKeyRelease    = 14
+	xiEvtRawButtonPress   = 15
 )
 
 // -- chord-set derivation (hotkeyd.py's global_chords/layer_chords/chords_for) --
@@ -459,6 +462,11 @@ type DaemonConfig struct {
 	// Leader is the modifier whose tap opens the which-key menu ("$mod"
 	// accepted, whichkey.go). "" = no leader.
 	Leader string
+	// LeaderKeys are the keysyms whose lone tap opens that menu on X11, where
+	// the raw key events are watched for it; KeycodeOf finds each one on the
+	// current keymap. nil = no leader.
+	LeaderKeys []string
+	KeycodeOf  func(keysym string) (uint32, bool)
 	// Display is the (already default-resolved) $DISPLAY value this
 	// daemon serves — used only for the grab-report sidecar path
 	// (proc.WriteGrabReport keys on it).
@@ -513,10 +521,10 @@ type Daemon struct {
 	layers map[string]bind.Layer
 	mod    string
 	leader string
-	// The X11 leader key now down with no other key since (0: none), and the
-	// server time of its press (handleX11Leader).
-	leaderCode uint32
-	leaderAt   uint32
+	// X11 leader taps (handleRawEvent).
+	leaderKeys []string
+	keycodeOf  func(keysym string) (uint32, bool)
+	tap        tapWatch
 	display    string
 	log        func(string)
 
@@ -533,28 +541,30 @@ type Daemon struct {
 // successful connect (by any path) re-subscribes automatically.
 func NewDaemon(cfg DaemonConfig) *Daemon {
 	d := &Daemon{
-		events:    cfg.Events,
-		keyEvents: cfg.KeyEvents,
-		i3:        cfg.I3,
-		kwi3:      cfg.Kwi3,
-		grabs:     cfg.Grabs,
-		devices:   cfg.Devices,
-		engine:    cfg.Engine,
-		lock:      cfg.Lock,
-		pub:       cfg.Publisher,
-		xConn:     cfg.XConn,
-		control:   cfg.Control,
-		ctlCloser: cfg.ControlCloser,
-		newMod:    cfg.NewModQuery,
-		run:       cfg.Run,
-		binds:     cfg.Binds,
-		layers:    cfg.Layers,
-		mod:       cfg.Mod,
-		leader:    cfg.Leader,
-		display:   cfg.Display,
-		log:       cfg.Log,
-		idleTick:  cfg.IdleTick,
-		holdTick:  cfg.HoldTick,
+		events:     cfg.Events,
+		keyEvents:  cfg.KeyEvents,
+		i3:         cfg.I3,
+		kwi3:       cfg.Kwi3,
+		grabs:      cfg.Grabs,
+		devices:    cfg.Devices,
+		engine:     cfg.Engine,
+		lock:       cfg.Lock,
+		pub:        cfg.Publisher,
+		xConn:      cfg.XConn,
+		control:    cfg.Control,
+		ctlCloser:  cfg.ControlCloser,
+		newMod:     cfg.NewModQuery,
+		run:        cfg.Run,
+		binds:      cfg.Binds,
+		layers:     cfg.Layers,
+		mod:        cfg.Mod,
+		leader:     cfg.Leader,
+		leaderKeys: cfg.LeaderKeys,
+		keycodeOf:  cfg.KeycodeOf,
+		display:    cfg.Display,
+		log:        cfg.Log,
+		idleTick:   cfg.IdleTick,
+		holdTick:   cfg.HoldTick,
 	}
 	if d.log == nil {
 		d.log = daemonLog
@@ -709,7 +719,6 @@ func (d *Daemon) pollIdle() {
 // so nothing is dropped mid-gesture (dotfiles-hwds.41).
 func (d *Daemon) resyncGrabs() {
 	chords := chordsFor(d.binds, d.layers, d.engine.State().Layer, d.mod)
-	chords = dedupOrdered(append(chords, d.x11LeaderKeys()...))
 	d.grabs.SyncBinds(chords)
 	d.publishGrabReport()
 }
@@ -797,6 +806,8 @@ func (d *Daemon) handleXEvent(ev x11.Event) {
 			d.devices.Invalidate()
 		case xiEvtKeyPress, xiEvtKeyRelease:
 			d.handleKeyEvent(ev.Raw)
+		case xiEvtRawKeyPress, xiEvtRawKeyRelease, xiEvtRawButtonPress:
+			d.handleRawEvent(ev.Raw)
 		}
 	case 0:
 		d.log("async X error (no waiting request) — see the raw frame in logs above")
@@ -817,9 +828,7 @@ func (d *Daemon) handleKeyEvent(raw []byte) {
 		// One action per physical press.
 		return
 	}
-	if d.handleX11Leader(dev) {
-		return
-	}
+	d.watchTap(dev.EventType == xiEvtKeyRelease, dev.Detail, dev.Time, false)
 
 	key, ok := keysymFor(d.grabs.Wanted(), d.grabs.Active(), d.mod, dev.Detail, dev.Mods.Effective)
 	if !ok {

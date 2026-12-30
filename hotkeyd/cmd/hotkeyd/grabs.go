@@ -347,6 +347,12 @@ func (g *GrabManager) resolveWanted(mapping x11.KeyboardMapping) (resolved map[s
 	return resolved, problems
 }
 
+// Keycode is where keysym name sits on the keymap last read, if anywhere.
+func (g *GrabManager) Keycode(name string) (uint32, bool) {
+	gc, err := resolveChord(name, g.mod, g.mapping)
+	return gc.Code, err == nil
+}
+
 // apply re-resolves the wanted set against the live keymap and moves only
 // the difference. Returns whether any grab actually changed.
 func (g *GrabManager) apply() bool {

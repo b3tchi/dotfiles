@@ -97,10 +97,13 @@ func GrabModifierVariants(base uint32) []uint32 {
 // XIEventMask bits this package names (xinput.xml enum XIEventMask). Only
 // the ones hotkeyd actually selects are given names here.
 const (
-	XIEventMaskDeviceChanged uint32 = 1 << 1
-	XIEventMaskKeyPress      uint32 = 1 << 2
-	XIEventMaskKeyRelease    uint32 = 1 << 3
-	XIEventMaskHierarchy     uint32 = 1 << 11
+	XIEventMaskDeviceChanged  uint32 = 1 << 1
+	XIEventMaskKeyPress       uint32 = 1 << 2
+	XIEventMaskKeyRelease     uint32 = 1 << 3
+	XIEventMaskHierarchy      uint32 = 1 << 11
+	XIEventMaskRawKeyPress    uint32 = 1 << 13
+	XIEventMaskRawKeyRelease  uint32 = 1 << 14
+	XIEventMaskRawButtonPress uint32 = 1 << 15
 )
 
 // ---------------------------------------------------------------------
