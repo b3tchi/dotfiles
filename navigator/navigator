@@ -1,0 +1,9 @@
+#!/bin/sh
+# navigator: launcher shim on PATH (~/.local/bin/navigator, linked by rotz).
+# Runs the app's own launcher from the release checkout the dot installs.
+app="$HOME/.local/src/navigator/navigator"
+if [ ! -x "$app" ]; then
+    echo "navigator: $app missing -- run 'rotz install navigator'." >&2
+    exit 1
+fi
+exec "$app" "$@"

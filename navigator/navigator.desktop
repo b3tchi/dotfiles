@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=navigator
+GenericName=File Browser
+Comment=Keyboard-driven tree file browser
+Categories=Utility;FileTools;
+Keywords=Files;Folders;Tree;Browser;Explorer;
+Icon=navigator
+Terminal=false
+Exec=navigator
