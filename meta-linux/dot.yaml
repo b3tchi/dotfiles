@@ -30,4 +30,5 @@ depends:
   - evolution
   - xournalpp
   - ksnip
+  - annotate
   - remmina
