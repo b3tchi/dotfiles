@@ -18,8 +18,8 @@
 # .desktop entry -- which lists it in the $mod+d launcher (quickshell
 # overlay) and gives the window its app id and icon -- and the icon.
 #
-# apk only for now (Nothing Phone / postmarketOS): the app builds elsewhere
-# too, but no other host has a session that uses it yet.
+# Hosts: Arch / Manjaro / Arch ARM (pacman) and the postmarketOS devices (apk);
+# anywhere else the install step says so and does nothing.
 # depends: github (ssh access to the private repo).
 linux:
   links:
@@ -30,16 +30,25 @@ linux:
     depends:
       - github
     cmd: |
-      if ! command -v apk >/dev/null 2>&1; then
-        echo "gallery: apk-only (Nothing Phone); nothing to install here."
+      {{#if (eq whoami.distro "Manjaro Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-base qt6-declarative libexif cmake ninja pkgconf gcc
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux")}}
+      sudo pacman -S --needed --noconfirm qt6-base qt6-declarative libexif cmake ninja pkgconf gcc
+      {{/if}}
+      {{#if (eq whoami.distro "Arch Linux ARM")}}
+      sudo pacman -S --needed --noconfirm qt6-base qt6-declarative libexif cmake ninja pkgconf gcc
+      {{/if}}
+      if command -v apk >/dev/null 2>&1; then
+        missing=""
+        for p in qt6-qtbase-dev qt6-qtdeclarative-dev libexif-dev cmake samurai pkgconf; do
+          apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
+        done
+        [ -z "$missing" ] || doas apk add $missing || exit 1
+      elif ! command -v pacman >/dev/null 2>&1; then
+        echo "gallery: no pacman or apk here; nothing to install."
         exit 0
       fi
-
-      missing=""
-      for p in qt6-qtbase-dev qt6-qtdeclarative-dev libexif-dev cmake samurai pkgconf; do
-        apk info -e "$p" >/dev/null 2>&1 || missing="$missing $p"
-      done
-      [ -z "$missing" ] || doas apk add $missing || exit 1
 
       REPO="${GALLERY_REPO:-git@github.com:b3tchi/gallery.git}"
       SRC="$HOME/.local/src/gallery"
