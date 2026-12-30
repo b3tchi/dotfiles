@@ -123,11 +123,11 @@ func run(argv []string) int {
 	// decided from the same read rather than two os.Getenv calls that could
 	// in principle disagree if the environment changed between them.
 	kwi3Sock := os.Getenv("KWI3SOCK")
-	activeBinds := effectiveBinds(kwi3Sock)
+	activeBinds, layers := x11Menu(kwi3Sock)
 
 	// Table validated BEFORE any grab (us019 AC: refused by name, daemon
 	// does not start on an invalid table).
-	if err := validateTable(activeBinds, Layers, mod); err != nil {
+	if err := validateTable(activeBinds, layers, mod); err != nil {
 		daemonLog(err.Error())
 		lock.Release()
 		conn.Close()
@@ -158,7 +158,7 @@ func run(argv []string) int {
 	if modeRep != nil {
 		defer modeRep.Close()
 	}
-	engine := layer.NewEngine(activeBinds, Layers, layer.Config{Publisher: enginePub, Mod: mod})
+	engine := layer.NewEngine(activeBinds, layers, layer.Config{Publisher: enginePub, Mod: mod})
 
 	// Control socket: bound AFTER the lock (its stale-socket unlink is only
 	// safe under that guarantee — see NewControlListener) and best-effort
@@ -180,8 +180,9 @@ func run(argv []string) int {
 		XConn:       conn,
 		NewModQuery: newPointerModifierQuery(conn, root),
 		Binds:       activeBinds,
-		Layers:      Layers,
+		Layers:      layers,
 		Mod:         mod,
+		Leader:      x11Leader(kwi3Sock, mod),
 		Display:     display,
 		Log:         daemonLog,
 	}

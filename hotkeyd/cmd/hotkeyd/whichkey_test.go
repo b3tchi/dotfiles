@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/binary"
 	"strings"
 	"testing"
 	"time"
 
 	"hotkeyd/internal/bind"
+	"hotkeyd/internal/layer"
 )
 
 const testSock = "/run/kwi3.sock"
@@ -126,6 +128,107 @@ func TestKwinLeaderTap(t *testing.T) {
 				if l == menuLayer {
 					t.Fatal("menu opened")
 				}
+			}
+		})
+	}
+}
+
+// An X11 kwi3 session sees no leader tap: $mod+slash opens the menu there.
+func TestX11MenuOpensByChord(t *testing.T) {
+	for _, mod := range bind.ModResolutions {
+		binds, layers := x11Menu(testSock)
+		if p := bind.Validate(binds, layers, mod); len(p) != 0 {
+			t.Fatalf("mod=%s: %v", mod, p)
+		}
+		e := layer.NewEngine(binds, layers, layer.Config{Mod: mod})
+		press := func(key string, mods ...string) []bind.Action {
+			held := map[string]bool{}
+			for _, m := range mods {
+				held[m] = true
+			}
+			return e.Handle(layer.Event{Kind: layer.Press, Key: key, Mods: held})
+		}
+		press("slash", mod)
+		if got := e.State().Layer; got != menuLayer {
+			t.Fatalf("mod=%s: layer after $mod+slash = %q, want %q", mod, got, menuLayer)
+		}
+		if got := press("h"); len(got) != 1 || got[0] != bind.Action(bind.Command("focus left")) {
+			t.Errorf("mod=%s: h in the menu ran %v, want focus left", mod, got)
+		}
+		if got := e.State().Layer; got != layer.DefaultLayer {
+			t.Errorf("mod=%s: layer after h = %q, want default", mod, got)
+		}
+	}
+}
+
+// Plain i3 has no rule to place the panel: its table stays as it is.
+func TestX11MenuNotOnI3(t *testing.T) {
+	binds, layers := x11Menu("")
+	if len(binds) != len(Binds) || len(layers) != len(Layers) {
+		t.Errorf("i3 session: %d binds, %d layers, want %d, %d", len(binds), len(layers), len(Binds), len(Layers))
+	}
+}
+
+func TestX11Leader(t *testing.T) {
+	for _, c := range []struct{ sock, mod, want string }{
+		{testSock, "Mod1", "Mod4"},
+		{testSock, "Mod4", ""}, // Super is $mod: grabbing it would eat every chord
+		{"", "Mod1", ""},       // plain i3 has no menu
+	} {
+		if got := x11Leader(c.sock, c.mod); got != c.want {
+			t.Errorf("x11Leader(%q, %s) = %q, want %q", c.sock, c.mod, got, c.want)
+		}
+	}
+}
+
+// A tap of the grabbed Super key opens the menu on X11, and closes it.
+func TestX11LeaderTap(t *testing.T) {
+	const superL, keyA = 115, 38
+	type key struct {
+		press bool
+		code  uint32
+		at    uint32 // server time, ms
+	}
+	tap := []key{{true, superL, 1000}, {false, superL, 1090}}
+	for name, c := range map[string]struct {
+		keys []key
+		want string
+	}{
+		"tap":       {tap, menuLayer},
+		"toggle":    {append(tap[:2:2], key{true, superL, 2000}, key{false, superL, 2090}), layer.DefaultLayer},
+		"long hold": {[]key{{true, superL, 1000}, {false, superL, 1900}}, layer.DefaultLayer},
+		"chord": {[]key{{true, superL, 1000}, {true, keyA, 1040}, {false, keyA, 1060}, {false, superL, 1090}},
+			layer.DefaultLayer},
+		"release only": {[]key{{false, superL, 1090}}, layer.DefaultLayer},
+		"clock wrap":   {[]key{{true, superL, 0xffffffe0}, {false, superL, 20}}, menuLayer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			binds, layers := x11Menu(testSock)
+			h.grabs.active = map[string]GrabbedChord{"Super_L": {Code: superL}}
+			h.grabs.wanted = []string{"Super_L"}
+			d := NewDaemon(DaemonConfig{
+				Events: h.events, I3: h.i3c, Grabs: h.grabs, Devices: h.devices, Lock: h.lock,
+				Engine: layer.NewEngine(binds, layers, layer.Config{Mod: "Mod1"}),
+				Binds:  binds, Layers: layers, Mod: "Mod1", Leader: x11Leader(testSock, "Mod1"),
+				Display: ":99", Log: h.logger.log,
+			})
+			d.resyncGrabs()
+			last := h.grabs.syncBindsCalls[len(h.grabs.syncBindsCalls)-1]
+			if !containsStr(last, "Super_L") || !containsStr(last, "Super_R") {
+				t.Fatal("the leader keys are not grabbed")
+			}
+			for _, k := range c.keys {
+				ev, mods := uint16(xiEvtKeyPress), uint32(0)
+				if !k.press {
+					ev, mods = xiEvtKeyRelease, maskMod4
+				}
+				raw := buildXIKeyEventRaw(ev, 7, k.code, mods, false)
+				binary.LittleEndian.PutUint32(raw[12:16], k.at)
+				d.handleKeyEvent(raw)
+			}
+			if got := d.engine.State().Layer; got != c.want {
+				t.Errorf("layer = %q, want %q", got, c.want)
 			}
 		})
 	}

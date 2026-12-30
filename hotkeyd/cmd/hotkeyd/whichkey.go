@@ -4,8 +4,10 @@ package main
 // which every $mod chord works as a bare key ($mod+Shift+x as Shift+x), and
 // quickshell lists the keys (`hotkeyd which-key`, Bar.qml's qs-whichkey).
 //
-// KWin input only so far: the tap comes from the kwi3keys plugin, which
-// alone sees the keys nobody grabbed.
+// The tap needs KWin input: it comes from the kwi3keys plugin, which alone
+// sees the keys nobody grabbed. An X11 kwi3 session grabs the Super key to
+// time its tap (x11Leader), and has $mod+slash as well (x11Menu): where Super
+// is $mod there is no tap, and an RDP client may keep Super to itself.
 
 import (
 	"encoding/json"
@@ -15,6 +17,7 @@ import (
 	"strings"
 
 	"hotkeyd/internal/bind"
+	"hotkeyd/internal/x11"
 )
 
 const menuLayer = "which-key"
@@ -186,9 +189,80 @@ func (d *Daemon) handleLeaderTap(tap uint32, ms int64) {
 	if !ok || !kwinModsSet(tap)[string(leader)] {
 		return
 	}
+	d.toggleMenu()
+}
+
+func (d *Daemon) toggleMenu() {
 	before := d.engine.State().Layer
 	d.dispatchAll(d.engine.ToggleLayer(menuLayer))
 	if d.engine.State().Layer != before {
 		d.resyncGrabs()
 	}
+}
+
+// x11MenuChord opens the menu on X11, beside the leader tap.
+const x11MenuChord = "$mod+slash"
+
+// x11Menu is the bind table and layers of an X11 session: on kwi3 the menu
+// layer and its chord are added. Plain i3 keeps the shared table, because
+// only kwi3's config.js places the panel. The menu is built before the chord
+// is added, so it does not list itself.
+func x11Menu(kwi3Sock string) ([]bind.Bind, map[string]bind.Layer) {
+	binds := effectiveBinds(kwi3Sock)
+	if kwi3Sock == "" {
+		return binds, Layers
+	}
+	layers := withMenu(binds, Layers)
+	open := bind.Bind{Chord: x11MenuChord, Actions: []bind.Action{bind.EnterLayer{Layer: menuLayer}}}
+	return append(binds[:len(binds):len(binds)], open), layers
+}
+
+// x11Leader is the leader modifier of an X11 session: Super on kwi3, unless
+// Super is $mod there. X11 shows hotkeyd a modifier only by grabbing its key,
+// and then every chord on that modifier comes here and not to its own grab.
+func x11Leader(kwi3Sock, mod string) string {
+	if kwi3Sock == "" || mod == "Mod4" {
+		return ""
+	}
+	return "Mod4"
+}
+
+// x11LeaderKeys are the keys grabbed for the leader's tap; none on KWin,
+// whose plugin reports taps itself.
+func (d *Daemon) x11LeaderKeys() []string {
+	if d.keyEvents != nil {
+		return nil
+	}
+	return modKeysymNames[d.leader]
+}
+
+// handleX11Leader looks for a leader tap in the key events and reports
+// whether dev was the leader key itself. The leader's grab holds the keyboard
+// while it is down, so any key pressed meanwhile arrives here and ends the tap.
+func (d *Daemon) handleX11Leader(dev x11.DeviceEvent) bool {
+	isLeader := false
+	active := d.grabs.Active()
+	for _, k := range d.x11LeaderKeys() {
+		if gc, ok := active[k]; ok && gc.Code == dev.Detail {
+			isLeader = true
+		}
+	}
+	press := dev.EventType == xiEvtKeyPress
+	if !isLeader {
+		if press {
+			d.leaderCode = 0
+		}
+		return false
+	}
+	if press {
+		d.leaderCode, d.leaderAt = dev.Detail, dev.Time
+		return true
+	}
+	// uint32 server time: the difference is right across its wrap too.
+	tapped := d.leaderCode == dev.Detail && dev.Time-d.leaderAt <= leaderTapMS
+	d.leaderCode = 0
+	if tapped {
+		d.toggleMenu()
+	}
+	return true
 }

@@ -509,12 +509,16 @@ type Daemon struct {
 	control   <-chan controlCmd
 	ctlCloser io.Closer
 
-	binds   []bind.Bind
-	layers  map[string]bind.Layer
-	mod     string
-	leader  string
-	display string
-	log     func(string)
+	binds  []bind.Bind
+	layers map[string]bind.Layer
+	mod    string
+	leader string
+	// The X11 leader key now down with no other key since (0: none), and the
+	// server time of its press (handleX11Leader).
+	leaderCode uint32
+	leaderAt   uint32
+	display    string
+	log        func(string)
 
 	idleTick time.Duration
 	holdTick time.Duration
@@ -705,6 +709,7 @@ func (d *Daemon) pollIdle() {
 // so nothing is dropped mid-gesture (dotfiles-hwds.41).
 func (d *Daemon) resyncGrabs() {
 	chords := chordsFor(d.binds, d.layers, d.engine.State().Layer, d.mod)
+	chords = dedupOrdered(append(chords, d.x11LeaderKeys()...))
 	d.grabs.SyncBinds(chords)
 	d.publishGrabReport()
 }
@@ -810,6 +815,9 @@ func (d *Daemon) handleKeyEvent(raw []byte) {
 		// XI2 sets XIKeyRepeat on the repeated PRESS itself (core
 		// delivery instead synthesised a release+press pair per repeat).
 		// One action per physical press.
+		return
+	}
+	if d.handleX11Leader(dev) {
 		return
 	}
 
