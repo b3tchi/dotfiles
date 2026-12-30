@@ -27,9 +27,9 @@
 #               each step a cell is still a whole number of device pixels
 #               (1 8x20, 1.5 12x30, 2 16x40), so foot's pinned
 #               line-height and the grid stay in step.
-#               X11 kwi3 (xrdp): the font size, 16, 24 or 32 px, + up and -
-#               down, wrapping, via kwi3/kwi3-scale: titlebars, grid, bar,
-#               dialogs and new st terminals. Plain i3 has none
+#               X11 kwi3 (xrdp): between 1 and 2 (a 16 and a 32 px font) via
+#               kwi3/kwi3-scale: titlebars, grid, bar, dialogs and new st
+#               terminals. Plain i3 has none
 #
 #   The idle chain (nothing-pmos suspend/spacewar-idle-suspend reads the files
 #   in ~/.config/spacewar/): screen off, then lock, then suspend, each delay
@@ -362,7 +362,7 @@ if [ "$control" = show ]; then
 		fi
 	else
 		rot=$(rot_get | cut -d' ' -f2)
-		kwi3_x11 && sc=$("$KWI3_SCALE" get)px
+		kwi3_x11 && sc=$("$KWI3_SCALE" get)
 	fi
 	RADIOS=$(rfkill -rn -o TYPE,SOFT,HARD list 2>/dev/null)
 	if [ -e "$AUTOROTATE" ]; then auto=on; else auto=off; fi
@@ -432,13 +432,9 @@ rotation)
 	;;
 scale)
 	if kwi3_x11; then
-		case "$("$KWI3_SCALE" get)$dir" in
-		16+ | 32-) new=24 ;;
-		24+ | 16-) new=32 ;;
-		*) new=16 ;;
-		esac
+		if [ "$("$KWI3_SCALE" get)" = 1 ]; then new=2; else new=1; fi
 		"$KWI3_SCALE" set "$new" || exit 1
-		echo "scale=${new}px" >"$CHANGED"
+		echo "scale=$new" >"$CHANGED"
 		exit 0
 	fi
 	set -- $(scale_get)

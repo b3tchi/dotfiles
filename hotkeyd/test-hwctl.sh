@@ -248,22 +248,20 @@ else
     echo "skip - wayland rotation: no jq on PATH"
 fi
 
-# --- scale on an X11 kwi3 session: kwi3-scale's three font sizes, wrapping
+# --- scale on an X11 kwi3 session: kwi3-scale, a toggle between 1 and 2
 cat >"$T/bin/kwi3-scale" <<'STUB'
 #!/bin/sh
-f=$HWCTL_TEST_XR/fontsize
-case $1 in get) cat "$f" 2>/dev/null || echo 16 ;; set) echo "$2" >"$f" ;; esac
+f=$HWCTL_TEST_XR/kwi3scale
+case $1 in get) cat "$f" 2>/dev/null || echo 1 ;; set) echo "$2" >"$f" ;; esac
 STUB
 chmod +x "$T/bin/kwi3-scale"
 export KWI3SOCK=/x HWCTL_KWI3_SCALE="$T/bin/kwi3-scale"
 xscale() { sh "$H" scale "$1"; field scale; }
-check "x11 kwi3 show: scale is the font size" "$(field scale)" "16px"
-check "x11 kwi3: + 16 to 24" "$(xscale +)" "24px"
+check "x11 kwi3 show: scale" "$(field scale)" "1"
+check "x11 kwi3: + toggles to 2" "$(xscale +)" "2"
 chg scale
-check "x11 kwi3: + 24 to 32" "$(xscale +)" "32px"
-check "x11 kwi3: + wraps to 16" "$(xscale +)" "16px"
-check "x11 kwi3: - wraps to 32" "$(xscale -)" "32px"
-check "x11 kwi3: - 32 to 24" "$(xscale -)" "24px"
+check "x11 kwi3: + toggles back to 1" "$(xscale +)" "1"
+check "x11 kwi3: - toggles too" "$(xscale -)" "2"
 unset KWI3SOCK HWCTL_KWI3_SCALE
 
 # select / selected: the control the controls layer's volume keys step.

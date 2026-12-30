@@ -34,27 +34,25 @@ export T PATH="$T/bin:$PATH" XDG_CONFIG_HOME="$T/cfg" XDG_RUNTIME_DIR="$T/run" K
 export DISPLAY=:77 KWI3SOCK=/x
 res() { sed -n "s/^$1: *//p" "$T/xres"; }
 
-check "no size stored: 16" "$(sh "$H" get)" "16"
-sh "$H" set 24
-check "set 24: stored on the display" "$(sh "$H" get)" "24"
-check "set 24: kwi3 restarted with its font and cell" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 24', module: [12, 31] });"
-check "set 24: on top of the real config" "$(grep -c 'Iosevka 16' "$T/seen")" "1"
-check "set 24: the config link is back" "$(readlink "$CFG")" "$T/real.js"
-check "set 24: new st windows" "$(res st.font)" "Iosevka Nerd Font Mono:pixelsize=24:antialias=true:autohint=true"
+check "nothing stored: 1" "$(sh "$H" get)" "1"
+sh "$H" set 2
+check "set 2: stored on the display" "$(sh "$H" get)" "2"
+check "set 2: kwi3 restarted with its font and cell" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 32', module: [16, 41] });"
+check "set 2: on top of the real config" "$(grep -c 'Iosevka 16' "$T/seen")" "1"
+check "set 2: the config link is back" "$(readlink "$CFG")" "$T/real.js"
+check "set 2: new st windows" "$(res st.font)" "Iosevka Nerd Font Mono:pixelsize=32:antialias=true:autohint=true"
 : >"$T/seen"
 sh "$H" reload
-check "reload keeps the size" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 24', module: [12, 31] });"
-sh "$H" set 32
-check "set 32: cell" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 32', module: [16, 41] });"
-sh "$H" set 16
-check "set 16: the real config as it is" "$(cat "$T/seen")" "$(cat "$T/real.js")"
-sh "$H" set 20 2>/dev/null
+check "reload keeps the size" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 32', module: [16, 41] });"
+sh "$H" set 1
+check "set 1: the real config as it is" "$(cat "$T/seen")" "$(cat "$T/real.js")"
+sh "$H" set 1.5 2>/dev/null
 check "an unknown size is refused" "$?" "2"
-check "refused: size kept" "$(sh "$H" get)" "16"
+check "refused: size kept" "$(sh "$H" get)" "1"
 echo 1 >"$T/rc"
-sh "$H" set 24 2>/dev/null
+sh "$H" set 2 2>/dev/null
 check "a refused restart fails" "$?" "1"
-check "refused restart: size kept" "$(sh "$H" get)" "16"
+check "refused restart: size kept" "$(sh "$H" get)" "1"
 check "refused restart: the link is back" "$(readlink "$CFG")" "$T/real.js"
 rm "$T/rc"
 # killed half way: the temporary file is still there, next run puts it right
@@ -64,6 +62,6 @@ sh "$H" reload
 check "heals a leftover temporary config" "$(readlink "$CFG")" "$T/real.js"
 rm "$CFG"
 echo "// mine" >"$CFG"
-sh "$H" set 24
+sh "$H" set 2
 check "a config that is a plain file is put back" "$(cat "$CFG")" "// mine"
 exit $fail

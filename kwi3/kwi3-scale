@@ -1,9 +1,9 @@
 #!/bin/sh
-# kwi3-scale get          the font size of this X11 kwi3 session, px
-# kwi3-scale set 16|24|32 change it
-# kwi3-scale reload       restart kwi3 in place, keeping it ($mod+Shift+c)
+# kwi3-scale get     the scale of this X11 kwi3 session: 1 (16 px font), 2 (32)
+# kwi3-scale set 1|2 change it
+# kwi3-scale reload  restart kwi3 in place, keeping it ($mod+Shift+c)
 #
-# The size lives in the display's X resources (kwi3.fontSize), so it is this
+# The scale lives in the display's X resources (kwi3.scale), so it is this
 # session's own and gone with it. st.font goes beside it: st reads it at start
 # (XRESOURCES_PATCH in st/patches.h), so new terminals open at the size; one
 # already open zooms with Ctrl+Shift+PageUp/PageDown.
@@ -21,33 +21,26 @@ CFG=${XDG_CONFIG_HOME:-$HOME/.config}/kwi3/config.js
 KEPT=$CFG.before-scale
 RESTART=${KWI3_RESTART:-$HOME/.local/bin/kwi3-restart}
 
-# The cell of Iosevka Nerd Font Mono at each size, as st draws it.
-cell() {
-	case $1 in
-	16) echo "8, 21" ;;
-	24) echo "12, 31" ;;
-	32) echo "16, 41" ;;
-	*) return 1 ;;
-	esac
-}
+valid() { [ "$1" = 1 ] || [ "$1" = 2 ]; }
 
 get() {
-	_n=$(xrdb -query 2>/dev/null | awk '$1 == "kwi3.fontSize:" { print $2 }')
-	cell "$_n" >/dev/null && echo "$_n" || echo 16
+	_n=$(xrdb -query 2>/dev/null | awk '$1 == "kwi3.scale:" { print $2 }')
+	valid "$_n" && echo "$_n" || echo 1
 }
 
 putback() { if [ -e "$KEPT" ] || [ -L "$KEPT" ]; then mv -f "$KEPT" "$CFG"; fi; }
 
-restart_at() { # <size>
+restart_at() { # <scale>
 	exec 9>"${XDG_RUNTIME_DIR:-/tmp}/kwi3-scale.lock"
 	flock 9
 	putback
 	trap putback EXIT
 	trap 'exit 1' INT TERM HUP
-	# 16 is what config.js says already
-	if [ "$1" != 16 ]; then
+	# 1 is what config.js says already
+	if [ "$1" = 2 ]; then
 		{
-			cat "$CFG" && printf "\nkwi3.set({ font: 'Iosevka %s', module: [%s] });\n" "$1" "$(cell "$1")"
+			# the cell of Iosevka Nerd Font Mono at 32 px, as st draws it
+			cat "$CFG" && printf "\nkwi3.set({ font: 'Iosevka 32', module: [16, 41] });\n"
 		} >"$CFG.scaled" || return 1
 		mv -f "$CFG" "$KEPT" && mv -f "$CFG.scaled" "$CFG" || return 1
 	fi
@@ -58,16 +51,16 @@ case ${1:-} in
 get) get ;;
 reload) restart_at "$(get)" ;;
 set)
-	cell "${2:-}" >/dev/null || {
-		echo "kwi3-scale: size must be 16, 24 or 32" >&2
+	valid "${2:-}" || {
+		echo "kwi3-scale: scale must be 1 or 2" >&2
 		exit 2
 	}
 	restart_at "$2" || exit 1
-	printf 'kwi3.fontSize: %s\nst.font: Iosevka Nerd Font Mono:pixelsize=%s:antialias=true:autohint=true\n' "$2" "$2" |
+	printf 'kwi3.scale: %s\nst.font: Iosevka Nerd Font Mono:pixelsize=%s:antialias=true:autohint=true\n' "$2" $((16 * $2)) |
 		xrdb -merge -nocpp -
 	;;
 *)
-	echo "usage: kwi3-scale get | set 16|24|32 | reload" >&2
+	echo "usage: kwi3-scale get | set 1|2 | reload" >&2
 	exit 2
 	;;
 esac
