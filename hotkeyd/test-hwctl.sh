@@ -6,6 +6,8 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 H="$here/hwctl"
 pass=0 fail=0
+# the session this runs in may set them
+unset HWCTL_SCALES KWI3SOCK
 check() {
     if [ "$2" = "$3" ]; then
         pass=$((pass + 1)); echo "ok   - $1"
@@ -245,6 +247,24 @@ if command -v jq >/dev/null 2>&1; then
 else
     echo "skip - wayland rotation: no jq on PATH"
 fi
+
+# --- scale on an X11 kwi3 session: kwi3-scale's three font sizes, wrapping
+cat >"$T/bin/kwi3-scale" <<'STUB'
+#!/bin/sh
+f=$HWCTL_TEST_XR/fontsize
+case $1 in get) cat "$f" 2>/dev/null || echo 16 ;; set) echo "$2" >"$f" ;; esac
+STUB
+chmod +x "$T/bin/kwi3-scale"
+export KWI3SOCK=/x HWCTL_KWI3_SCALE="$T/bin/kwi3-scale"
+xscale() { sh "$H" scale "$1"; field scale; }
+check "x11 kwi3 show: scale is the font size" "$(field scale)" "16px"
+check "x11 kwi3: + 16 to 24" "$(xscale +)" "24px"
+chg scale
+check "x11 kwi3: + 24 to 32" "$(xscale +)" "32px"
+check "x11 kwi3: + wraps to 16" "$(xscale +)" "16px"
+check "x11 kwi3: - wraps to 32" "$(xscale -)" "32px"
+check "x11 kwi3: - 32 to 24" "$(xscale -)" "24px"
+unset KWI3SOCK HWCTL_KWI3_SCALE
 
 # select / selected: the control the controls layer's volume keys step.
 export XDG_RUNTIME_DIR="$T/run"

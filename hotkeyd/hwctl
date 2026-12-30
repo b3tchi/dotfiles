@@ -22,11 +22,14 @@
 #               (+ and - both flip it) between two scales: $HWCTL_SCALES,
 #               "LOW HIGH" (e.g. "1 1.5", what the laptop's kwi3-kwin
 #               session sets), else 1.5 (the phone's own) and 2.
-#               Wayland (kwi3 on KWin) only, via kscreen-doctor. The kwi3
+#               On Wayland (kwi3 on KWin) via kscreen-doctor. The kwi3
 #               module (kwi3/config.js, 8x20 logical) is kept as it is: at
 #               each step a cell is still a whole number of device pixels
 #               (1 8x20, 1.5 12x30, 2 16x40), so foot's pinned
-#               line-height and the grid stay in step
+#               line-height and the grid stay in step.
+#               X11 kwi3 (xrdp): the font size, 16, 24 or 32 px, + up and -
+#               down, wrapping, via kwi3/kwi3-scale: titlebars, grid, bar,
+#               dialogs and new st terminals. Plain i3 has none
 #
 #   The idle chain (nothing-pmos suspend/spacewar-idle-suspend reads the files
 #   in ~/.config/spacewar/): screen off, then lock, then suspend, each delay
@@ -64,6 +67,7 @@ SPACEWAR=${XDG_CONFIG_HOME:-$HOME/.config}/spacewar
 TORCH_LEVELS=${XDG_CONFIG_HOME:-$HOME/.config}/hwctl/torch-levels
 BACKLIGHT=${HWCTL_BACKLIGHT:-/sys/class/backlight}
 LEDS=${HWCTL_LEDS:-/sys/class/leds}
+KWI3_SCALE=${HWCTL_KWI3_SCALE:-$HOME/.local/bin/kwi3-scale}
 SELECTED=${XDG_RUNTIME_DIR:-/tmp}/hwctl-selected
 # Rewritten after every step and select with the one KEY=VALUE pair that
 # changed, in show's format (volume=45%): the bar's controls panel watches it
@@ -205,6 +209,9 @@ percent() { # <device dir>
 # The rotation backend: kscreen-doctor on a Wayland session that has it, xrandr
 # otherwise. An i3 session has no $WAYLAND_DISPLAY.
 kscreen() { [ -n "${WAYLAND_DISPLAY:-}" ] && command -v kscreen-doctor >/dev/null 2>&1; }
+
+# An X11 kwi3 session: its size is the font's, not an output's.
+kwi3_x11() { [ -z "${WAYLAND_DISPLAY:-}" ] && [ -n "${KWI3SOCK:-}" ] && [ -x "$KWI3_SCALE" ]; }
 
 # "<output> <rotation> <scale in hundredths>" for the first enabled output,
 # from one kscreen-doctor -j (the slow part of show: ~0.1 s a call).
@@ -355,6 +362,7 @@ if [ "$control" = show ]; then
 		fi
 	else
 		rot=$(rot_get | cut -d' ' -f2)
+		kwi3_x11 && sc=$("$KWI3_SCALE" get)px
 	fi
 	RADIOS=$(rfkill -rn -o TYPE,SOFT,HARD list 2>/dev/null)
 	if [ -e "$AUTOROTATE" ]; then auto=on; else auto=off; fi
@@ -423,6 +431,16 @@ rotation)
 	val="rotation=$to"
 	;;
 scale)
+	if kwi3_x11; then
+		case "$("$KWI3_SCALE" get)$dir" in
+		16+ | 32-) new=24 ;;
+		24+ | 16-) new=32 ;;
+		*) new=16 ;;
+		esac
+		"$KWI3_SCALE" set "$new" || exit 1
+		echo "scale=${new}px" >"$CHANGED"
+		exit 0
+	fi
 	set -- $(scale_get)
 	[ $# -eq 2 ] || {
 		echo "hwctl: no output to scale (needs kscreen-doctor on a Wayland session)" >&2

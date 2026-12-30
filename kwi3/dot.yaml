@@ -92,6 +92,7 @@
 linux:
   links:
     config.js: ~/.config/kwi3/config.js
+    kwi3-scale: ~/.local/bin/kwi3-scale
 
   installs:
     cmd: |

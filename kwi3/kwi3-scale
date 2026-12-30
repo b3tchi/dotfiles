@@ -1,0 +1,73 @@
+#!/bin/sh
+# kwi3-scale get          the font size of this X11 kwi3 session, px
+# kwi3-scale set 16|24|32 change it
+# kwi3-scale reload       restart kwi3 in place, keeping it ($mod+Shift+c)
+#
+# The size lives in the display's X resources (kwi3.fontSize), so it is this
+# session's own and gone with it. st.font goes beside it: st reads it at start
+# (XRESOURCES_PATCH in st/patches.h), so new terminals open at the size; one
+# already open zooms with Ctrl+Shift+PageUp/PageDown.
+#
+# kwi3 takes its font and cell from config.js only, which it reads at start and
+# which cannot ask for the display's size. So for the second its in-place
+# restart takes, config.js is the real one plus the size, and is then put back.
+# A run killed in between leaves the real one at config.js.before-scale; the
+# next run restores it. The bar and the dialogs follow kwi3's grid.
+#
+# Needs $DISPLAY and $KWI3SOCK: hotkeyd's, or any terminal's in the session.
+set -u
+
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}/kwi3/config.js
+KEPT=$CFG.before-scale
+RESTART=${KWI3_RESTART:-$HOME/.local/bin/kwi3-restart}
+
+# The cell of Iosevka Nerd Font Mono at each size, as st draws it.
+cell() {
+	case $1 in
+	16) echo "8, 21" ;;
+	24) echo "12, 31" ;;
+	32) echo "16, 41" ;;
+	*) return 1 ;;
+	esac
+}
+
+get() {
+	_n=$(xrdb -query 2>/dev/null | awk '$1 == "kwi3.fontSize:" { print $2 }')
+	cell "$_n" >/dev/null && echo "$_n" || echo 16
+}
+
+putback() { if [ -e "$KEPT" ] || [ -L "$KEPT" ]; then mv -f "$KEPT" "$CFG"; fi; }
+
+restart_at() { # <size>
+	exec 9>"${XDG_RUNTIME_DIR:-/tmp}/kwi3-scale.lock"
+	flock 9
+	putback
+	trap putback EXIT
+	trap 'exit 1' INT TERM HUP
+	# 16 is what config.js says already
+	if [ "$1" != 16 ]; then
+		{
+			cat "$CFG" && printf "\nkwi3.set({ font: 'Iosevka %s', module: [%s] });\n" "$1" "$(cell "$1")"
+		} >"$CFG.scaled" || return 1
+		mv -f "$CFG" "$KEPT" && mv -f "$CFG.scaled" "$CFG" || return 1
+	fi
+	"$RESTART" 9>&-
+}
+
+case ${1:-} in
+get) get ;;
+reload) restart_at "$(get)" ;;
+set)
+	cell "${2:-}" >/dev/null || {
+		echo "kwi3-scale: size must be 16, 24 or 32" >&2
+		exit 2
+	}
+	restart_at "$2" || exit 1
+	printf 'kwi3.fontSize: %s\nst.font: Iosevka Nerd Font Mono:pixelsize=%s:antialias=true:autohint=true\n' "$2" "$2" |
+		xrdb -merge -nocpp -
+	;;
+*)
+	echo "usage: kwi3-scale get | set 16|24|32 | reload" >&2
+	exit 2
+	;;
+esac

@@ -742,8 +742,9 @@ func applyHostOverrides(binds []bind.Bind, over map[string][]bind.Action) []bind
 // slot. A Run, not a Command: the restart takes the rpc socket down
 // mid-call, and the wrapper is what waits for the new one. Named by $HOME/.local/bin,
 // where rotz's kwi3 dot links it, because a display-manager login's PATH
-// need not include that directory.
+// need not include that directory. Through kwi3-scale (kwi3/kwi3-scale), which
+// runs kwi3-restart with this session's font size kept.
 var Kwi3OnlyBinds = []bind.Bind{
 	{Chord: "$mod+Shift+q", Actions: cmdAction("kill")},
-	{Chord: "$mod+Shift+c", Actions: runAction("$HOME/.local/bin/kwi3-restart")},
+	{Chord: "$mod+Shift+c", Actions: runAction("$HOME/.local/bin/kwi3-scale reload")},
 }

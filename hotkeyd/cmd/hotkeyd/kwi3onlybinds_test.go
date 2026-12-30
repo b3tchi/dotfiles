@@ -178,7 +178,7 @@ func TestKwi3OnlyBinds_OwnershipFlipsWithSession(t *testing.T) {
 }
 
 // TestKwi3OnlyBinds_Chords is a small named-table guard: exactly two chords
-// today, $mod+Shift+q -> kill and $mod+Shift+c -> kwi3-restart (kwi3-tusy.1).
+// today, $mod+Shift+q -> kill and $mod+Shift+c -> kwi3-scale reload (kwi3-restart, kwi3-tusy.1).
 // ($mod+c -> the controls layer moved to the shared Binds, dotfiles-m1re.)
 // A future addition to Kwi3OnlyBinds should
 // make this test fail by name (forcing a deliberate update) rather than
@@ -213,8 +213,8 @@ func TestKwi3OnlyBinds_RestartRunsTheWrapper(t *testing.T) {
 			t.Fatalf("$mod+Shift+c has %d actions, want exactly 1", len(b.Actions))
 		}
 		run, ok := b.Actions[0].(bind.Run)
-		if !ok || run.Cmd != "$HOME/.local/bin/kwi3-restart" {
-			t.Fatalf("$mod+Shift+c's action = %#v, want bind.Run{Cmd: \"$HOME/.local/bin/kwi3-restart\"}", b.Actions[0])
+		if !ok || run.Cmd != "$HOME/.local/bin/kwi3-scale reload" {
+			t.Fatalf("$mod+Shift+c's action = %#v, want bind.Run{Cmd: \"$HOME/.local/bin/kwi3-scale reload\"}", b.Actions[0])
 		}
 		return
 	}
