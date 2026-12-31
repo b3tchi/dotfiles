@@ -11,12 +11,18 @@ windows:
   installs: scoop install logseq
 
 linux:
+  {{#if (eq whoami.distro "Manjaro Linux")}}
+  links:
+    logseq: ~/.local/bin/logseq
+  {{/if}}
   installs:
     cmd: |
       {{#if (eq whoami.distro "Manjaro Linux")}}
-      gh release download --repo logseq/logseq --pattern '*.AppImage' --output logseq
-      chmod +x logseq
-      mv -f logseq ~/.local/bin/
+      # beside, not in, ~/.local/bin: logseq there is the launcher linked above
+      mkdir -p "$HOME/.local/lib/logseq"
+      gh release download --repo logseq/logseq --pattern '*.AppImage' --clobber --output "$HOME/.local/lib/logseq/.new" &&
+        chmod +x "$HOME/.local/lib/logseq/.new" &&
+        mv -f "$HOME/.local/lib/logseq/.new" "$HOME/.local/lib/logseq/Logseq.AppImage"
       {{/if}}
       if command -v apk >/dev/null 2>&1; then
         set -e

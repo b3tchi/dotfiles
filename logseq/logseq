@@ -1,0 +1,14 @@
+#!/bin/sh
+# logseq - start the Logseq AppImage on the display of the session it is run in
+# (Manjaro). Its Electron always picks X11 unless told otherwise, and crashes
+# in a kwi3-kwin terminal, which has $WAYLAND_DISPLAY and no $DISPLAY.
+# LOGSEQ_APPIMAGE overrides which AppImage.
+for app in "${LOGSEQ_APPIMAGE:-}" "$HOME/.local/lib/logseq/Logseq.AppImage" /usr/local/bin/logseq; do
+    [ -n "$app" ] && [ -x "$app" ] || continue
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        exec "$app" --enable-features=UseOzonePlatform,WaylandWindowDecorations --ozone-platform=wayland "$@"
+    fi
+    exec "$app" "$@"
+done
+echo "logseq: no Logseq AppImage found - run 'rotz install logseq'" >&2
+exit 1
