@@ -162,4 +162,10 @@ if ($gopass_pw_file | path exists) {
 # carapace
 $env.CARAPACE_BRIDGES = 'zsh,fish,bash,inshellisense' # optional
 mkdir ~/.cache/carapace
-carapace _carapace nushell | str replace --all 'get -i' 'get -o'   | save --force ~/.cache/carapace/init.nu
+# nushell 0.117 hands completers a record and deprecates the positional `spans`
+# list that carapace still generates; accept both, older nushell passes a list
+carapace _carapace nushell
+| str replace --all 'get -i' 'get -o'
+| str replace '{|spans|' '{|place|
+  let spans = (if ($place | describe) starts-with "list" { $place } else { $place.command })'
+| save --force ~/.cache/carapace/init.nu
