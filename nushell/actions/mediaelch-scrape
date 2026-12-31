@@ -105,16 +105,18 @@ export def main [
 export def resolve-movie-file [target: string] {
     let p = ($target | path expand)
     if not ($p | path exists) { error make {msg: $"target not found: ($target)"} }
-    let meta = (ls $p | first)
-    if $meta.type == "file" { return $p }
+    if ($p | path type) == "file" { return $p }
     let candidates = (ls $p | where type == file | where {|f| ($f.name | path parse | get extension | str lowercase) in $VIDEO_EXTS } | sort-by name)
     if ($candidates | is-empty) { error make {msg: $"no video file in folder: ($target)"} }
     $candidates.0.name
 }
 
+# Uses nushell's own HTTP client: AppArmor's curl profile denies curl writes
+# outside $HOME and tmp, e.g. a media drive under /run/media.
 export def download-file [url: string, dest: string] {
-    let result = (curl -L --fail --silent --show-error --output $dest $url | complete)
-    if $result.exit_code != 0 {
-        error make {msg: $"download failed for ($url): ($result.stderr)"}
+    try {
+        http get --raw $url | save -f $dest
+    } catch {|e|
+        error make {msg: $"download failed for ($url): ($e.msg)"}
     }
 }

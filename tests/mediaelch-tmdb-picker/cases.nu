@@ -1,6 +1,21 @@
 #!/usr/bin/env nu
 use harness.nu *
 use ../../nushell/scripts/mediaelch-tmdb/mod.nu *
+use ../../nushell/actions/mediaelch-scrape [download-file resolve-movie-file]
+
+# Serve `dir` on a free localhost port while `body` runs with the base URL.
+def with-http-server [dir: string, body: closure] {
+    let port = (port)
+    let job = (job spawn { ^python3 -m http.server $port --bind 127.0.0.1 --directory $dir o+e>| ignore })
+    let base = $"http://127.0.0.1:($port)"
+    for _ in 1..50 {
+        if (try { http get --raw $"($base)/"; true } catch { false }) { break }
+        sleep 100ms
+    }
+    let out = (try { do $body $base } catch {|e| job kill $job; error make {msg: $e.msg} })
+    job kill $job
+    $out
+}
 
 let cases = [
     (run-case "build-search-url/does-not-duplicate-include-adult" {
@@ -70,6 +85,40 @@ let cases = [
         assert-eq ($plan | where kind == "banner" | get 0.path) "/movies/The.Matrix.1999-banner.jpg"
         assert-eq ($plan | where kind == "landscape" | get 0.path) "/movies/The.Matrix.1999-landscape.jpg"
         assert-eq ($plan | where kind == "extra_fanart" | get 0.path) "/movies/extrafanart/fanart1.jpg"
+    })
+    # AppArmor's curl profile denies writes outside $HOME and tmp, so downloads
+    # must not depend on curl. The shim fails the way the confined curl does.
+    (run-case "download-file/works-when-curl-cannot-write" {
+        let tmp = (mktemp -d)
+        mkdir ($tmp | path join bin) ($tmp | path join www) ($tmp | path join out)
+        "#!/bin/sh\nexit 23\n" | save ($tmp | path join bin curl)
+        chmod +x ($tmp | path join bin curl)
+        0x[ff d8 ff 00 0a] | save --raw ($tmp | path join www a.jpg)
+        let dest = ($tmp | path join out "Cat [+ x +] (2003)-poster.jpg")
+        with-http-server ($tmp | path join www) {|base|
+            with-env {PATH: ($env.PATH | prepend ($tmp | path join bin))} { download-file $"($base)/a.jpg" $dest }
+        }
+        assert-eq (open --raw $dest | into binary) 0x[ff d8 ff 00 0a]
+        rm -r $tmp
+    })
+    (run-case "download-file/http-error-names-url-and-keeps-old-file" {
+        let tmp = (mktemp -d)
+        let dest = ($tmp | path join old.jpg)
+        "old" | save $dest
+        let msg = (with-http-server $tmp {|base|
+            try { download-file $"($base)/missing.jpg" $dest; "" } catch {|e| $e.msg }
+        })
+        assert-true ($msg | str contains "/missing.jpg") "error names url"
+        assert-eq (open --raw $dest) "old"
+        rm -r $tmp
+    })
+    (run-case "resolve-movie-file/folder-target-picks-video-inside" {
+        let tmp = (mktemp -d)
+        let movie = ($tmp | path join "Cat [+ x +] (2003).mkv")
+        touch $movie
+        assert-eq (resolve-movie-file $tmp) $movie
+        assert-eq (resolve-movie-file $movie) $movie
+        rm -r $tmp
     })
 ]
 
