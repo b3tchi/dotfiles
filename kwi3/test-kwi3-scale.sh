@@ -37,13 +37,13 @@ res() { sed -n "s/^$1: *//p" "$T/xres"; }
 check "nothing stored: 1" "$(sh "$H" get)" "1"
 sh "$H" set 2
 check "set 2: stored on the display" "$(sh "$H" get)" "2"
-check "set 2: kwi3 restarted with its font and cell" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 32', module: [16, 41] });"
+check "set 2: kwi3 restarted with its font and cell" "$(tail -n 1 "$T/seen")" "FRAME_GRAB = 8; kwi3.set({ font: 'Iosevka 32', module: [16, 41], frame: '4 8 #16a085' });"
 check "set 2: on top of the real config" "$(grep -c 'Iosevka 16' "$T/seen")" "1"
 check "set 2: the config link is back" "$(readlink "$CFG")" "$T/real.js"
 check "set 2: new st windows" "$(res st.font)" "Iosevka Nerd Font Mono:pixelsize=32:antialias=true:autohint=true"
 : >"$T/seen"
 sh "$H" reload
-check "reload keeps the size" "$(tail -n 1 "$T/seen")" "kwi3.set({ font: 'Iosevka 32', module: [16, 41] });"
+check "reload keeps the size" "$(tail -n 1 "$T/seen")" "FRAME_GRAB = 8; kwi3.set({ font: 'Iosevka 32', module: [16, 41], frame: '4 8 #16a085' });"
 sh "$H" set 1
 check "set 1: the real config as it is" "$(cat "$T/seen")" "$(cat "$T/real.js")"
 sh "$H" set 1.5 2>/dev/null

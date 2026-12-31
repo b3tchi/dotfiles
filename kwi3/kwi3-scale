@@ -39,8 +39,12 @@ restart_at() { # <scale>
 	# 1 is what config.js says already
 	if [ "$1" = 2 ]; then
 		{
-			# the cell of Iosevka Nerd Font Mono at 32 px, as st draws it
-			cat "$CFG" && printf "\nkwi3.set({ font: 'Iosevka 32', module: [16, 41] });\n"
+			# the cell of Iosevka Nerd Font Mono at 32 px, as st draws it;
+			# the frame doubled too, as an output scale does on Wayland. Its
+			# band (FRAME_GRAB, 4 px, no kwi3.set key) is a global of kwi3's
+			# core, whose scope config.js runs in. The bar's tab marker follows
+			# the frame.
+			cat "$CFG" && printf "\nFRAME_GRAB = 8; kwi3.set({ font: 'Iosevka 32', module: [16, 41], frame: '4 8 #16a085' });\n"
 		} >"$CFG.scaled" || return 1
 		mv -f "$CFG" "$KEPT" && mv -f "$CFG.scaled" "$CFG" || return 1
 	fi
