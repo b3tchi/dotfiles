@@ -76,10 +76,13 @@ mkdir -p "$TMP" "$CFG" "$RUN" "$CCH" "$TMP/pbin"; chmod 700 "$RUN"
 ln -s "$COMMON_DIR" "$CFG/Common"
 ln -s "$BAR_QML" "$CFG/Bar.qml"
 
-# sandboxed PATH: a stub i3-msg/swaymsg (no workspaces, subscriptions idle) and
-# the coreutils the Bar's probes shell out to (they no-op harmlessly).
+# sandboxed PATH: a stub i3-msg/swaymsg (subscriptions idle), and nothing more
+# than sh and sleep, which the stubs need. The Bar polls the machine itself
+# until a stats daemon is found, and a poll that prints anything overwrites the
+# host's fixed values for good: with cat the battery poll read the real /sys
+# (CHARGED), with awk but no ip the network poll said "none" (OFFLINE).
 SLEEP_BIN="$(command -v sleep)"
-for t in sh cat sleep tr awk df grep sed cut head; do
+for t in sh sleep; do
   src="$(command -v "$t")" && ln -sf "$src" "$TMP/pbin/$t"
 done
 cat > "$TMP/pbin/i3-msg" <<STUB
@@ -304,7 +307,10 @@ dpy_up "$DPY" || { echo "FATAL: Xvfb $DPY did not start" >&2; exit 1; }
 # (Session.densityFor), so each density is its own quickshell process.
 start_bar() { # <density>
   UP=""
-  setsid env DISPLAY="$DPY" PATH="$TMP/pbin" SWAYSOCK="$TMP/none.sock" DBUS_SESSION_BUS_ADDRESS="$DBUS_ADDR" \
+  # Nothing of the session the suite is run from: with its $KWI3SOCK the bar
+  # shows the real kwi3's workspaces and grid.
+  setsid env -u KWI3SOCK -u KWI3_SESSION -u WAYLAND_DISPLAY -u QT_QPA_PLATFORM -u QS_RDP -u QS_PHONE \
+      -u QS_BAR_SPLIT -u QS_MACHINE_CONFIG DISPLAY="$DPY" PATH="$TMP/pbin" SWAYSOCK="$TMP/none.sock" DBUS_SESSION_BUS_ADDRESS="$DBUS_ADDR" \
       XDG_CONFIG_HOME="$CFG" XDG_RUNTIME_DIR="$RUN" XDG_CACHE_HOME="$CCH" \
       QS_LAYER_FEED="$TMP/feed.sh" QS_BAR_DENSITY="$1" \
       "$QS_BIN" -p "$CFG" >"$TMP/qs-$1.out" 2>&1 &
