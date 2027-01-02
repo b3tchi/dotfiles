@@ -244,6 +244,9 @@ kwi3.onWindowAdded({ title: /^qs-whichkey$/ }, w => {
     w.float();
     w.noFrame();
     w.moveTo(bottomRightPoint(w));
+    // Its keys act on the focused window, which must stay the one under it.
+    // Guarded: kwi3 before v0.2.23 has no noFocus().
+    if (w.noFocus) w.noFocus();
 });
 
 // =====================================================================
