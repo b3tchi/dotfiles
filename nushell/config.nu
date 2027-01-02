@@ -705,6 +705,9 @@ source ~/.cache/carapace/init.nu
 # yazi
 source yazi.nu
 
+# navigator
+source navigator.nu
+
 # project: the registry is the Go binary ~/.local/bin/project (~/.dotfiles/
 # project, which replaced the nushell module 2026-12-10); `project list`,
 # `add`, `remove`, ... run it directly. Nushell keeps only what a program
